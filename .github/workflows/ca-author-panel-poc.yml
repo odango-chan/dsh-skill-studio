@@ -40,13 +40,21 @@ jobs:
           version: '11.28.5'
       - name: Verify the panel contract
         run: node --test poc/ca-author/panel.test.mjs
+      - name: Restore the packed Worker preview
+        uses: actions/cache/restore@v4
+        id: preview-cache
+        with:
+          path: ${{ runner.temp }}/project-site
+          key: ca-author-preview-841f76d-ubuntu24-${{ hashFiles('poc/ca-author/**', 'poc/pages/pack.mjs', 'poc/pages/sample/**') }}
       - name: Build the pinned upstream Worker preview
+        if: steps.preview-cache.outputs.cache-hit != 'true'
         working-directory: upstream-dsh
         run: |
           pnpm install --frozen-lockfile
           pnpm run build
           pnpm --filter @deepseek-ai/dsh-web-frontend run build:preview
       - name: Pack CA Author and the sample workspace
+        if: steps.preview-cache.outputs.cache-hit != 'true'
         working-directory: upstream-dsh
         run: |
           pnpm exec tsx "$GITHUB_WORKSPACE/poc/pages/pack.mjs" "$PWD" "$RUNNER_TEMP/ca-author-pack"
@@ -55,15 +63,22 @@ jobs:
           mkdir -p "$RUNNER_TEMP/project-site"
           mv apps/web/dist "$RUNNER_TEMP/project-site/dsh-skill-studio"
           touch "$RUNNER_TEMP/project-site/dsh-skill-studio/.nojekyll"
+      - name: Cache the packed Worker preview for browser retries
+        if: steps.preview-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/project-site
+          key: ${{ steps.preview-cache.outputs.cache-primary-key }}
       - name: Open the preview under the GitHub Pages project path
-        working-directory: upstream-dsh
         run: |
-          pnpm exec playwright install --with-deps chromium
+          tools="$RUNNER_TEMP/ca-author-browser"
+          npm install --prefix "$tools" --no-save --no-package-lock playwright@1.56.1
+          "$tools/node_modules/.bin/playwright" install --with-deps chromium
           python3 -m http.server 4173 --bind 127.0.0.1 --directory "$RUNNER_TEMP/project-site" &
           server_pid=$!
           trap 'kill "$server_pid"' EXIT
           curl --fail --silent --retry 5 --retry-connrefused http://127.0.0.1:4173/dsh-skill-studio/ -o /dev/null
-          node "$GITHUB_WORKSPACE/poc/pages/smoke.mjs" "$PWD" 'http://127.0.0.1:4173/dsh-skill-studio/?preview-fixture=ca-author'
+          node "$GITHUB_WORKSPACE/poc/pages/smoke.mjs" "$tools" 'http://127.0.0.1:4173/dsh-skill-studio/?preview-fixture=ca-author'
       - uses: actions/upload-artifact@v4
         with:
           name: ca-author-pages
