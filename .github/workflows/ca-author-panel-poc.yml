@@ -1,6 +1,8 @@
 name: CA Author panel POC
 
 on:
+  push:
+    branches: [poc/issue-3-ca-author-panel]
   pull_request:
     paths:
       - 'poc/ca-author/**'
