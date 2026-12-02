@@ -1,62 +1,94 @@
 # Procedure 执行轨迹可视化设计
 
-> 版本：0.1.0 · 状态：DRAFT · 日期：2026-12-02
+> 版本：0.1.1 · 状态：DRAFT · 日期：2026-12-02
 
 ## 1. 为什么必须重做
 
 旧 Studio 的 Procedure 视图以 YAML 静态 DAG 为基础。Python-native 作者模型用普通函数和 Python 控制流定义实际执行路径；不建设 AST frontend、Compiler 或 Graph IR，就不能可靠推导完整静态分支。
 
-因此，新 Studio 不再把静态 YAML 流程图平移到 Python。新视图以 Runtime 实际记录的 Execution Trace 为事实来源。
+因此，新 Studio 不再把静态 YAML 流程图平移到 Python。新视图以 Runtime 实际记录的执行数据为事实来源。第一版更准确的产品形态是 **Procedure Execution Explorer（执行探索器）**：Node 调用树 + 执行顺序 + Verdict/Outcome/Evidence 面板，而不是声称能展示完整静态流程图。
 
 ## 2. 三种信息必须区分
 
 | 信息 | 来源 | 可展示内容 | 不得声称 |
 |---|---|---|---|
-| Source Outline | Python 源码/装饰器约定 | procedure、node、check 的文件与符号导航 | 不得称为完整控制流图 |
-| Execution Trace | Runtime 结构化记录 | 实际发生的 Node invocation、阶段、Check、Operation、Observation、Outcome | 不得推断未执行分支 |
-| Trace Comparison | 多次独立 Run 的 Trace | 已观察到的路径差异、共同步骤、结果差异 | 不得声称覆盖所有可能路径 |
+| Source Outline | Python LSP Document Symbols / Workspace Symbols | procedure、node、check 的文件与符号导航 | 不得称为完整控制流图 |
+| Execution Records | Runtime 结构化记录 | Node invocation 生命周期、Check Verdict、Run Outcome、Mutation Receipt、Evidence 引用 | 不得推断未记录的 Operation/Observation 细节 |
+| Run Comparison | 多次独立 Run 的记录 | 已观察到的 Node 调用树、执行顺序和 Verdict/Outcome 差异 | 不得声称覆盖所有可能分支 |
 
-## 3. 视图模型
+## 3. 当前 ca-runtime-next 目标记录可支持的视图
 
-建议以 React Flow 或等价画布呈现：
-- Procedure：Run 的入口与身份。
-- Node：由 `@node` 标记的真实函数调用实例；同一 Node 多次调用应显示不同 invocation index。
-- Stage：Precondition、Operation、Observation、Postcondition。
-- Check：`@check` 调用及 Verdict（PASS/FAIL/UNKNOWN）。
-- Outcome：SUCCEEDED / FAILED / SAFE_STOPPED / UNRESOLVED 等 Runtime 终态。
-- Operation / Observation：显示 Host 验证后的调用/事实摘要和引用，不复制 Owner 私有实现细节。
+按固定设计基线，Runtime 目标记录包含：
 
-边只表示 Trace 明确记录的先后/调用关系。若 Runtime 没有输出足够事件，Studio 不补造边。
+1. **Node lifecycle record**
+   - `nodeId = (skillId, procedure qualified name, node qualified name)`
+   - Invocation-wide 单调递增的 `index`
+   - `parentIndex`（若有）
+   - entry / exit status
+   - Skill / code version
 
-## 4. 首期行为
+2. **Check Verdict record**
+   - stage：PRECONDITION / POSTCONDITION
+   - nodeId、qualified check
+   - verdict：PASS / FAIL / UNKNOWN
+   - observationEpoch
+   - diagnosticCode
 
-1. 无 Trace：显示 Source Outline 和“尚无执行记录”，不绘制推测连线。
-2. 单次 Trace：显示实际 Node/Stage 时间线或路径。
-3. 多次 Trace：允许按 Run 叠加或并排比较。
-4. 源码跳转：节点/Check 事件可定位到文件、符号和行号（前提是 Trace 提供稳定 source locator）。
-5. 不完整 Trace：明确显示缺失字段/版本不匹配，状态为 PARTIAL/UNAVAILABLE。
-6. 未覆盖路径：显示“未观察到/未知”，不推断不存在。
+3. **Run result**
+   - Outcome status / reason
+   - mutations：commitState + receiptRef
+   - evidenceRefs / receiptRefs
 
-## 5. 不做静态 Python 流程反编译
+当前目标 CLI 结果没有单独定义完整的 `operations[]` 或 `observations[]` 事件数组。因此首期不得假设 Studio 能逐条显示所有 Operation 和 Observation 的输入、输出或事实内容。若未来 Runtime 增加版本化事件契约，再通过新 SR/ADR 扩展。
+
+## 4. 视图模型
+
+建议使用 React Flow 或等价画布呈现 **调用树**，配合侧边事件/结果详情：
+
+- Procedure：Run 入口和身份。
+- Node invocation：每次真实 Node 调用一个实例；同一 Node 重复调用必须保留不同 index。
+- Parent-child：仅当 Runtime 记录 `parentIndex` 时绘制父子边。
+- Sibling order：按 Runtime 的 index 排序显示时间顺序，但不把相邻兄弟自动连成语义边。
+- Check：显示真实 Verdict、Stage、qualified check、observationEpoch 和 diagnosticCode。
+- Outcome：显示 SUCCEEDED / FAILED / SAFE_STOPPED / UNRESOLVED、reason。
+- Mutation：显示 commitState 和 Receipt 引用。
+- Evidence：显示 Evidence 引用及 Runtime/Host 提供的可读元数据。
+
+**不允许**从 Python 的 if/while/try/return、函数定义顺序或源码缩进推断分支边、条件标签或完整流程。Node 的 parentIndex 只证明调用父子关系，不证明任意两个相邻 Node 之间存在直接语义转移。
+
+## 5. 首期行为
+
+1. 无 Run/Trace：显示 Source Outline 和“尚无执行记录”，不绘制推测连线。
+2. 单次 Run：显示 Node 调用树、index 顺序、Check Verdict、Outcome、Mutation/Receipt 与 Evidence。
+3. 多次 Run：允许并排比较调用树和已记录结果；未执行分支标记为“未观察到”，不是“不可达”。
+4. 源码跳转：用 Node/Check qualified name 与 Python LSP 符号索引定位；无法可靠映射时显示符号名，不猜测行号。
+5. 不完整记录：明确显示缺失字段/版本不匹配，状态为 PARTIAL/UNAVAILABLE。
+6. Operation/Observation 详情：仅当 Runtime 明确输出相应版本化事件时展示；不得从源码推断。
+
+## 6. 不做静态 Python 流程反编译
 
 - 不扫描 AST 生成 Graph IR。
 - 不通过 if/while/try/return 的静态分析声称完整覆盖。
 - 不从函数定义顺序推断运行顺序。
 - 不把 Node 声明列表当成所有可达路径。
 - 不把 Check Verdict 本身当成整条 Procedure 的最终 Outcome。
+- 首期画布只读；Python Source 是唯一编辑真源。
 
-若未来需要图形化编排和回写 Python，必须另行定义显式源代码生成规则、冲突检测和双向一致性；不属于首期 Trace View。
+若未来需要图形化编排和回写 Python，必须另行定义显式源代码生成规则、冲突检测和双向一致性；不属于首期 Execution Explorer。
 
-## 6. Runtime Trace 契约依赖
+## 7. Runtime Trace 契约依赖
 
-ca-runtime-next 当前主线为设计基线，未实现 Runtime/CLI。SR-004 的产品实施必须等待真实 Trace schema 或通过单独 Issue 固定最小 Trace event contract。可先做 UI mock，但必须标记 MOCK，不计入 Runtime 集成 PASS。
+ca-runtime-next 当前主线为设计基线，未实现 Runtime/CLI。其架构文档给出了目标 Node record 和 CLI result 形状，但尚无已发布的实现/稳定事件 Schema。SR-004 产品实施必须等待真实 Runtime 记录或通过单独 Issue 固定版本化的 Trace contract。
 
-## 7. 验收
+可先做 UI mock，但必须标记 MOCK；不得将 Mock 数据计入 Runtime 集成 PASS。
 
-对应 [SR-004](../SR/SR-004-Procedure执行轨迹可视化.md) 的 AC-004-01～06。
+## 8. 验收
 
-## 8. 修订记录
+对应 [SR-004](../SR/SR-004-Procedure执行轨迹可视化.md) 的 AC-004-01～07。
+
+## 9. 修订记录
 
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改 | 原因 | 关联 |
 |---|---|---|---|---|---|---|
 | 2026-12-02 | 0.1.0 | GPT-6.2（ChatGPT） | 全文 | 从静态 DAG Designer 改为 Trace View | Python 动态控制流不可无损静态还原 | IR-003；SR-004；Issue #1 |
+| 2026-12-02 | 0.1.1 | GPT-6.2（ChatGPT） | §2-§7 | 对齐 ca-runtime-next 当前 Node/Verdict/Outcome 目标字段；收敛为调用树与结果探索器 | 避免声称 Runtime 已提供未定义的 Operation/Observation 事件流 | IR-003；SR-004；PR #2 |
