@@ -14,7 +14,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      DSH_HOME: ${{ runner.temp }}/ca-author-dsh
       NO_COLOR: '1'
     steps:
       - uses: actions/checkout@v4
@@ -35,6 +34,7 @@ jobs:
           ./node_modules/.bin/playwright install --with-deps chromium
       - name: Install and open CA Author in DSH Web
         run: |
+          export DSH_HOME="$RUNNER_TEMP/ca-author-dsh"
           dsh --version
           dsh plugin --profile web add "$RUNNER_TEMP/odango-chan-dsh-skill-studio-0.0.1.tgz"
           node poc/ca-author/browser-smoke.mjs
