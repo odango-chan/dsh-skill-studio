@@ -1,0 +1,75 @@
+# DSH Skill Studio · Agent 工作规则
+
+## 1. 项目目标
+
+本仓建设 Python-first CA Skill Authoring Environment，优先作为 DeepSeek Harness 插件运行，同时保留完整在线部署能力。产品要让 Agent 理解、生成、修改、检查和测试 Skill，并让用户在专业编辑器中审阅实际源码与变更。
+
+本仓拥有：DSH 插件集成、Studio UI、Workspace/Source 编辑、Python 语言服务集成、Procedure trace 可视化、Agent authoring 工作流、Change Set、在线部署与本仓测试。
+
+本仓不拥有：Python Skill Runtime 语义、Host/Owner/Provider Capability 契约、CA-SL 1.6.0 规范、外部 Provider/Codec 实现。消费这些权威接口，不另造一套。
+
+## 2. 当前 Python Skill 作者目标
+
+以 [ca-runtime-next](https://github.com/odango-chan/ca-runtime-next) 的固定设计基线为目标：
+- `SKILL.md` 是 Agent-facing 人类可读入口；Skill ID 来自 frontmatter 的 `name`。
+- CA 专用入口位于 `scripts/when.py`、`scripts/contract.py`、`scripts/procedure.py`。
+- 核心装饰器为 `@procedure`、`@node`、`@check`。
+- 四阶段必须区分：Precondition、Operation、Observation、Postcondition。
+- Check 返回 `Verdict.PASS / FAIL / UNKNOWN`，不是 bool；Observation 获取事实，不是判断函数。
+- Execution Outcome、Evidence、Receipt、Reconcile 是 Runtime/Host 的语义；Studio 只展示权威结果，不重新定义。
+- Python Skill 是 trusted code，不是 sandbox；不能声称任意 Python 已被静态证明安全或确定。
+- 当前 ca-runtime-next main 是设计基线，Runtime/CLI 尚未实现；Studio 不得假装已经有真实 Runtime 可调用。
+
+Python-native convention 与 CA-SL 1.6.0 静态 DAG 是不同作者模型。不得宣称二者兼容，不建立 YAML 兼容层，不把 1.6.0 静态图规则移植成隐式 Python Compiler。
+
+## 3. 不做的事
+
+- 不开发自定义 Skill Compiler、Python AST frontend、静态 Graph IR。
+- 不引入 LangGraph 作为必需依赖。
+- 不扫描任意 Python 源码并声称能还原所有动态分支。
+- 不把 Procedure 可视化当作独立于 Python 源码的第二真源。
+- 不执行浏览器中的 Python；代码执行只能委托给明确的 Host/Runtime 环境。
+- 不在共享公开服务上执行不可信 Skill Python；首期在线部署限受控用户/可信工作区。
+- 不复制 Compiler、Runtime、Capability Catalog 或 Provider 契约。
+- 不恢复旧 Studio 的 Workbench/Console 模式切换，不增加第三栏；默认保持 Source / Preview 双栏，Agent 作为侧边栏或 Harness 原生对话能力。
+
+## 4. DSH 集成边界
+
+- 优先使用 DSH 官方 Cordis Plugin / Bundle / Host-Client extension API。
+- UI 通过 DSH 声明的 Slot/插件 UI 扩展点接入；不得修改 Harness 核心。
+- DSH API 处于 Developer Preview，必须固定依赖版本/commit；升级需有兼容性验证。
+- DSH Agent 是开发 Agent；CA Runtime 是 Skill 执行 Runtime。两者不可混为一谈。
+- Agent 的文件修改必须形成可审阅 Change Set；不能绕过版本检查直接覆盖用户源文件。
+- DSH Tool/Host 操作遵循 DSH 权限审批，不在浏览器暴露 Provider Key。
+
+## 5. 编辑与可视化原则
+
+- Source 是唯一可编辑真源；Preview/Procedure View 是派生视图。
+- 多文件编辑、Diff、Review、Apply、Undo/History 必须保持一致。
+- Procedure View 首期显示 Runtime 实际记录的 Node/Stage/Check/Operation/Observation 轨迹；无 Trace 时不得编造连线。
+- 未观测分支必须标注为未覆盖/未知，不得把一次 Trace 描述成完整静态流程。
+- 未来图形化写回必须单独设计源代码生成与冲突语义，不允许整文件重写 Python。
+
+## 6. 在线部署原则
+
+- 完整在线产品运行在受控主机上的 DSH Web，不是纯静态 GitHub Pages。
+- DSH Host、Workspace、DSH_HOME 和凭据必须在服务器侧；Workspace 必须有持久化卷/备份策略。
+- 浏览器不得持有模型 Provider Key、Owner Credential 或服务端秘密。
+- 首期仅单用户/可信用户部署；未完成隔离、认证与授权前，不支持公共匿名、多租户或任意外部用户上传并执行 Python。
+- GitHub Pages 可发布文档、Landing Page 或静态只读样例，不得宣称具备 DSH Agent / Python Runtime 能力。
+
+## 7. 治理要求
+
+- 采用 Next 的 IR/SR/Issue/PR/Commit/Test/Evidence 可追溯方式，但按风险分层，不照搬所有系统级门禁。
+- 正式语义、公开 API、Package 格式、Workspace 持久化、源码完整性、权限/安全、DSH Host 边界和部署安全变化必须有 SR 与设计记录。
+- 低风险 UI/UX、文案、布局和展示改动走快速通道：小 PR、相关测试、CI；Issue 可选，不要求每项新建 IR/SR 或独立设计评审。
+- SR 是需求与验收范围的权威记录；Issue 是实施任务与审计记录；PR/Commit/测试结果必须回填。
+- 状态必须真实区分 DRAFT、READY、IN_PROGRESS、IMPLEMENTED、VERIFIED、BLOCKED、SUPERSEDED、CANCELLED。
+- Design Accepted ≠ Implemented ≠ PASS；CI PASS 不替代语义验收。
+- 未获明确授权不得合并 PR、发布 npm 包或部署生产服务。
+
+## 8. 变更记录
+
+| 日期 | 作者/模型 | 章节 | 变更 | 原因 | 关联 |
+|---|---|---|---|---|---|
+| 2026-12-02 | GPT-6.2（ChatGPT） | 全文 | 建立 Python-first、DSH 插件、trace view、在线部署与轻量治理边界 | 新仓初始化 | Issue #1 |

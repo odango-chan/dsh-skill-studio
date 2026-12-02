@@ -1,0 +1,89 @@
+# IR 总登记册
+
+> 版本：0.1.0 · 状态：DRAFT · 更新日期：2026-12-02  
+> 编号规则：IR-NNN，永久稳定，不复用、不重新分配。
+
+IR 描述要解决的用户问题和预期结果；SR 是实施范围与验收条件的权威记录。一个 IR 可分解多个 SR；一个 SR 至少回链一个 IR。
+
+## IR-001：将 DSH 作为 Skill Studio 的 Agent 宿主
+
+**状态：DRAFT**
+
+- **问题：** 旧 Studio 的 AI 主要是聊天/提案入口，缺少真正的 Agent 工作流；自行实现 Agent Loop 会重复建设。
+- **意图：** 复用 DSH Agent、Session、Tool、Workspace 与 Cordis 插件机制，将 CA Skill 专用能力做成 DSH 插件。
+- **预期结果：** Agent 可在明确权限下理解 Workspace、调用 CA 专用工具并提出多文件变更；Studio 提供专业编辑与审阅。
+- **范围：** DSH Plugin/Bundle、Host/Client、UI Slot、Agent 工具集成。
+- **非目标：** 不在 Studio 内实现第二套通用 Agent Loop；不把 DSH Agent 与 CA Skill Runtime 混为一谈。
+- **SR：** SR-001、SR-005。
+
+## IR-002：建立 Python-native Skill 的 Source-first 作者工作区
+
+**状态：DRAFT**
+
+- **问题：** 原 YAML/Compiler 工作台不再适合新的 Python-native 作者模型。
+- **意图：** 以 `SKILL.md` 和 `scripts/*.py` 为真实源码，支持 Package 浏览、编辑、保存、导入和导出。
+- **预期结果：** 作者可直接编辑 `when.py`、`contract.py`、`procedure.py` 和必要资源；所有视图都回链源码。
+- **范围：** Workspace、Package Explorer、编辑器、语言服务、Package 生命周期。
+- **非目标：** 不提供 CA-SL 1.6.0 YAML 兼容模式；不保留旧 Compiler 面板作为新模型的权威入口。
+- **SR：** SR-002、SR-003、SR-008。
+
+## IR-003：用真实执行轨迹重做 Procedure 可视化
+
+**状态：DRAFT**
+
+- **问题：** 旧流程图依赖静态 YAML DAG；普通 Python 控制流不能在没有 AST/Graph IR 的情况下被可靠还原为完整静态图。
+- **意图：** 展示 Runtime 实际记录的 Node、Stage、Check、Operation、Observation 轨迹。
+- **预期结果：** 用户能查看一次或多次 Run 的实际路径、结果和源码位置；未执行分支不被伪造。
+- **范围：** Trace ingestion、节点视图、运行对比、源码跳转。
+- **非目标：** 不自建 Python AST Parser、静态 Graph IR 或自定义 Compiler；首期不通过图形操作修改 Python 源码。
+- **SR：** SR-004。
+
+## IR-004：让 Agent 能安全、可审阅地修改 Skill
+
+**状态：DRAFT**
+
+- **问题：** 单纯聊天生成代码不够，Agent 需要能跨文件理解、提出、验证和迭代修改。
+- **意图：** 利用 DSH Agent 和 CA 专用工具完成 Authoring Workflow；写入必须通过 Change Set。
+- **预期结果：** Agent 可提出多文件修改，展示 Diff，用户可 Review / Apply / Undo。
+- **范围：** Workspace context、Catalog/Schema discovery、Change Set、版本冲突检测。
+- **非目标：** 不允许 Agent 绕过 Review 直接覆盖用户文件；不自建通用 Agent 平台。
+- **SR：** SR-005。
+
+## IR-005：以标准工具链替代自建 Compiler
+
+**状态：DRAFT**
+
+- **问题：** Python-native Skill 不需要再维护一套 YAML Compiler，但仍需要编辑诊断和可重复测试。
+- **意图：** 使用 Python LSP、标准 lint/type 工具、pytest 与真实 Runtime 结果。
+- **预期结果：** 语法/类型/测试/Runtime 结果分层展示，不把编辑器诊断冒充业务执行 PASS。
+- **范围：** LSP、pytest、Runtime CLI/接口接入。
+- **非目标：** 不实现自定义 Compiler/AST frontend；不在 Runtime 尚未实现时虚报集成。
+- **SR：** SR-003、SR-006。
+
+## IR-006：保留完整在线 Studio 能力
+
+**状态：DRAFT**
+
+- **问题：** 不能因转向 DSH 插件而失去可远程访问的在线工作台。
+- **意图：** 通过受控主机上的 DSH Web 部署提供完整 Agent + Editor；Workspace 与 DSH_HOME 持久化。
+- **预期结果：** HTTPS 在线访问、服务器侧凭据、重启后 Workspace 恢复、可升级/回滚。
+- **范围：** Hosted DSH Web、反向代理、持久化卷、备份与部署验证。
+- **非目标：** 首期不支持公共匿名、多租户和不可信 Python 代码执行。
+- **SR：** SR-007。
+
+## IR-007：保持 Skill Package 可移植
+
+**状态：DRAFT**
+
+- **问题：** Skill 作者成果不能锁死在某个 DSH Session 或 Workspace。
+- **意图：** 支持模板、目录/ZIP 导入导出和可复现样例。
+- **预期结果：** Skill Package 可在本地与在线工作区之间搬运，资源结构完整。
+- **范围：** 模板、导入/导出、包结构校验、示例。
+- **非目标：** 不在 Studio 中发布/签名正式 Runtime Artifact；不接管 Bundle Publisher。
+- **SR：** SR-002、SR-008。
+
+## 修订记录
+
+| 日期 | 版本 | 修订者/模型 | 章节 | 修改 | 原因 | 关联 |
+|---|---|---|---|---|---|---|
+| 2026-12-02 | 0.1.0 | GPT-6.2（ChatGPT） | 全文 | 建立 7 项 IR 初稿 | 新仓初始化 | Issue #1 |
