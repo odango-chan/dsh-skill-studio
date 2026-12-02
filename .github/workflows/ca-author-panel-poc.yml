@@ -1,0 +1,40 @@
+name: CA Author panel POC
+
+on:
+  pull_request:
+    paths:
+      - 'poc/ca-author/**'
+      - '.github/workflows/ca-author-panel-poc.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  web-panel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DSH_HOME: ${{ runner.temp }}/ca-author-dsh
+      NO_COLOR: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - name: Test the panel contract and build the local Bundle
+        run: |
+          node --test poc/ca-author/panel.test.mjs
+          npm install --prefix poc/ca-author/bundle --offline --ignore-scripts --no-package-lock --install-links
+          npm pack ./poc/ca-author/bundle --offline --pack-destination "$RUNNER_TEMP"
+      - name: Install pinned DSH and Chromium
+        run: |
+          npm install --no-save --no-package-lock @deepseek-ai/dsh@0.2.3-alpha.3 pnpm@11.28.5 playwright@1.56.1
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
+          ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Install and open CA Author in DSH Web
+        run: |
+          dsh --version
+          dsh plugin --profile web add "$RUNNER_TEMP/odango-chan-dsh-skill-studio-0.0.1.tgz"
+          node poc/ca-author/browser-smoke.mjs
