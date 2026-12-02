@@ -17,7 +17,8 @@
 
 - 仓库已创建为 Public。
 - 设计治理 Issue：[#1](https://github.com/odango-chan/dsh-skill-studio/issues/1)。
-- Feature / IR / SR 初稿正在建立；SR 初始状态为 DRAFT。
+- 初始设计基线 PR：[#2](https://github.com/odango-chan/dsh-skill-studio/pull/2)，OPEN / Draft。
+- 已建立 F01-F08、IR-001..007、SR-001..008 初稿；全部 SR 仍为 DRAFT。
 - 插件代码、在线服务、Runtime 集成均尚未实现；不得将设计稿或文档检查描述为产品 PASS。
 
 ## 导航
