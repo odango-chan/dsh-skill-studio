@@ -1,6 +1,6 @@
 # SR-007：在线部署与 Workspace 持久化
 
-> 版本：0.1.0 · 状态：DRAFT · 创建日期：2026-12-02  
+> 版本：0.1.1 · 状态：DRAFT · 创建日期：2026-12-02  
 > 上游 IR：IR-006 · 设计依据：在线部署与持久化设计；ADR-0003  
 > 目标仓：odango-chan/dsh-skill-studio
 
@@ -9,7 +9,7 @@
 
 ## 范围
 - 在受控服务器/容器运行 DSH Web 与 Studio Plugin。
-- 通过 HTTPS reverse proxy 暴露 Web UI，正确配置 public URL 与 trusted host。
+- 通过 HTTPS reverse proxy 暴露 Web UI，校验 loopback listener、public URL、trusted host、WebSocket 与启动凭据交换。
 - 持久化 DSH_HOME、Profile、Plugin 配置、Workspace 和 Skill 文件。
 - 模型/Provider 凭据仅存储在服务端。
 - 提供备份、升级、回滚和部署验收。
@@ -26,6 +26,8 @@
 - AC-007-05：非授权访问被拒绝；首期服务仅允许明确配置的可信用户。
 - AC-007-06：真实浏览器验收记录服务版本、插件版本、部署 SHA、持久化卷和恢复结果。
 
+- AC-007-07：代理保留浏览器 Host 和 WebSocket 升级，可信域名经 HTTPS 完成 launch token / session cookie 交换；无凭据、错误 Host、直接访问监听端口均被拒绝或不可达；共享日志和证据不包含启动凭据。
+
 ## 依赖
 DSH Web reverse proxy deployment API；目标服务器/容器平台、域名、TLS 和持久化存储；DSH Plugin package 安装/升级机制。
 
@@ -36,3 +38,4 @@ DSH Web reverse proxy deployment API；目标服务器/容器平台、域名、T
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改 | 原因 | 关联 |
 |---|---|---|---|---|---|---|
 | 2026-12-02 | 0.1.0 | GPT-6.2（ChatGPT） | 全文 | 建立 Hosted DSH Web 在线部署需求 | 用户明确要求保留在线版 | IR-006；Issue #1 |
+| 2026-12-02 | 0.1.1 | Codex | 范围、AC | 补齐 Web 启动与访问边界验收 | 验证固定版代理契约 | PR #2；P2-06 |

@@ -33,6 +33,8 @@
 - [在线部署与持久化](docs/architecture/在线部署与持久化.md)
 - [治理规则](docs/治理/SR管理规范.md)
 
+- [首个 DSH Web POC 验证方案](docs/architecture/DSH-Web-POC.md)
+
 ## 上游设计基线
 
 | 来源 | 固定基线 | 用途 |

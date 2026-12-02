@@ -8,10 +8,10 @@ Blueprint only. No deployment target, server, domain, secret, persistent volume 
 
 ## Required deployment shape
 
-1. Run a pinned DSH Web version on a controlled server/container.
+1. Run the pinned DSH version with `dsh --profile web` on a controlled server. Keep the listener on loopback for a same-host reverse proxy.
 2. Install a pinned Studio Plugin Bundle into the selected DSH profile.
 3. Put an HTTPS reverse proxy in front of DSH Web.
-4. Configure DSH public URL and trusted host according to the pinned DSH release.
+4. Configure `--public-url` and `--trusted-host`. Preserve the browser-facing Host, forward WebSocket upgrades, and verify the private launch-token exchange. Keep the token and session cookie out of shared logs and evidence.
 5. Persist DSH_HOME/Profile and Workspace/Skill files outside the ephemeral container layer.
 6. Keep model/provider credentials on the server.
 7. Restrict access to named trusted users until workspace isolation and execution authorization are verified.

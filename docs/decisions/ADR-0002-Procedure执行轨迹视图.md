@@ -14,7 +14,7 @@
 - Trace schema 未由 Runtime 固定前，只允许 mock UI prototype，不能计入集成验收。
 
 ## 后果
-- 需要 Runtime 提供稳定 Node invocation、Stage、Check、Operation、Observation、Outcome 与 source locator。
+- 首期依赖 Runtime 定义并实际输出的 Node lifecycle、Check Verdict（含自身 stage 字段）、Run Outcome、Mutation/Receipt 与 Evidence 引用。Operation/Observation 详情等待 Runtime 的版本化事件契约。源码导航通过可靠的 LSP 符号映射提供；无法定位时保留符号名。
 - 旧 YAML Procedure Designer 不能直接迁移为新语义。
 - 用户可通过测试用例触发多条真实路径，再在 Studio 比较 Trace。
 
@@ -22,3 +22,4 @@
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改 | 原因 | 关联 |
 |---|---|---|---|---|---|---|
 | 2026-12-02 | 0.1.0 | GPT-6.2（ChatGPT） | 全文 | 提出 Trace-first 可视化 ADR | Python 动态控制流不能静态无损还原 | Issue #1 |
+| 2026-12-02 | 0.1.1 | Codex | 后果 | 将依赖收敛到 SR-004 的目标字段 | 避免要求未定义的 Runtime 记录 | PR #2；P1-01 |
