@@ -1,6 +1,6 @@
 # SR-004：Procedure 执行轨迹可视化
 
-> 版本：0.1.1 · 状态：DRAFT · 创建日期：2026-12-02  
+> 版本：0.1.2 · 状态：DRAFT · 创建日期：2026-12-02  
 > 上游 IR：IR-003 · 设计依据：Procedure可视化设计 §1-§8；ADR-0002  
 > 目标仓：odango-chan/dsh-skill-studio
 
@@ -12,13 +12,13 @@
 - 消费 Runtime Node lifecycle record：nodeId、index、parentIndex、entry/exit status、Skill/code version。
 - 消费 Check Verdict record：stage、nodeId、check、verdict、observationEpoch、diagnosticCode。
 - 展示 Run Outcome、Mutation commitState/Receipt refs、Evidence refs。
-- 以 React Flow 或等价画布呈现调用树；仅 parentIndex 可证明的父子关系绘制边；按 index 排序展示调用顺序。
+- 以只读调用树或只读画布呈现调用关系；仅 parentIndex 可证明的父子关系绘制边；按 index 排序展示调用顺序。
 - 支持单次 Run 查看与多次 Run 对比。
 - 用 LSP 符号映射源码；映射不可靠时不猜测行号。
 - Operation/Observation 事件详情仅在 Runtime 明确提供版本化事件契约后展示。
 
 ## 非目标
-不静态解析任意 Python 推导 if/loop/exception 分支；不实现 AST Parser、Compiler 或 Graph IR；不把相邻 Node 自动连成语义边；不把一次运行路径宣称为完整 Procedure 图；首期不通过画布修改 Python 源码。
+不静态解析任意 Python 推导 if/loop/exception 分支；不实现 AST Parser、Compiler 或 Graph IR；不把相邻 Node 自动连成语义边；不把一次运行路径宣称为完整 Procedure 图；执行图为只读，源码是唯一编辑入口。
 
 ## 验收条件
 - AC-004-01：无 Run/Trace 时不绘制虚构连线，并提示尚无执行记录。
@@ -28,6 +28,8 @@
 - AC-004-05：可通过 Python LSP 符号映射定位源码；无法映射时不猜测行号。
 - AC-004-06：多次 Run 对比只说明已观察到的调用树/结果差异，不声称覆盖全部分支。
 - AC-004-07：Trace 字段缺失、版本不匹配或 Operation/Observation 事件未提供时显示 PARTIAL/UNAVAILABLE，不补造数据。
+
+- AC-004-08：执行视图只提供查看、导航和比较，节点或边上的交互不会产生源码写入。
 
 ## 依赖
 ca-runtime-next 必须实际实现并稳定提供 Node lifecycle / Verdict / Run result 记录；当前上游 main 仅为设计基线，Runtime/CLI 尚未实现。未有真实记录前只可开发明确标记 MOCK 的 UI 原型，不可宣称 Runtime 集成 PASS。
@@ -40,3 +42,4 @@ ca-runtime-next 必须实际实现并稳定提供 Node lifecycle / Verdict / Run
 |---|---|---|---|---|---|---|
 | 2026-12-02 | 0.1.0 | GPT-6.2（ChatGPT） | 全文 | 建立 trace-first 可视化需求 | Python 控制流不能静态还原为完整 DAG | IR-003；Issue #1 |
 | 2026-12-02 | 0.1.1 | GPT-6.2（ChatGPT） | 范围、AC、依赖 | 按上游已定义字段收敛为 Node 调用树 + Verdict/Outcome 结果视图 | 避免依赖未定义的事件数组 | IR-003；PR #2 |
+| 2026-12-02 | 0.1.2 | Codex | 范围、AC | 明确执行图只读并补验收 | 复用 DSH 原生修改与审阅，源码为唯一编辑入口 | PR #2 |

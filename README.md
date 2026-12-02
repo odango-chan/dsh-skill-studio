@@ -2,14 +2,14 @@
 
 **面向 Python-native CA Skill 的 DeepSeek Harness 插件与在线开发工作台。**
 
-本仓是新一代 Skill Studio 的产品与实现仓。目标是复用 DeepSeek Harness 的 Agent、Session、Tool、Workspace 和插件生命周期，让 Agent 参与 Skill 理解、生成、修改、测试与迭代；同时提供专业的 Source-first 编辑、Procedure 执行轨迹可视化和受控变更审阅。
+本仓是新一代 Skill Studio 的产品与实现仓。目标是复用 DeepSeek Harness 的 Agent、Session、Tool、Workspace 和插件生命周期，让 Agent 参与 Skill 理解、生成、修改、测试与迭代；同时提供专业的 Source-first 编辑、只读 Procedure 执行轨迹可视化。Agent 修改、权限审批和改动反馈使用 DSH 原生会话。
 
 ## 当前定位
 
 - 宿主：DeepSeek Harness（DSH）。
 - 作者模型：以 [ca-runtime-next](https://github.com/odango-chan/ca-runtime-next) 的 Python-native Skill authoring convention 为目标设计。
 - 编辑环境：DSH 原生插件 UI + Source-first Editor + Preview/Inspector。
-- 流程可视化：基于真实 Runtime execution trace，不构造静态 DAG，不解析任意 Python 来猜测完整控制流。
+- 只读流程可视化：基于真实 Runtime execution trace，支持从节点导航到 Python 源码。
 - 验证：Python Language Server、标准诊断、pytest 和真实 Runtime；不自建 Skill Compiler。
 - 在线版：通过受控主机上的 DSH Web 提供完整 Agent 工作台，并使用持久化 Workspace。GitHub Pages 只适合文档/静态展示。
 

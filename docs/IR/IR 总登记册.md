@@ -1,6 +1,6 @@
 # IR 总登记册
 
-> 版本：0.1.2 · 状态：DRAFT · 更新日期：2026-12-02  
+> 版本：0.1.3 · 状态：DRAFT · 更新日期：2026-12-02  
 > 编号规则：IR-NNN，永久稳定，不复用、不重新分配。
 
 IR 描述要解决的用户问题和预期结果；SR 是实施范围与验收条件的权威记录。一个 IR 可分解多个 SR；一个 SR 至少回链一项 IR。
@@ -43,9 +43,9 @@ IR 描述要解决的用户问题和预期结果；SR 是实施范围与验收�
 **状态：DRAFT**
 
 - **问题：** 单纯聊天生成代码不够，Agent 需要能跨文件理解、提出、验证和迭代修改。
-- **意图：** 利用 DSH Agent 和 CA 专用工具完成 Authoring Workflow；写入必须通过 Change Set。
-- **预期结果：** Agent 可提出多文件修改，展示 Diff，用户可 Review / Apply / Undo。
-- **范围：** Workspace context、Catalog/Schema discovery、Change Set、版本冲突检测。
+- **意图：** 在 Studio 工作区复用 DSH Agent 文件工具与权限流程，并提供 CA 创作上下文。
+- **预期结果：** Agent 使用 DSH 原生工具修改 Skill，用户可在原生会话内查看实际改动；源码编辑器感知文件变更。
+- **范围：** Workspace context、Catalog/Schema discovery、DSH 文件工具、权限审批和原生改动反馈。
 - **非目标：** 不允许 Agent 绕过 Review 直接覆盖用户文件；不自建通用 Agent 平台。
 - **SR：** SR-005。
 
@@ -89,3 +89,4 @@ IR 描述要解决的用户问题和预期结果；SR 是实施范围与验收�
 | 2026-12-02 | 0.1.0 | GPT-6.2（ChatGPT） | 全文 | 建立 7 项 IR 初稿 | 新仓初始化 | Issue #1 |
 | 2026-12-02 | 0.1.1 | GPT-6.2（ChatGPT） | IR-002、IR-007 | 分离源编辑工作区与 Package 可移植性 | 避免需求和 SR 范围重复 | SR-002、SR-008 |
 | 2026-12-02 | 0.1.2 | GPT-6.2（ChatGPT） | IR-003 | 限定为当前 Runtime 已描述的 Node/Verdict/Outcome/Receipt/Evidence 记录 | 不把未定义的事件流当成上游已支持能力 | SR-004；PR #2 |
+| 2026-12-02 | 0.1.3 | Codex | IR-004 | 定义 DSH 原生 Agent 修改与源码刷新 | 复用 DSH 原生修改与审阅，源码为唯一编辑入口 | PR #2 |

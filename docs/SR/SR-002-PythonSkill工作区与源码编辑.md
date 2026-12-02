@@ -1,6 +1,6 @@
 # SR-002：Python Skill Workspace 与 Source-first 编辑
 
-> 版本：0.1.2 · 状态：DRAFT · 创建日期：2026-12-02  
+> 版本：0.1.3 · 状态：DRAFT · 创建日期：2026-12-02  
 > 上游 IR：IR-002 · 设计依据：总体架构 §3；旧 Studio 功能迁移盘点  
 > 目标仓：odango-chan/dsh-skill-studio
 
@@ -18,7 +18,7 @@
 
 首期只绑定同一 DSH Host 执行环境中的一个持久化本地 Workspace。Host 以 Workspace ID 查得并规范化目录，将其作为新建 Studio Agent Session 的 cwd，并核对 DSH 解析的 Session workspace root 与 cwd 都指向该目录。切换 Workspace 时重新绑定或新建 Session。根目录不一致、无法验证或 Session 无权访问时，拒绝操作。文件请求只接收根内相对路径，由 Host 校验包含关系。Editor、Agent 读取和执行任务都使用这一个根。
 
-DSH `workspace-files` 仅作读取与变更观察，其原生 API 不为 Studio 强制所有路径限制。Studio Host 先校验路径，并使用 SR-005 的文件服务执行版本化保存、重命名与删除。编辑器缓冲区的撤销/重做与已保存的文件修订历史归本 SR。Agent Change Set 回退归 SR-005。
+DSH `workspace-files` 提供读取与变更观察。Studio Host 校验根内路径。编辑器的手工保存、重命名与删除调用 Host 的 DSH 文件服务 `ctx.fs`，使用同一检查后的 Workspace 身份与原生版本 guard。浏览器需要写入口时，通过 Studio Host 提供仅供授权用户调用的薄接口，将操作转交 DSH 文件后端。Agent 编辑由 SR-005 的 DSH 原生工具处理。编辑器观察文件变更；缓冲区干净时刷新，有未保存修改时保留本地内容并提示磁盘版本变化。
 
 Studio 管理的包统一位于 `<workspace>/.agents/skills/<name>/SKILL.md`，`name` 为唯一 kebab-case 标识并与目录名一致，`description` 为必填说明。用于 DSH 发现时，受控 Profile 的 filesystem provider 以这个 Workspace 的 `.agents/skills` 作为 `customSkillDirs` 根，关闭默认根，避免最近 `.git` 祖先或用户技能覆盖本 Workspace。直接子目录中的有效 `SKILL.md` 进入 DSH 指令目录。Studio 只接受目录包。DSH 读取 frontmatter 和 Markdown 指令，CA Runtime 使用同一包目录及其 Python 入口独立装载。导入 ZIP 或目录遵循 SR-008，Python 执行信任遵循 SR-006。
 
@@ -33,10 +33,10 @@ Studio 管理的包统一位于 `<workspace>/.agents/skills/<name>/SKILL.md`，`
 
 - AC-002-05：Editor 与 Studio Agent 显示同一根内的文件内容，跨 Workspace 或 cwd 漂移时拒绝访问。
 - AC-002-06：带有效 frontmatter 的直接子目录包可被 DSH 发现，嵌套包或缺字段的包不出现在 Studio 的有效包清单，导入后不会触发 Python 执行。
-- AC-002-07：编辑后可见未保存状态；撤销/重做可验证；保存历史可查看和比较，恢复历史版本仍要通过当前版本校验。
+- AC-002-07：编辑后可见未保存状态；缓冲区撤销/重做可验证。Agent 修改后一并验证干净缓冲区刷新、有未保存内容时拒绝静默覆盖。
 
 ## 依赖
-DSH Workspace/Session 与只读 workspace-files API、SR-005 Host 文件服务及 filesystem Skill provider；Python-native Skill 包结构以 ca-runtime-next 固定设计为准，后续版本变化须显式评估。
+DSH Workspace/Session 与只读 workspace-files API、DSH Host 文件后端及 filesystem Skill provider；Python-native Skill 包结构以 ca-runtime-next 固定设计为准，后续版本变化须显式评估。
 
 ## 证据
 设计 Issue：#1；实施 Issue / PR / Commit 未创建；AC 全部 NOT_RUN。
@@ -47,3 +47,4 @@ DSH Workspace/Session 与只读 workspace-files API、SR-005 Host 文件服务�
 | 2026-12-02 | 0.1.0 | GPT-6.2（ChatGPT） | 全文 | 建立初始需求与 AC | 新仓初始化 | IR-002、IR-007；Issue #1 |
 | 2026-12-02 | 0.1.1 | GPT-6.2（ChatGPT） | 范围、AC | 去除 Package 导入导出与服务端重启持久化验收 | 分别归 SR-008 与 SR-007 | IR-002；SR-007、SR-008 |
 | 2026-12-02 | 0.1.2 | Codex | Workspace、范围、AC | 锁定同根读写与包发现规则，补齐编辑历史 | 明确 DSH 与 Runtime 双路径 | PR #2；P1-02、P1-04、P2-07 |
+| 2026-12-02 | 0.1.3 | Codex | Workspace、AC | 区分手工保存与 Agent 的 DSH 原生编辑 | 复用 DSH 原生修改与审阅，源码为唯一编辑入口 | PR #2 |

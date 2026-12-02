@@ -17,8 +17,8 @@
 
 ## 后果
 - Studio 变轻：无需维护 YAML Compiler/WASM Worker。
-- Python 编辑体验变重要：LSP、诊断、跳转和多文件 Change Set 成为核心。
-- Procedure 画布不能再假设完整静态 DAG，必须改为 Trace View。
+- Python 编辑体验变重要：LSP、诊断和跳转构成源码编辑体验。Agent 修改复用 DSH 原生文件工具、权限流程和改动反馈。
+- Procedure 视图改为只读 Execution Explorer，使用实际 Trace 并支持跳转源码。
 - Python trusted-code 风险必须在 Host 和在线部署边界显式处理。
 - Runtime/CLI 尚未实现时，Studio 只能展示静态诊断和测试，不得伪造 Runtime 能力。
 
@@ -29,3 +29,4 @@
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改 | 原因 | 关联 |
 |---|---|---|---|---|---|---|
 | 2026-12-02 | 0.1.0 | GPT-6.2（ChatGPT） | 全文 | 提出 Python-first ADR | 新仓产品方向 | Issue #1 |
+| 2026-12-02 | 0.1.1 | Codex | 后果 | 对齐 DSH 原生编辑与只读执行视图 | 复用 DSH 原生修改与审阅，源码为唯一编辑入口 | PR #2 |

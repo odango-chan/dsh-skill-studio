@@ -4,7 +4,7 @@
 
 本仓建设 Python-first CA Skill Authoring Environment，优先作为 DeepSeek Harness 插件运行，同时保留完整在线部署能力。产品要让 Agent 理解、生成、修改、检查和测试 Skill，并让用户在专业编辑器中审阅实际源码与变更。
 
-本仓拥有：DSH 插件集成、Studio UI、Workspace/Source 编辑、Python 语言服务集成、Procedure trace 可视化、Agent authoring 工作流、Change Set、在线部署与本仓测试。
+本仓拥有：DSH 插件集成、Studio UI、Workspace/Source 编辑、Python 语言服务集成、Procedure trace 可视化、Agent authoring 工作流、在线部署与本仓测试。
 
 本仓不拥有：Python Skill Runtime 语义、Host/Owner/Provider Capability 契约、CA-SL 1.6.0 规范、外部 Provider/Codec 实现。消费这些权威接口，不另造一套。
 
@@ -39,16 +39,16 @@ Python-native convention 与 CA-SL 1.6.0 静态 DAG 是不同作者模型。不�
 - UI 通过 DSH 声明的 Slot/插件 UI 扩展点接入；不得修改 Harness 核心。
 - DSH API 处于 Developer Preview，必须固定依赖版本/commit；升级需有兼容性验证。
 - DSH Agent 是开发 Agent；CA Runtime 是 Skill 执行 Runtime。两者不可混为一谈。
-- Studio Agent 仅能读取已绑定 Workspace 和提交提案。启用前须在 Host 验证实际可调用工具及委派范围；Apply/Undo 仅由已授权用户经 Studio Host 文件服务发起，详见 SR-005。
+- Studio Agent 使用 DSH 原生文件工具操作绑定 Workspace，权限、审批与文件改动反馈由 DSH 负责，详见 SR-005。
 - DSH Tool/Host 操作遵循 DSH 权限审批，不在浏览器暴露 Provider Key。
 
 ## 5. 编辑与可视化原则
 
 - Source 是唯一可编辑真源；Preview/Procedure View 是派生视图。
-- 多文件编辑、Diff、Review、Apply、Undo/History 必须保持一致。
+- 源码编辑器处理未保存内容和外部变更冲突。Agent 文件修改通过 DSH 原生会话反馈查看。
 - Execution Explorer 首期消费 Runtime 定义的 Node lifecycle、Check Verdict、Run Outcome、Mutation/Receipt 和 Evidence。无记录时显示 Source Outline 和缺失状态；Operation/Observation 详情只在 Runtime 提供版本化事件后接入，源码定位依赖可靠的 LSP 符号映射。
 - 未观测分支必须标注为未覆盖/未知，不得把一次 Trace 描述成完整静态流程。
-- 未来图形化写回必须单独设计源代码生成与冲突语义，不允许整文件重写 Python。
+- Execution Explorer 为只读视图。节点和检查项可导航到源码；Python 修改在源码编辑器或 DSH Agent 会话中完成。
 
 ## 6. 在线部署原则
 
@@ -74,3 +74,4 @@ Python-native convention 与 CA-SL 1.6.0 静态 DAG 是不同作者模型。不�
 |---|---|---|---|---|---|
 | 2026-12-02 | GPT-6.2（ChatGPT） | 全文 | 建立 Python-first、DSH 插件、trace view、在线部署与轻量治理边界 | 新仓初始化 | Issue #1 |
 | 2026-12-02 | Codex | §4–§5 | 对齐 Studio Agent 写入边界与 Execution Explorer 记录 | 首轮评审 | PR #2；SR-004、SR-005 |
+| 2026-12-02 | Codex | §1、§4–§5 | 改用 DSH 原生文件工具，执行图只读 | 用户确认产品边界 | PR #2；SR-004、SR-005 |

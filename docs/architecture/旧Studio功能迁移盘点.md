@@ -1,6 +1,6 @@
 # 旧 Skill Studio 功能迁移盘点
 
-> 版本：0.1.0 · 状态：DRAFT · 日期：2026-12-02  
+> 版本：0.1.1 · 状态：DRAFT · 日期：2026-12-02  
 > 来源仓固定快照：[ca-skill-studio-demo main](https://github.com/odango-chan/ca-skill-studio-demo/tree/9505e9f9bc4359be4438f2c5c39c49f93f9f785a)
 
 ## 1. 迁移原则
@@ -16,7 +16,7 @@
 | Package Explorer | 保留 | 面向 Python Skill Package |
 | Monaco/Python/YAML 语法服务 | 选择性复用/重做 | 以 DSH Client 兼容性和 LSP 为准 |
 | 多文件编辑、保存、冲突检测 | 保留 | 需与 DSH Workspace 对接 |
-| Diff / History / Undo | 保留并加强 | 与 Agent Change Set 统一 |
+| Agent 文件改动反馈 | 复用 DSH | 在原生会话查看工具结果、改动与历史 |
 | AI Chat 侧边栏 | 改为 DSH Agent 原生能力 | 不在 Studio 重做 Agent Loop |
 | ZIP/目录导入导出 | 保留 | 适配 Python-native Package |
 | Examples / 模板 | 重做 | 以 SKILL.md + scripts 为模板 |
@@ -29,7 +29,7 @@
 | YAML Contract / Predicate Designer | 新作者模型的 Contract/Check API 不同 | Source-first Python + 标准 LSP |
 | Compiler Check / Build / Verify 面板 | 新模型明确不自建 Compiler | LSP / pytest / Runtime 结果分层 |
 | YAML 语义跳转/补全 | 语义来源改变 | Python LSP + Skill-aware hints |
-| AI Procedure Patch Engine | 不再以 YAML Patch 为中心 | 多文件 Change Set + Source revision |
+| AI Procedure Patch Engine | 由 DSH 原生 Agent 修改源码 | Studio 编辑器观察 Workspace 文件变化 |
 | Compiler/WASM Worker | 新模型不需要 Compiler | 移除；不要在新仓复制 |
 
 ## 4. 暂缓或不迁移
@@ -53,3 +53,4 @@
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改 | 原因 | 关联 |
 |---|---|---|---|---|---|---|
 | 2026-12-02 | 0.1.0 | GPT-6.2（ChatGPT） | 全文 | 盘点旧 Studio 能力并划分保留/重做/暂缓 | 新仓按 Python-native 目标重建 | IR-002、IR-003、IR-005；Issue #1 |
+| 2026-12-02 | 0.1.1 | Codex | §2–§3 | 将旧 Agent 修改与审阅功能归到 DSH | 复用 DSH 原生修改与审阅，源码为唯一编辑入口 | PR #2 |

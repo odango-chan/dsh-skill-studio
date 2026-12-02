@@ -1,6 +1,6 @@
 # Procedure 执行轨迹可视化设计
 
-> 版本：0.1.1 · 状态：DRAFT · 日期：2026-12-02
+> 版本：0.1.2 · 状态：DRAFT · 日期：2026-12-02
 
 ## 1. 为什么必须重做
 
@@ -43,7 +43,7 @@
 
 ## 4. 视图模型
 
-建议使用 React Flow 或等价画布呈现 **调用树**，配合侧边事件/结果详情：
+使用只读调用树或只读画布，配合事件及结果详情。
 
 - Procedure：Run 入口和身份。
 - Node invocation：每次真实 Node 调用一个实例；同一 Node 重复调用必须保留不同 index。
@@ -72,9 +72,7 @@
 - 不从函数定义顺序推断运行顺序。
 - 不把 Node 声明列表当成所有可达路径。
 - 不把 Check Verdict 本身当成整条 Procedure 的最终 Outcome。
-- 首期画布只读；Python Source 是唯一编辑真源。
-
-若未来需要图形化编排和回写 Python，必须另行定义显式源代码生成规则、冲突检测和双向一致性；不属于首期 Execution Explorer。
+- 执行图只读。节点和检查项支持查看、导航、比较。编辑操作进入 Python 源码。
 
 ## 7. Runtime Trace 契约依赖
 
@@ -84,7 +82,7 @@ ca-runtime-next 当前主线为设计基线，未实现 Runtime/CLI。其架构�
 
 ## 8. 验收
 
-对应 [SR-004](../SR/SR-004-Procedure执行轨迹可视化.md) 的 AC-004-01～07。
+对应 [SR-004](../SR/SR-004-Procedure执行轨迹可视化.md) 的 AC-004-01～08。
 
 ## 9. 修订记录
 
@@ -92,3 +90,4 @@ ca-runtime-next 当前主线为设计基线，未实现 Runtime/CLI。其架构�
 |---|---|---|---|---|---|---|
 | 2026-12-02 | 0.1.0 | GPT-6.2（ChatGPT） | 全文 | 从静态 DAG Designer 改为 Trace View | Python 动态控制流不可无损静态还原 | IR-003；SR-004；Issue #1 |
 | 2026-12-02 | 0.1.1 | GPT-6.2（ChatGPT） | §2-§7 | 对齐 ca-runtime-next 当前 Node/Verdict/Outcome 目标字段；收敛为调用树与结果探索器 | 避免声称 Runtime 已提供未定义的 Operation/Observation 事件流 | IR-003；SR-004；PR #2 |
+| 2026-12-02 | 0.1.2 | Codex | §4、§6、§8 | 确认执行图只读、交互仅用于查看和导航 | 复用 DSH 原生修改与审阅，源码为唯一编辑入口 | PR #2 |

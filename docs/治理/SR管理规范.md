@@ -1,6 +1,6 @@
 # SR 管理规范
 
-> 版本：0.1.0 · 状态：DRAFT · 日期：2026-12-02
+> 版本：0.1.1 · 状态：DRAFT · 日期：2026-12-02
 
 ## 1. 追踪链
 
@@ -42,7 +42,7 @@ IMPLEMENTED 不等于 VERIFIED；PR 合并不自动证明产品验收通过。
 - Python Skill 公开作者 API、Runtime 语义、Outcome/Evidence/Receipt/Trace schema；
 - DSH Plugin Host/Client 契约或公开工具接口；
 - Skill Package 结构、导入/导出、持久化格式；
-- Change Set/Apply/Undo 的源码完整性保证；
+- Workspace 文件写入、版本冲突与源码完整性保证；
 - 权限、安全、在线部署、Workspace 隔离、凭据处理；
 - 与 ca-runtime-next / DSH 的跨仓契约变化。
 
@@ -84,3 +84,4 @@ IMPLEMENTED 不等于 VERIFIED；PR 合并不自动证明产品验收通过。
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改 | 原因 | 关联 |
 |---|---|---|---|---|---|---|
 | 2026-12-02 | 0.1.0 | GPT-6.2（ChatGPT） | 全文 | 建立轻量 SR 治理规范 | 参考 ca-agent-next 并适配 Studio 快速迭代 | Issue #1 |
+| 2026-12-02 | 0.1.1 | Codex | 正式路径 | 移除未采用的自建变更流程术语 | 复用 DSH 原生修改与审阅，源码为唯一编辑入口 | PR #2 |
