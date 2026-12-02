@@ -31,7 +31,7 @@ SR 是需求范围、责任、依赖与验收条件的权威记录。Issue 是�
 ## 实施与证据
 
 - 设计基线 Issue：[#1](https://github.com/odango-chan/dsh-skill-studio/issues/1)
-- 设计 PR：待创建/评审。
+- 设计基线 PR：[#2](https://github.com/odango-chan/dsh-skill-studio/pull/2)，OPEN / Draft，Head `ab24c1524c0edfbb2399145dda1a37bec41bf9d4`。
 - 实施 Issue：未创建；SR 均为 DRAFT，不得启动正式实现。
 - PR / Commit / Tests / Evidence：尚无产品实现证据，均 NOT_RUN。
 
@@ -40,3 +40,4 @@ SR 是需求范围、责任、依赖与验收条件的权威记录。Issue 是�
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改 | 原因 | 关联 |
 |---|---|---|---|---|---|---|
 | 2026-12-02 | 0.1.0 | GPT-6.2（ChatGPT） | 全文 | 登记 SR-001～SR-008 | 新仓初始化 | Issue #1 |
+| 2026-12-02 | 0.1.1 | GPT-6.2（ChatGPT） | 实施与证据 | 回填设计 PR #2 和受审 Head | 追踪基线提交状态 | Issue #1；PR #2 |
