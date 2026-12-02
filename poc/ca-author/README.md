@@ -12,4 +12,4 @@ npm pack ./bundle --offline
 
 In an isolated Web Profile, open **Plugins → Add plugin** and enter the packed `.tgz` file's absolute path. Enable the Bundle and open **CA Author** from the sidebar. Check the heading and the Host startup message. Disable the Bundle and check the sidebar entry disappears and the Host logs its disposal. Restart when the Profile asks. Treat launch URLs as secrets.
 
-The standalone test checks the factory and matching Slot registrations. The pull-request workflow installs the archive through DSH’s native CLI in a disposable Web Profile and opens the sidebar entry in Chromium. The Plugins UI and unloading are separate manual checks. This slice has no Workspace editor, Agent tool, model setup, execution graph or deployment configuration.
+The standalone test checks the factory and matching Slot registrations. The standalone archive can be exercised with a Node-hosted DSH Profile. The [Pages POC](../pages/README.md) uses the same Host and Client packages in a browser Worker. This slice has no Workspace editor, Agent tool, model setup, execution graph or deployment configuration.
