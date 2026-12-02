@@ -1,6 +1,6 @@
 # IR 总登记册
 
-> 版本：0.1.1 · 状态：DRAFT · 更新日期：2026-12-02  
+> 版本：0.1.2 · 状态：DRAFT · 更新日期：2026-12-02  
 > 编号规则：IR-NNN，永久稳定，不复用、不重新分配。
 
 IR 描述要解决的用户问题和预期结果；SR 是实施范围与验收条件的权威记录。一个 IR 可分解多个 SR；一个 SR 至少回链一项 IR。
@@ -27,15 +27,15 @@ IR 描述要解决的用户问题和预期结果；SR 是实施范围与验收�
 - **非目标：** 不提供 CA-SL 1.6.0 YAML 兼容模式；不保留旧 Compiler 面板作为新模型的权威入口。
 - **SR：** SR-002、SR-003。
 
-## IR-003：用真实执行轨迹重做 Procedure 可视化
+## IR-003：用真实 Runtime 记录重做 Procedure 可视化
 
 **状态：DRAFT**
 
 - **问题：** 旧流程图依赖静态 YAML DAG；普通 Python 控制流不能在没有 AST/Graph IR 的情况下被可靠还原为完整静态图。
-- **意图：** 展示 Runtime 实际记录的 Node、Stage、Check、Operation、Observation 轨迹。
-- **预期结果：** 用户能查看一次或多次 Run 的实际路径、结果和源码位置；未执行分支不被伪造。
-- **范围：** Trace ingestion、节点视图、运行对比、源码跳转。
-- **非目标：** 不自建 Python AST Parser、静态 Graph IR 或自定义 Compiler；首期不通过图形操作修改 Python 源码。
+- **意图：** 展示 Runtime 实际记录的 Node lifecycle、Check Verdict、Run Outcome、Mutation/Receipt 和 Evidence。
+- **预期结果：** 用户能查看一次或多次 Run 的实际 Node 调用树、执行顺序、检查结果和源码位置；未记录的分支/事件不被伪造。
+- **范围：** Runtime record ingestion、调用树/时间线、运行对比、源码跳转。
+- **非目标：** 不自建 Python AST Parser、静态 Graph IR 或自定义 Compiler；不推断未提供的 Operation/Observation 事件；首期不通过图形操作修改 Python 源码。
 - **SR：** SR-004。
 
 ## IR-004：让 Agent 能安全、可审阅地修改 Skill
@@ -88,3 +88,4 @@ IR 描述要解决的用户问题和预期结果；SR 是实施范围与验收�
 |---|---|---|---|---|---|---|
 | 2026-12-02 | 0.1.0 | GPT-6.2（ChatGPT） | 全文 | 建立 7 项 IR 初稿 | 新仓初始化 | Issue #1 |
 | 2026-12-02 | 0.1.1 | GPT-6.2（ChatGPT） | IR-002、IR-007 | 分离源编辑工作区与 Package 可移植性 | 避免需求和 SR 范围重复 | SR-002、SR-008 |
+| 2026-12-02 | 0.1.2 | GPT-6.2（ChatGPT） | IR-003 | 限定为当前 Runtime 已描述的 Node/Verdict/Outcome/Receipt/Evidence 记录 | 不把未定义的事件流当成上游已支持能力 | SR-004；PR #2 |
