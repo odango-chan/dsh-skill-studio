@@ -1,8 +1,6 @@
 name: CA Author panel POC
 
 on:
-  push:
-    branches: [poc/issue-3-ca-author-panel]
   pull_request:
     paths:
       - 'poc/ca-author/**'
@@ -13,7 +11,7 @@ permissions:
 
 jobs:
   web-panel:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       NO_COLOR: '1'
