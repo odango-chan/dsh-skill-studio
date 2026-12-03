@@ -30,6 +30,7 @@ for (const role of ['host', 'client']) {
   manifest.exports['.'] = './lib/index.js';
   await cp(join(sourcePackage, 'index.js'), join(packageDir, 'lib/index.js'));
   if (role === 'host') {
+    manifest.files = ['lib/index.js', 'skills/**'];
     await cp(join(sourcePackage, 'skills'), join(packageDir, 'skills'), { recursive: true });
   }
   if (role === 'client') {
