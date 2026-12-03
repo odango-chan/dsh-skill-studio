@@ -14,7 +14,7 @@ const { loadOverlayPatches } = await import(
 );
 const {
   configTrees, indexWorkspacePackages, installationManifest, platformHomePatch,
-  previewFixtures, previewProfilePatch, profileRoster,
+  previewFixtures, profileRoster,
 } = await import(pathToFileURL(join(packer, 'src/repository.ts')).href);
 const { collectModuleNames, packVfsImage, packVfsOverlay } = await import(
   pathToFileURL(join(packer, 'src/pack.ts')).href
@@ -51,8 +51,7 @@ const packed = packVfsImage({
   workspaces,
   resolveFrom: dsh,
   configTrees: configTrees(dsh),
-  homePatch: platformHomePatch(dsh, profile),
-  profilePatch: [...previewProfilePatch(dsh, profile), ...authorPatch],
+  homePatch: [...platformHomePatch(dsh, profile), ...authorPatch],
 });
 if (packed.missing.length) throw new Error('Incomplete Worker image: ' + packed.missing.join(', '));
 
