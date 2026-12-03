@@ -73,10 +73,10 @@ const sample = packVfsOverlay([{ mount: 'workspace', directory: join(project, 'p
 await writeFile(join(output, 'fixtures/ca-author.tar.gz'), sample.image);
 fixtures.fixtures.unshift({
   id: 'ca-author',
-  label: 'CA Author sample',
+  label: 'SKILL Studio sample',
   description: 'A sample Python Skill in the browser workspace.',
   overlays: [...base.overlays, 'fixtures/ca-author.tar.gz'],
 });
 fixtures.defaultFixture = 'ca-author';
 await writeFile(fixtureFile, JSON.stringify(fixtures, null, 2) + '\n');
-console.log('Packed CA Author Host, Client, mock profile and sample overlay.');
+console.log('Packed SKILL Studio Host, Client, CA preset, authoring Skill and sample overlay.');
