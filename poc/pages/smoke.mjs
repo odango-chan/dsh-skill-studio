@@ -19,7 +19,9 @@ try {
   const [base, sample] = await Promise.all([checked, page.goto(url)]).then(([responses]) => responses);
   if (!base.ok() || !sample.ok()) throw new Error('The Worker image or sample overlay failed to load');
 
-  await page.getByRole('button', { name: 'CA Author', exact: true }).click({ timeout: 45000 });
+  await page.getByRole('button', { name: 'Continue', exact: true }).click({ timeout: 45000 });
+  const panels = page.getByRole('navigation', { name: 'Global panels' });
+  await panels.getByRole('button', { name: 'CA Author', exact: true }).click({ timeout: 45000 });
   await page.getByRole('heading', { name: 'CA Author', exact: true }).waitFor();
   console.log('CA Author opened at the repository subpath with the sample overlay.');
 } finally {
