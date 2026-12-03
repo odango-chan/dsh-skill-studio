@@ -99,8 +99,7 @@ window.__ModuleLoader__.load({
       };
     }
 
-    async function readPage(remote, sessionId, path, signal, offset, limit) {
-      const safePath = safeWorkspacePath(path);
+    async function readPageAtPath(remote, sessionId, safePath, signal, offset, limit) {
       const page = unwrapRemote(await remote.workspaceFiles.read(
         sessionId, safePath, { offset, limit }, signal,
       ));
@@ -112,6 +111,10 @@ window.__ModuleLoader__.load({
       return page;
     }
 
+    async function readPage(remote, sessionId, path, signal, offset, limit) {
+      return readPageAtPath(remote, sessionId, safeWorkspacePath(path), signal, offset, limit);
+    }
+
     async function readTextAtPath(remote, sessionId, safePath, signal, maxLines) {
       const pages = [];
       let offset = 1;
@@ -120,7 +123,7 @@ window.__ModuleLoader__.load({
       for (;;) {
         const remaining = maxLines - totalLines;
         if (remaining <= 0) throw new Error('File exceeds the preview limit of ' + maxLines + ' lines');
-        const page = await readPage(remote, sessionId, safePath, signal, offset, Math.min(PAGE_LINES, remaining));
+        const page = await readPageAtPath(remote, sessionId, safePath, signal, offset, Math.min(PAGE_LINES, remaining));
         if (version === undefined) version = page.version;
         else if (page.version !== version) {
           throw new Error('File changed while reading ' + safePath + '; reopen it for a consistent preview');
