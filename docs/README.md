@@ -11,10 +11,15 @@
 5. [DSH Web POC](architecture/DSH-Web-POC.md) — PR #4 / #5 的实现、测试和未完成验收。
 6. [在线部署与持久化](architecture/在线部署与持久化.md) 与 [部署蓝图](../deploy/README.md) — Pages 静态预览和 Hosted DSH Web 的边界。
 
+## 功能级详细设计（FD）
+
+CA 模式的功能详细设计见 [FD 总索引](FD/FD%20总索引.md)，包括需求理解、SKILL.md 生成、Python Procedure、公共知识、Prompt Library、CA 工具、验证修复和语言格式选择。FD 位于 IR 与 SR 之间；本轮新增 IR-008、SR-009 和 SR-010。
+
 ## 需求与治理
 
 - [功能树与需求追踪基线](治理/功能树与需求追踪基线.md)
 - [IR 总登记册](IR/IR%20总登记册.md)
+- [FD 总索引](FD/FD%20总索引.md)
 - [SR 总索引](SR/SR%20总索引.md)
 - [SR 管理规范](治理/SR管理规范.md)
 - [修订记录](治理/修订记录.md)
@@ -31,6 +36,8 @@
 | SR-006 | 诊断、测试与 Runtime 集成 | 设计阶段；Runtime CLI / 生产 Host 集成未就绪 |
 | SR-007 | 在线部署与 Workspace 持久化 | Pages 静态 Worker 预览已部署；Hosted DSH Web 未部署 |
 | SR-008 | Package 导入导出与示例 | 设计阶段；新仓尚未实现导入导出 |
+| SR-009 | CA 模式 Skill 作者引擎 | 设计阶段；少量提示词生成 SKILL.md / Python 尚未验收 |
+| SR-010 | CA 作者知识、提示词与工具体系 | 设计阶段；知识检索、Prompt Library 和语义工具尚未验收 |
 
 ## 当前证据口径
 

@@ -1,6 +1,6 @@
 # IR 总登记册
 
-> 版本：0.1.3 · 状态：DRAFT · 更新日期：2026-12-02  
+> 版本：0.1.4 · 状态：DRAFT · 更新日期：2026-12-03  
 > 编号规则：IR-NNN，永久稳定，不复用、不重新分配。
 
 IR 描述要解决的用户问题和预期结果；SR 是实施范围与验收条件的权威记录。一个 IR 可分解多个 SR；一个 SR 至少回链一项 IR。
@@ -82,6 +82,17 @@ IR 描述要解决的用户问题和预期结果；SR 是实施范围与验收�
 - **非目标：** 不在 Studio 中发布/签名正式 Runtime Artifact；不接管 Bundle Publisher。
 - **SR：** SR-008。
 
+## IR-008：从少量提示词生成规范且可用的 CA Skill
+
+**状态：DRAFT**
+
+- **问题：** 用户不应先掌握 CA Skill 规范、Schema、Capability 和 Python Runtime 才能创建 Skill；仅有普通聊天生成代码也无法保证 Skill 完整、可复用和可验证。
+- **意图：** 以少量自然语言提示为入口，复用当前 Workspace、已有 Skill、公共知识、专用提示词和语义工具，生成规范的 SKILL.md；需要确定性执行时进一步生成、验证和维护 Python Procedure。
+- **预期结果：** 用户能快速获得可审阅、可使用的 Skill；动态执行和确定性执行边界清晰；生成、测试、Runtime 验证和晋级状态可追溯。
+- **范围：** 需求理解与轻量作者摘要、Skill 复用、SKILL.md 生成、动态 Python 生成、确定性 Procedure 生成/优化/晋级、公共知识、Prompt Library、CA 语义工具、验证修复和证据报告。
+- **非目标：** 不建立第二套 Agent Loop、Capability Plan DSL、Skill DSL、Compiler、Runtime、Schema Registry 或通用多 Agent 编排框架；不复制 DSH 原生文件、终端和审批能力。
+- **SR：** SR-009、SR-010；与 SR-002、SR-005、SR-006、SR-008 协作。
+
 ## 修订记录
 
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改 | 原因 | 关联 |
@@ -90,3 +101,4 @@ IR 描述要解决的用户问题和预期结果；SR 是实施范围与验收�
 | 2026-12-02 | 0.1.1 | GPT-6.2（ChatGPT） | IR-002、IR-007 | 分离源编辑工作区与 Package 可移植性 | 避免需求和 SR 范围重复 | SR-002、SR-008 |
 | 2026-12-02 | 0.1.2 | GPT-6.2（ChatGPT） | IR-003 | 限定为当前 Runtime 已描述的 Node/Verdict/Outcome/Receipt/Evidence 记录 | 不把未定义的事件流当成上游已支持能力 | SR-004；PR #2 |
 | 2026-12-02 | 0.1.3 | Codex | IR-004 | 定义 DSH 原生 Agent 修改与源码刷新 | 复用 DSH 原生修改与审阅，源码为唯一编辑入口 | PR #2 |
+| 2026-12-03 | 0.1.4 | GPT-6.2 | IR-008 | 新增少量提示词生成规范 Skill 的产品意图 | 补齐 CA 模式核心用户价值及功能到 SR 的追踪入口 | FD-001～FD-009；SR-009、010 |

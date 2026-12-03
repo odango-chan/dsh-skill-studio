@@ -1,10 +1,12 @@
 # SKILL Studio 产品与功能重组方案
 
-> 版本：0.1.0 · 状态：DRAFT（待评审）· 日期：2026-12-03  
+> 版本：0.2.0 · 状态：DRAFT（待评审）· 日期：2026-12-03  
 > 前置依据：[既有能力盘点](00-existing-capability-inventory.md)  
 > 产品名称：SKILL Studio · DSH Agent Preset：CA 模式
 
 ## 1. 产品定义
+
+CA 模式的功能级详细设计以 [FD 总索引](../FD/FD%20总索引.md) 为准；上游需求意图见 IR-008，实施验收范围见 SR-009 / SR-010。
 
 **SKILL Studio 是运行在 DeepSeek Harness 上的 Skill 创建、浏览、编辑、维护和验证工作台。CA 模式是 DSH 原生 Agent Preset，为 Skill 作者提供 CA 专用的理解、生成、修改和优化能力。**
 
@@ -33,10 +35,10 @@
 2. CA Agent 读取当前 Workspace、现有 Skill、相关资源、项目约定和测试。
 3. 先理解需求和已有实现，再决定复用、创建或修改哪个 Skill。
 4. 以 SKILL.md 表达 Skill 的目的、适用条件、输入输出、约束、失败行为和使用说明。
-5. 根据当前 Skill 规范区分确定性执行与动态执行：
-   - **确定性执行：** 已有完整且经过验证的 Python Procedure，直接复用现有实现，不在每次调用时重新生成。
-   - **动态执行：** 尚无可用 Procedure，或现有 Procedure 不覆盖新需求时，以 SKILL.md 和当前请求为依据生成或优化 scripts/procedure.py；先检查源码并执行适用测试，满足授权条件后才通过受支持的 Runtime 执行。
-   - 动态生成的 Procedure 经验证后，后续调用转为确定性执行。
+5. 根据当前 Skill 规范区分两种执行方式，并将“作者生成持久 Procedure”作为独立操作：
+   - **确定性执行：** 已有完整且经过验证的持久 Python Procedure，直接调用现有实现，不在每次调用时重新生成。
+   - **动态执行：** 本次调用根据 SKILL.md、当前请求和已检索上下文生成临时 Python，再经过正式授权和执行门禁运行；默认不覆盖持久 procedure.py。
+   - **Procedure 晋级：** 用户明确要求固化时，单独生成持久 procedure.py 和必要测试，审查、批准并验证通过后，后续调用才可走确定性路径。
 6. 所有文件读写和命令执行走 DSH 原生工具与权限边界；不在 Studio 内建设第二套 Agent Loop、文件传输、Diff Patch 或审批系统。
 7. Agent 报告实际修改文件、执行模式、实际运行的检查、结果和未验证事项；Studio 从同一个 Workspace 观察变更。
 
@@ -64,7 +66,7 @@ CA 模式不应先引入复杂的决策模型或第二种图形语言。先把 S
 | F01 Workspace & Skill Explorer | Workspace 绑定、Skill 发现、目录树、文件导航 | 当前只读 POC；后续补齐完整文件操作 |
 | F02 Source Workbench | 多文件源码编辑、保存、dirty state、Undo/Redo、版本和冲突处理 | 首个完整产品版本核心 |
 | F03 Preview & Inspector | 跟随当前 Source 的 Markdown / 文档预览和只读结构视图 | 保留固定右侧 Preview，不建立第二真源 |
-| F04 CA Authoring Integration | 将 CA 模式、当前 Skill 和 Workspace 上下文关联起来 | 复用 DSH Agent Preset，不自建 Agent |
+| F04 CA Mode Authoring System | 少量提示词需求理解、公共知识、专用 Prompt / Tools、SKILL.md 生成、动态 Python、确定性 Procedure、验证修复 | 复用 DSH Agent Preset，不自建 Agent Loop；详见 FD-001～FD-009 |
 | F05 Language Services | Python / Markdown 高亮、Python LSP、诊断导航和 Skill-aware 提示 | 使用 DSH 编辑器和标准语言服务器 |
 | F06 Diagnostics & Testing | 展示语言诊断、ruff、pytest 和 Runtime 结果 | 区分来源、状态、版本和证据 |
 | F07 Package Lifecycle | 新建、模板、目录/ZIP 导入导出、冲突处理 | 适配 Python-native Skill 目录结构 |
@@ -89,6 +91,21 @@ CA 模式不拥有：
 - 独立 Diff Patch / Change Set / History 服务。
 - CA Runtime、Compiler、Provider 或 Capability 契约。
 - 任意 Python 的安全沙箱保证。
+
+### 3.4 CA 模式功能设计
+
+CA 模式不是一个 Prompt，而是由公共知识、专用提示词、语义工具和作者流程共同组成的能力系统。
+
+| 子功能 | 职责 | 详细设计 |
+|---|---|---|
+| 需求理解 | 少量自然语言、Workspace 发现、Skill 复用、必要澄清 | [FD-002](../FD/FD-002-需求理解与作者规划.md) |
+| SKILL.md 作者 | 生成、规范检查、优化、引用知识 | [FD-003](../FD/FD-003-SKILL描述生成与优化.md) |
+| Python 作者 | 动态调用代码、持久 Procedure 生成/优化/晋级 | [FD-004](../FD/FD-004-PythonProcedure生成与维护.md) |
+| 公共知识 | CA 规范、Runtime、Schema、Capability、Codec 和示例 | [FD-005](../FD/FD-005-公共知识体系.md) |
+| Prompt Library | Core Policy 和任务 Prompt 分层、版本化 | [FD-006](../FD/FD-006-专用提示词体系.md) |
+| CA 语义工具 | Skill / Schema / Capability 查询、规范检查和验证 | [FD-007](../FD/FD-007-CA专用工具体系.md) |
+| 质量门禁 | 规范、契约、静态检查、测试、Runtime 和修复 | [FD-008](../FD/FD-008-验证修复与交付证据.md) |
+| 语言与格式 | Markdown、Python、YAML、JSON Schema、TypeScript 边界 | [FD-009](../FD/FD-009-语言与文件格式选择.md) |
 
 ## 4. 页面与交互结构
 
@@ -163,7 +180,7 @@ Studio 只能展示实际可获得的事实；模型陈述、LSP 无错误、pyt
 |---|---|---|
 | P0-A · 已有 POC | DSH Bundle、CA Preset、Workspace Skill 发现和只读浏览、Pages 静态预览 | 当前 main 已有证据；不等于完整产品 |
 | P0-B · 完整工作区 | 文件树、多文件 Source Editor、保存、dirty state、版本冲突、固定双栏 Preview | 用户能稳定浏览和编辑一个真实 Skill |
-| P0-C · CA 创作闭环 | CA Mode 读取当前 Skill、创建/修改/优化、DSH 原生审批、文件同步和结果报告 | 真实模型下完成一次可复核的 Skill 修改闭环 |
+| P0-C · CA 创作闭环 | 少量提示词生成规范 SKILL.md；知识 / Prompt / Tools 检索；动态与确定性 Python 路径；Procedure 生成、验证和晋级 | 真实模型下完成从简短需求到可用 Skill 的端到端闭环；SR-009 / SR-010 |
 | P1 · 语言与验证 | Python LSP、格式化/诊断、ruff、pytest、Skill-aware 导航 | 源码与测试结果可定位、可复现 |
 | P1 · Package Lifecycle | 模板、目录/ZIP 导入导出、冲突和资源完整性 | Skill 可在 Workspace 之间搬运 |
 | P1 · 在线持久化 | Hosted DSH Web、服务端 Workspace、备份、重启恢复、升级/回滚 | 完整在线版而非静态预览 |

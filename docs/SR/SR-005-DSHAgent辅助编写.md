@@ -1,6 +1,6 @@
 # SR-005：DSH Agent 辅助编写
 
-> 版本：0.1.4 · 状态：DRAFT · 创建日期：2026-12-02  
+> 版本：0.1.5 · 状态：DRAFT · 创建日期：2026-12-02  
 > 上游 IR：IR-001、IR-004 · 设计依据：总体架构 §5  
 > 目标仓：odango-chan/dsh-skill-studio
 
@@ -14,7 +14,8 @@
 - Agent 使用 DSH 原生文件工具读取和修改 Skill。Studio Profile 采用 DSH 原生 `workspace-write` 与 `ask`，复用 `fs-sandbox`，启用默认关闭的 `fs-observation-policy`。不为 Studio 增配可写根。已有文件先读再改，版本过期时由 DSH 拒绝。Studio 工作流只定位到绑定 Workspace 内的 Skill 相对路径。
 - 用户通过 DSH 原生工具调用、会话历史和已提供的 Review/Diff 反馈查看实际改动。权限提示及其时机以 DSH 策略为准。多文件工具的部分成功或未知结果按 DSH 原生反馈呈现。
 - Studio 编辑器按 SR-002 观察同一来源文件，更新干净缓冲区并保护未保存内容。
-- Agent 可读取可用的 CA Capability/Schema/示例与诊断信息；真实测试和执行结果由 SR-006 提供。
+- Agent 可读取 SR-010 提供的 CA 知识检索和语义工具结果；真实静态检查、测试和执行结果由 SR-006 提供。
+- 本 SR 只定义 DSH Agent / Session / Workspace / File Tools / Permission / 原生反馈的集成边界。少量提示词生成 Skill、动态/确定性执行、Prompt Library 和知识工具的功能行为分别由 IR-008、FD-001～FD-009、SR-009 / SR-010 定义。
 
 ## 边界
 
@@ -52,3 +53,4 @@ SR-001 DSH Plugin Host/Client、SR-002 Workspace/Source 编辑，以及固定版
 | 2026-12-02 | 0.1.2 | Codex | 全文 | 改用 DSH 原生文件工具、权限和改动反馈 | 复用 DSH 原生修改与审阅，源码为唯一编辑入口 | PR #2 |
 | 2026-12-02 | 0.1.3 | Codex | 范围、边界、AC | 明确原生权限模式、默认选项和验收路径 | 与固定 DSH 版本的实际写权限一致 | PR #2 |
 | 2026-12-03 | 0.1.4 | GPT-6.2 | POC 证据 | 回填 CA Mode Preset / ca-skill-author 打包和 native smoke 证据 | 区分 Preset 注册与真实模型驱动改写 | PR #4、#5；Run #47063200785 |
+| 2026-12-03 | 0.1.5 | GPT-6.2 | 范围、依赖 | 将 DSH 宿主集成与 CA 作者功能设计分离，回链 IR-008 / SR-009 / SR-010 | 防止 SR-005 同时承担 Agent 宿主和完整作者引擎设计 | FD-001～FD-009 |
