@@ -12,7 +12,7 @@
 
 以 [ca-runtime-next](https://github.com/odango-chan/ca-runtime-next) 的固定设计基线为目标：
 - `SKILL.md` 是 Agent-facing 人类可读入口；Skill ID 来自 frontmatter 的 `name`。
-- CA 专用入口位于 `scripts/when.py`、`scripts/contract.py`、`scripts/procedure.py`。
+- SKILL.md 是 Skill 的必需作者入口。`scripts/when.py` 仅在外部 Resolver 支持时使用；`scripts/contract.py` 是否必需由正式 Host / Runtime Contract 决定；`scripts/procedure.py` 用于确定性执行，动态执行的 SKILL.md-only 包不因此强制创建持久 Procedure。
 - Procedure / Node / Check 的具体语法必须遵循中央接受的 CA Skill / Runtime 规范，Studio 不自行定义。当前 ca-runtime-next README / ADR 与随包 ca-skill-author 对 `@check` 的要求存在差异；统一前不得在 Studio 内冻结该语法。
 - 四阶段必须区分：Precondition、Operation、Observation、Postcondition。
 - Check 返回 `Verdict.PASS / FAIL / UNKNOWN`，不是 bool；Observation 获取事实，不是判断函数。

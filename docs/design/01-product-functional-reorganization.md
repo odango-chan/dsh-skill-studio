@@ -203,7 +203,7 @@ Studio 只能展示实际可获得的事实；模型陈述、LSP 无错误、pyt
 | F01 Workspace & Skill Explorer | Package Explorer、Workspace 文件树、多文件导航 | CA-SL 专用 Dependencies / Build Artifact 模型 |
 | F02 Source Workbench | Source 编辑、保存、Undo/Redo、文件身份和冲突保护 | 旧 YAML Patch Editor |
 | F03 Preview & Inspector | Markdown / 右侧 Preview、只读 Source 投影 | D1–D4 图形写入 |
-| F04 CA Authoring Integration | AI Authoring 工作流、作者上下文和验证报告 | 自建 Agent Loop、Change Set / Diff Patch / Proposal History UI |
+| F04 CA Mode Authoring System | AI Authoring、少量提示词理解、知识检索、SKILL.md / Python 生成、验证报告 | 自建 Agent Loop、Change Set / Diff Patch / Proposal History UI |
 | F05 Language Services | 高亮、跳转、补全、诊断和跨文件导航 | 旧 CA-SL v1alpha5 YAML 语义实现 |
 | F06 Diagnostics & Testing | Problems、Test Explorer、证据分层 | Compiler 专属 Check/Build 面板 |
 | F07 Package Lifecycle | 模板、目录/ZIP 导入导出、示例替换安全 | 旧 Interface Package / Compiler lock 管理 |
