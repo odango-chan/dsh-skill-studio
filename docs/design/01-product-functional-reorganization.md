@@ -55,6 +55,7 @@ CA 模式不应先引入复杂的决策模型或第二种图形语言。先把 S
 | Permission / Approval / Native feedback | 文件写入和执行授权、工具结果展示 | 第二套权限与审批界面 |
 | Shiki / Markdown renderer / code display | 代码高亮、Markdown 展示和相关渲染 | 不自研高亮引擎；Shiki 不是完整 Source Editor |
 | LSP Agent tools | Agent 代码导航辅助 | 不把 Agent LSP 工具误认为 Editor LSP |
+| DSH LSP packages | @deepseek-ai/dsh-lsp、@deepseek-ai/dsh-lsp-stdio、@deepseek-ai/dsh-tool-lsp；Agent 可用 Definition / References / Implementation / Hover | 不能据此声称 Editor 已有 Python 补全、诊断或编辑器 LSP 客户端 |
 
 ### 3.2 Studio 产品层：自己负责的能力
 
@@ -175,7 +176,7 @@ Studio 只能展示实际可获得的事实；模型陈述、LSP 无错误、pyt
 - 当前 CA Skill / Runtime 对 when、contract、Procedure、Check 的最终作者约定必须以中央接受的规范为准；Studio 不自行创造第二套。
 - 当前 ca-runtime-next README / ADR 与 POC 随包 ca-skill-author 对 Check 装饰器的描述存在差异。进入详细语法设计前先统一上游规则，Studio 只消费，不擅自决定。
 - DSH POC 已使用 workspaceFiles.list/read，但编辑器写入、重命名、删除、dirty-buffer 冲突需要进一步验证 DSH 原生 Host API。
-- DSH dsh-tool-lsp 是 Agent 代码导航工具；Editor 需要独立确认 Python LSP 客户端、Host 进程和 Browser Worker 的部署方式。
+- DSH dsh-tool-lsp 是 Agent 代码导航工具（Definition、References、Implementation、Hover）；Shiki 只负责高亮，不是编辑器。Editor 需要独立确认 Python LSP 客户端、Host 进程和 Browser Worker 的部署方式。
 - Hosted DSH Web 与 Pages 静态预览是两种部署形态，不能混为一项验收。
 
 ## 9. 需求与历史能力映射
