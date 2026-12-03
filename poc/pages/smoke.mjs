@@ -28,7 +28,12 @@ try {
   await page.getByRole('button', { name: 'Add API Key', exact: true }).click({ timeout: 30000 });
   const configureLater = page.getByRole('button', { name: 'Configure later', exact: true });
   await configureLater.waitFor({ timeout: 30000 });
+  const apiKeyDialog = page.getByRole('dialog');
   await configureLater.click();
+  // The modal's mask remains a pointer-event surface during its exit transition.
+  // Wait for both the dialog and that mask to leave before interacting with the Workspace.
+  await apiKeyDialog.waitFor({ state: 'detached', timeout: 30000 });
+  await page.locator('[role="presentation"] > [aria-hidden="true"]').waitFor({ state: 'detached', timeout: 30000 });
   await page.locator('[data-composer-input][data-placeholder="Describe what you want to build, / commands, @ files or sessions"]')
     .waitFor({ timeout: 30000 });
   await page.waitForFunction(() => {
