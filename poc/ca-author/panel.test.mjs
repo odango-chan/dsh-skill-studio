@@ -244,8 +244,8 @@ test('the Client factory registers matching sidebar and main panel ids', async (
   const rootSkill = discovered.skills[2];
   const rootFiles = await props.listSkillFiles('selected-session', rootSkill, signal);
   assert.equal(JSON.stringify(rootFiles.files.map((file) => file.path)), JSON.stringify([
-    'README.md',
     'SKILL.md',
+    'README.md',
     'nested/asset.txt',
     'nested/SKILL.md',
   ]));

@@ -222,7 +222,7 @@ window.__ModuleLoader__.load({
       const files = [...paths].map((path) => ({
         path,
         relativePath: directory ? path.slice(directory.length + 1) : path,
-      })).sort((left, right) => left.relativePath.localeCompare(right.relativePath));
+      })).sort((left, right) => left.path === skillPath ? -1 : right.path === skillPath ? 1 : left.relativePath.localeCompare(right.relativePath));
       return {
         files,
         truncated: answer.truncated === true || rootTruncated,
