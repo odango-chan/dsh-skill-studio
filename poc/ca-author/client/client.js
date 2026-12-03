@@ -481,7 +481,7 @@ window.__ModuleLoader__.load({
     function Panel({ useAuthorSession, discoverSkills, listSkillFiles, readSkillFile }) {
       const sessionId = useAuthorSession((session) => session.key);
       return createElement('section', { style: { height: '100%', overflow: 'auto' } },
-        createElement('h1', { style: { padding: '1.25rem 1.25rem 0' } }, 'CA Author'),
+        createElement('h1', { style: { padding: '1.25rem 1.25rem 0' } }, 'SKILL Studio'),
         sessionId
           ? createElement(SkillBrowser, {
             key: sessionId,
@@ -495,7 +495,7 @@ window.__ModuleLoader__.load({
     }
 
     function PanelIcon() {
-      return createElement('span', { 'aria-hidden': true }, 'CA');
+      return createElement('span', { 'aria-hidden': true }, 'S');
     }
 
     function apply(ctx) {
@@ -519,11 +519,11 @@ window.__ModuleLoader__.load({
         yield ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
           name: 'sidebar.panellist',
           id: panelId,
-          label: 'CA Author',
+          label: 'SKILL Studio',
         }, PanelIcon));
       });
     }
 
-    return { name: 'ca-author-poc-panel', inject: ['slots', 'uiSession', 'remote', 'remote.workspaceFiles'], apply };
+    return { name: 'skill-studio-poc-panel', inject: ['slots', 'uiSession', 'remote', 'remote.workspaceFiles'], apply };
   },
 });
