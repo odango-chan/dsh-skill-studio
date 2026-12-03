@@ -1,8 +1,8 @@
-// Dynamic Client factory for the DSH 0.2.3-alpha.3 ModuleLoader.
+// Dynamic Client factory for the public DSH 0.2.2-rc.5 ModuleLoader.
 window.__ModuleLoader__.load({
   id: '@odango-chan/dsh-skill-studio-client',
   factory(require) {
-    const { createElement, useEffect, useState } = require('react');
+    const { createElement, useCallback, useEffect, useMemo, useRef, useState } = require('react');
     const panelId = 'dsh-skill-studio';
     const MAX_SKILLS = 100;
     const PAGE_LINES = 1000;
@@ -166,6 +166,23 @@ window.__ModuleLoader__.load({
       }
       if (listing.path !== '') safeWorkspacePath(listing.path);
       return listing;
+    }
+
+    async function listWorkspaceDirectory(remote, sessionId, path, signal) {
+      const requestedPath = path ? safeWorkspacePath(path) : '.';
+      const listing = await listDirectory(remote, sessionId, requestedPath, signal);
+      const entries = listing.entries.map((entry) => {
+        if (!entry || typeof entry.name !== 'string'
+          || !['file', 'directory', 'other'].includes(entry.type)) {
+          throw new Error('DSH returned an invalid Workspace directory entry in ' + requestedPath);
+        }
+        return {
+          path: childWorkspacePath(listing.path, entry.name),
+          name: entry.name,
+          meta: { kind: entry.type, hidden: entry.name.startsWith('.') },
+        };
+      });
+      return { path: listing.path, entries, truncated: listing.truncated };
     }
 
     async function walkFiles(remote, sessionId, rootDirectory, signal) {
@@ -340,6 +357,10 @@ window.__ModuleLoader__.load({
       return readText(remote, sessionId, safePath, signal, MAX_FILE_LINES);
     }
 
+    async function readWorkspaceFile(remote, sessionId, path, signal) {
+      return readText(remote, sessionId, path, signal, MAX_FILE_LINES);
+    }
+
     function SkillDetail({ sessionId, skill, listFiles, readFile }) {
       const [filesState, setFilesState] = useState({ status: 'loading' });
       const [activeFile, setActiveFile] = useState(skill.path);
@@ -478,17 +499,237 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function Panel({ useAuthorSession, discoverSkills, listSkillFiles, readSkillFile }) {
+    const FILE_TREE_OPTIONS = Object.freeze({
+      fallback: createElement('p', { role: 'status' }, 'The DSH native Workspace tree is unavailable in this profile.'),
+    });
+
+    function WorkspaceExplorer({
+      sessionId, cwd, discoverSkills, listWorkspaceDirectory, readWorkspaceFile, useSessions, renderFactorySlot,
+    }) {
+      const currentCwd = useSessions((sessions) => sessions.byId[sessionId]?.cwd);
+      const [skillsState, setSkillsState] = useState({ status: 'loading' });
+      const [entries, setEntries] = useState([]);
+      const [expanded, setExpanded] = useState([]);
+      const [directories, setDirectories] = useState({ '': { loading: true } });
+      const [selectedPath, setSelectedPath] = useState(null);
+      const [sourceState, setSourceState] = useState({ status: 'empty' });
+      const requests = useRef(new Map());
+
+      const loadDirectory = useCallback(async (path) => {
+        const previous = requests.current.get(path);
+        if (previous) previous.abort();
+        const controller = new AbortController();
+        requests.current.set(path, controller);
+        setDirectories((current) => ({ ...current, [path]: { loading: true } }));
+        try {
+          const listing = await listWorkspaceDirectory(sessionId, path, controller.signal);
+          if (controller.signal.aborted) return [];
+          setEntries((current) => {
+            const retained = path
+              ? current.filter((entry) => entry.path !== path && !entry.path.startsWith(path + '/'))
+              : [];
+            const byPath = new Map(retained.map((entry) => [entry.path, entry]));
+            for (const entry of listing.entries) byPath.set(entry.path, entry);
+            return [...byPath.values()];
+          });
+          setDirectories((current) => ({ ...current, [path]: { truncated: listing.truncated } }));
+          return listing.entries;
+        } catch (error) {
+          if (!controller.signal.aborted) {
+            setDirectories((current) => ({ ...current, [path]: { failure: errorMessage(error) } }));
+          }
+          return [];
+        } finally {
+          if (requests.current.get(path) === controller) requests.current.delete(path);
+        }
+      }, [sessionId, listWorkspaceDirectory]);
+
+      useEffect(() => {
+        setEntries([]);
+        setExpanded([]);
+        setDirectories({ '': { loading: true } });
+        setSelectedPath(null);
+        setSourceState({ status: 'empty' });
+        void loadDirectory('');
+        return () => {
+          for (const controller of requests.current.values()) controller.abort();
+          requests.current.clear();
+        };
+      }, [sessionId, currentCwd, loadDirectory]);
+
+      useEffect(() => {
+        const controller = new AbortController();
+        setSkillsState({ status: 'loading' });
+        discoverSkills(sessionId, controller.signal).then(
+          (value) => {
+            if (controller.signal.aborted) return;
+            setSkillsState({ status: 'ready', value });
+            if (value.skills[0]) setSelectedPath((current) => current || value.skills[0].path);
+          },
+          (error) => {
+            if (!controller.signal.aborted) setSkillsState({ status: 'error', message: errorMessage(error) });
+          },
+        );
+        return () => controller.abort();
+      }, [sessionId, discoverSkills]);
+
+      useEffect(() => {
+        if (!selectedPath) {
+          setSourceState({ status: 'empty' });
+          return undefined;
+        }
+        const controller = new AbortController();
+        setSourceState({ status: 'loading', path: selectedPath });
+        readWorkspaceFile(sessionId, selectedPath, controller.signal).then(
+          (text) => {
+            if (!controller.signal.aborted) setSourceState({ status: 'ready', text, path: selectedPath });
+          },
+          (error) => {
+            if (!controller.signal.aborted) {
+              setSourceState({ status: 'error', message: errorMessage(error), code: error?.code, path: selectedPath });
+            }
+          },
+        );
+        return () => controller.abort();
+      }, [sessionId, selectedPath, readWorkspaceFile]);
+
+      const toggleDirectory = useCallback((entry, nextExpanded) => {
+        setExpanded((current) => nextExpanded
+          ? [...new Set([...current, entry.path])]
+          : current.filter((path) => path !== entry.path));
+        if (nextExpanded) void loadDirectory(entry.path);
+      }, [loadDirectory]);
+
+      const openFile = useCallback((entry) => setSelectedPath(entry.path), []);
+      const revealSkill = useCallback(async (skill) => {
+        setSelectedPath(skill.path);
+        const ancestors = skill.directory ? skill.directory.split('/').filter(Boolean) : [];
+        await loadDirectory('');
+        let current = '';
+        for (const segment of ancestors) {
+          current = current ? current + '/' + segment : segment;
+          await loadDirectory(current);
+        }
+        setExpanded(ancestors.map((_, index) => ancestors.slice(0, index + 1).join('/')));
+      }, [loadDirectory]);
+
+      const rootDirectories = entries.filter((entry) => !entry.path.includes('/')
+        && entry.meta?.kind === 'directory');
+      const packageButtons = rootDirectories
+        .filter((entry) => entry.name === 'lib' || entry.name === 'output')
+        .map((entry) => createElement('button', {
+          key: entry.path,
+          type: 'button',
+          'data-package-path': entry.path,
+          onClick: async () => {
+            setExpanded((current) => [...new Set([...current, entry.path])]);
+            const children = await loadDirectory(entry.path);
+            const firstFile = children.find((child) => child.meta?.kind === 'file');
+            if (firstFile) setSelectedPath(firstFile.path);
+          },
+          style: { cursor: 'pointer', marginRight: '0.4rem', marginBottom: '0.4rem' },
+        }, entry.name));
+
+      const skillButtons = skillsState.status === 'ready'
+        ? skillsState.value.skills.map((skill) => createElement('li', { key: skill.path },
+          createElement('button', {
+            type: 'button',
+            'data-skill-path': skill.path,
+            'aria-pressed': selectedPath === skill.path,
+            onClick: () => { void revealSkill(skill); },
+            style: { display: 'block', textAlign: 'left', width: '100%', cursor: 'pointer', marginBottom: '0.35rem' },
+          },
+          createElement('strong', null, skill.name),
+          createElement('span', { style: { display: 'block', opacity: 0.7, fontSize: '0.85em' } },
+            skill.description || skill.path))))
+        : [];
+
+      const treeInput = useMemo(() => ({
+        root: '',
+        entries,
+        expanded,
+        directories,
+        current: selectedPath || undefined,
+        onToggle: toggleDirectory,
+        onOpen: openFile,
+      }), [entries, expanded, directories, selectedPath, toggleDirectory, openFile]);
+      const tree = renderFactorySlot('sidebar.files.tree', treeInput, FILE_TREE_OPTIONS);
+
+      return createElement('div', {
+        'data-workspace-explorer': true,
+        style: {
+          display: 'grid',
+          gridTemplateColumns: 'minmax(230px, 0.36fr) minmax(0, 1fr)',
+          flex: '1 1 auto',
+          minHeight: 0,
+          height: '100%',
+          borderTop: '1px solid var(--dsh-border, rgba(128,128,128,.25))',
+        },
+      },
+      createElement('aside', {
+        'aria-label': 'Package Explorer',
+        style: { minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', borderRight: '1px solid var(--dsh-border, rgba(128,128,128,.25))' },
+      },
+        createElement('div', { style: { padding: '0.85rem 1rem', borderBottom: '1px solid var(--dsh-border, rgba(128,128,128,.2))' } },
+          createElement('h2', { style: { margin: '0 0 0.6rem', fontSize: '1rem' } }, 'Packages'),
+          skillsState.status === 'loading' ? createElement('p', { role: 'status' }, 'Discovering Skills…') : null,
+          skillsState.status === 'error' ? createElement('p', { role: 'alert' }, 'Could not discover Skills: ' + skillsState.message) : null,
+          skillsState.status === 'ready' && skillsState.value.skills.length === 0
+            ? createElement('p', null, 'No Skills found in this Workspace.')
+            : null,
+          skillsState.status === 'ready' && skillsState.value.skills.length > 0
+            ? createElement('ul', { 'aria-label': 'Skill list', style: { listStyle: 'none', margin: 0, padding: 0, maxHeight: '11rem', overflow: 'auto' } }, ...skillButtons)
+            : null,
+          skillsState.status === 'ready' && skillsState.value.truncated
+            ? createElement('p', { role: 'status' }, 'Skill discovery reached a safety limit; some Skills may not be shown.')
+            : null,
+          skillsState.status === 'ready' && skillsState.value.incomplete
+            ? createElement('p', { role: 'status' }, 'Some Workspace directories could not be read; the Skill list may be incomplete.')
+            : null,
+          packageButtons.length > 0 ? createElement('div', { 'aria-label': 'Package directories', style: { marginTop: '0.55rem' } }, ...packageButtons) : null),
+        createElement('div', { style: { minHeight: 0, flex: '1 1 auto', display: 'flex', flexDirection: 'column', padding: '0.85rem 1rem', overflow: 'hidden' } },
+          createElement('h2', { style: { margin: '0 0 0.6rem', fontSize: '1rem' } }, 'Workspace'),
+          createElement('div', { style: { minHeight: 0, flex: '1 1 auto', overflow: 'auto' } }, tree))),
+      createElement('section', {
+        'aria-label': 'Source',
+        style: { minWidth: 0, minHeight: 0, overflow: 'auto', padding: '1rem' },
+      },
+        createElement('h2', { style: { margin: '0 0 0.35rem', fontSize: '1rem' } }, 'Source'),
+        createElement('p', { style: { margin: '0 0 0.85rem', opacity: 0.7, fontSize: '0.85em', overflowWrap: 'anywhere' } },
+          selectedPath || 'Select a file in the Workspace tree.'),
+        sourceState.status === 'loading' ? createElement('p', { role: 'status' }, 'Loading file…') : null,
+        sourceState.status === 'error'
+          ? createElement('p', { role: 'alert' }, sourceState.code === 'workspace-file/not-text'
+            ? 'This file is not UTF-8 text and cannot be previewed. ' + sourceState.message
+            : 'Could not read file: ' + sourceState.message)
+          : null,
+        sourceState.status === 'ready'
+          ? createElement('pre', {
+            'aria-label': 'Workspace file source',
+            'data-active-file-path': sourceState.path,
+            style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxWidth: '100%', fontFamily: 'var(--dsh-font-mono, monospace)', fontSize: '0.85rem', lineHeight: 1.55 },
+          }, sourceState.text)
+          : null,
+        sourceState.status === 'empty' ? createElement('p', { role: 'status' }, 'Select a file to inspect its source.') : null));
+    }
+
+    function Panel({ useAuthorSession, discoverSkills, listSkillFiles, readSkillFile, listWorkspaceDirectory, readWorkspaceFile, useSessions, renderFactorySlot }) {
       const sessionId = useAuthorSession((session) => session.key);
-      return createElement('section', { style: { height: '100%', overflow: 'auto' } },
-        createElement('h1', { style: { padding: '1.25rem 1.25rem 0' } }, 'SKILL Studio'),
+      const cwd = useSessions((sessions) => sessionId ? sessions.byId[sessionId]?.cwd : undefined);
+      return createElement('section', {
+        style: { height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' },
+      },
+        createElement('h1', { style: { padding: '1.25rem 1.25rem 0', margin: 0 } }, 'SKILL Studio'),
         sessionId
-          ? createElement(SkillBrowser, {
+          ? createElement(WorkspaceExplorer, {
             key: sessionId,
             sessionId,
-            discover: discoverSkills,
-            listFiles: listSkillFiles,
-            readFile: readSkillFile,
+            cwd,
+            discoverSkills,
+            listWorkspaceDirectory,
+            readWorkspaceFile,
+            useSessions,
+            renderFactorySlot,
           })
           : createElement('p', { style: { padding: '1.25rem' } }, 'Open a DSH workspace session to browse its Skills.'),
       );
@@ -503,6 +744,8 @@ window.__ModuleLoader__.load({
       const discoverBound = (sessionId, signal) => discoverSkills(remote, sessionId, signal);
       const listBound = (sessionId, skill, signal) => listSkillFiles(remote, sessionId, skill, signal);
       const readBound = (sessionId, skill, path, signal) => readSkillFile(remote, sessionId, skill, path, signal);
+      const listWorkspaceBound = (sessionId, path, signal) => listWorkspaceDirectory(remote, sessionId, path, signal);
+      const readWorkspaceBound = (sessionId, path, signal) => readWorkspaceFile(remote, sessionId, path, signal);
 
       ctx.effect(function* () {
         yield ctx.slots.inject('main', () => ctx.slots.register({
@@ -513,6 +756,8 @@ window.__ModuleLoader__.load({
             discoverSkills: discoverBound,
             listSkillFiles: listBound,
             readSkillFile: readBound,
+            listWorkspaceDirectory: listWorkspaceBound,
+            readWorkspaceFile: readWorkspaceBound,
           }),
         }, Panel));
 
