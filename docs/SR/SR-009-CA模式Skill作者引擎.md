@@ -61,6 +61,7 @@
 - **AC-009-09：语义一致。** SKILL.md 与 Procedure 的输入、输出、前置条件、Operation、Observation、Postcondition、副作用和失败行为一致；未知事实不被猜测。
 - **AC-009-10：安全和审批。** 文件写入、命令执行和 Python 运行均经过 DSH 原生授权；不宣称未存在的 OS 沙箱。
 - **AC-009-11：交付报告。** 用户能区分 SKILL.md 已生成、动态代码本次运行、Procedure 已测试和 Runtime 已验证等不同结果。
+- **AC-009-12：可用状态。** 用户能区分 AUTHORING_READY（可被 DSH 发现和理解）、DYNAMIC_EXECUTION_READY（动态执行入口与信任门禁可用）和 DETERMINISTIC_READY（持久 Procedure 已验证）；不得以单一 Ready 标签混淆。
 
 ## 依赖
 

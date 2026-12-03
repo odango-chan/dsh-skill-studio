@@ -127,12 +127,17 @@ when.py、contract.py 和 Procedure 装饰器的最终要求以中央 CA Skill /
 | 状态维度 | 含义 |
 |---|---|
 | SPEC_DRAFT | SKILL.md 已生成，尚未完成规范检查 |
+| AUTHORING_READY | DSH 可发现 Skill，SKILL.md 规范有效，必要知识与工具依赖可解析；仅表示作者说明可用，不代表 Python 可执行 |
+| DYNAMIC_EXECUTION_READY | 目标 Host / Runtime 有正式动态执行入口，且本次输入、代码快照、授权和信任门禁已具备；不代表执行成功 |
 | SPEC_VALID | 元数据、结构、必需语义和引用检查通过 |
 | DYNAMIC_READY | 本次动态路径所需上下文、工具和信任条件已满足；不代表临时代码已执行 |
 | PROCEDURE_CANDIDATE | 持久 Procedure 已生成或修改，尚未验证 |
 | PROCEDURE_TESTED | 适用静态检查和 Skill-local tests 已通过 |
 | RUNTIME_VERIFIED | 在指定 Runtime / Host / Provider 版本下真实验证通过 |
+| DETERMINISTIC_READY | 持久 Procedure 与 SKILL.md 一致，测试及目标 Runtime 验证满足确定性调用要求 |
 | BLOCKED / UNKNOWN | 关键依赖、事实或结果不可确定，不能宣称可用 |
+
+“可用 Skill”必须说明是 AUTHORING_READY、DYNAMIC_EXECUTION_READY 还是 DETERMINISTIC_READY；不能只显示一个笼统的 Ready。AUTHORING_READY 不等于能执行 Python。动态执行当前因缺少正式 Host / Runtime 临时执行入口和隔离边界而不能被认定为已可用。
 
 这些是设计中的状态维度，不意味着必须新增一套数据库状态机。可以由 DSH 工具结果、源码版本和证据计算展示。
 
