@@ -12,7 +12,7 @@ test('Host registers its shutdown callback', () => {
   dispose();
 });
 
-test('the Client factory registers matching sidebar and main panel ids', async () => {
+test('the Client discovers and browses Skills using native Workspace directory listings', async () => {
   const [manifestText, source] = await Promise.all([
     readFile(new URL('./client/package.json', import.meta.url), 'utf8'),
     readFile(new URL('./client/client.js', import.meta.url), 'utf8'),
@@ -32,12 +32,12 @@ test('the Client factory registers matching sidebar and main panel ids', async (
 
   const slots = [];
   const sessionSource = { getSnapshot: () => ({ key: undefined }) };
-  const searchCalls = [];
-  const readCalls = [];
   const listCalls = [];
-  let failDiscovery = false;
-  const searchError = Object.assign(new Error('Workspace search is unavailable'), {
-    code: 'workspace-file/search-failed',
+  const readCalls = [];
+  let failRootList = false;
+  let failDirectory;
+  const listError = Object.assign(new Error('Workspace directory listing is unavailable'), {
+    code: 'workspace-file/list-failed',
   });
   const missingError = Object.assign(new Error('file is missing'), {
     code: 'workspace-file/not-found',
@@ -56,90 +56,119 @@ test('the Client factory registers matching sidebar and main panel ids', async (
     '---',
     '',
     '# Echo Skill',
-  ].join('\n');
+  ].join('\\n');
   const transferSkill = [
     '---',
     'name: "ca-author-transfer"',
-    "description: 'A second Skill hidden by .gitignore to test discovery.'",
+    "description: 'A second Skill ignored by .gitignore to test discovery.'",
     '---',
     '',
     '# Transfer Skill',
-  ].join('\n');
+  ].join('\\n');
 
-  const searchAnswers = {
-    'SKILL.md': {
-      matches: [
-        { path: echoSkillPath, type: 'file' },
-        { path: transferSkillPath, type: 'file' },
-        { path: 'SKILL.md', type: 'file' },
-        { path: '.agents/skills/ca-author-echo/README.md', type: 'file' },
-        { path: '.agents/skills/ca-author-echo/SKILL.md', type: 'directory' },
-        { path: '.agents/skills/ca-author-echo/../../outside/SKILL.md', type: 'file' },
-        { path: '/outside/SKILL.md', type: 'file' },
-        { path: '.agents/skills/ca-author-transfer/skill.md', type: 'file' },
-      ],
+  const directoryAnswers = {
+    '.': {
+      path: '',
       truncated: false,
-      incomplete: false,
-    },
-    '.agents/skills/ca-author-echo/': {
-      matches: [
-        { path: echoSkillPath, type: 'file' },
-        { path: echoProcedurePath, type: 'file' },
-        { path: echoResourcePath, type: 'file' },
-        { path: '.agents/skills/ca-author-echo-other/escape.py', type: 'file' },
-        { path: '.agents/skills/ca-author-echo/../escape.py', type: 'file' },
-        { path: '.agents/skills/ca-author-echo/scripts', type: 'directory' },
+      entries: [
+        { name: '.agents', type: 'directory' },
+        { name: '.gitignore', type: 'file' },
+        { name: 'README.md', type: 'file' },
+        { name: 'SKILL.md', type: 'file' },
+        { name: 'nested', type: 'directory' },
       ],
-      truncated: true,
-      incomplete: true,
     },
-    '.agents/skills/ca-author-transfer/': {
-      matches: [
-        { path: transferSkillPath, type: 'file' },
-        { path: transferResourcePath, type: 'file' },
-      ],
+    '.agents': {
+      path: '.agents',
       truncated: false,
-      incomplete: false,
+      entries: [{ name: 'skills', type: 'directory' }],
     },
-    '/': {
-      matches: [
-        { path: 'nested/asset.txt', type: 'file' },
-        { path: 'nested/SKILL.md', type: 'file' },
-      ],
+    '.agents/skills': {
+      path: '.agents/skills',
       truncated: false,
-      incomplete: false,
+      entries: [
+        { name: 'ca-author-echo', type: 'directory' },
+        { name: 'ca-author-transfer', type: 'directory' },
+      ],
+    },
+    '.agents/skills/ca-author-echo': {
+      path: '.agents/skills/ca-author-echo',
+      truncated: false,
+      entries: [
+        { name: 'SKILL.md', type: 'file' },
+        { name: 'resources', type: 'directory' },
+        { name: 'scripts', type: 'directory' },
+      ],
+    },
+    '.agents/skills/ca-author-echo/resources': {
+      path: '.agents/skills/ca-author-echo/resources',
+      truncated: false,
+      entries: [{ name: 'README.md', type: 'file' }],
+    },
+    '.agents/skills/ca-author-echo/scripts': {
+      path: '.agents/skills/ca-author-echo/scripts',
+      truncated: false,
+      entries: [{ name: 'procedure.py', type: 'file' }],
+    },
+    '.agents/skills/ca-author-transfer': {
+      path: '.agents/skills/ca-author-transfer',
+      truncated: false,
+      entries: [
+        { name: 'SKILL.md', type: 'file' },
+        { name: 'resources', type: 'directory' },
+      ],
+    },
+    '.agents/skills/ca-author-transfer/resources': {
+      path: '.agents/skills/ca-author-transfer/resources',
+      truncated: false,
+      entries: [{ name: 'manifest.json', type: 'file' }],
+    },
+    nested: {
+      path: 'nested',
+      truncated: false,
+      entries: [{ name: 'asset.txt', type: 'file' }],
     },
   };
 
   const sourceByPath = new Map([
     [echoSkillPath, echoSkill],
     [transferSkillPath, transferSkill],
-    [echoProcedurePath, 'line one\nline two\nline three'],
-    [echoResourcePath, '# Echo resources\nA related text asset.'],
-    [transferResourcePath, '{\n  "mode": "chunked"\n}'],
-    ['SKILL.md', '---\nname: root-skill\n---\n# Root Skill'],
+    [echoProcedurePath, 'line one\\nline two\\nline three'],
+    [echoResourcePath, '# Echo resources\\nA related text asset.'],
+    [transferResourcePath, '{\\n  "mode": "chunked"\\n}'],
+    ['SKILL.md', '---\\nname: root-skill\\n---\\n# Root Skill'],
+    ['README.md', '# Workspace readme'],
+    ['.gitignore', '.agents/skills/ca-author-transfer/'],
     ['nested/asset.txt', 'root asset'],
-    ['nested/SKILL.md', '---\nname: nested-root-skill\n---\n# Nested'],
   ]);
 
   const remote = {
     workspaceFiles: {
-      search: async (sessionId, request, signal) => {
-        searchCalls.push({ sessionId, request, signal });
-        if (failDiscovery && request.query === 'SKILL.md') return { ok: false, error: searchError };
-        return { ok: true, value: searchAnswers[request.query] || { matches: [], truncated: false, incomplete: false } };
+      list: async (sessionId, path, signal) => {
+        listCalls.push({ sessionId, path, signal });
+        if (failRootList && path === '.') return { ok: false, error: listError };
+        if (failDirectory === path) return { ok: false, error: listError };
+        const listing = directoryAnswers[path];
+        if (listing === undefined) return { ok: false, error: missingError };
+        return { ok: true, value: listing };
       },
       read: async (sessionId, path, range, signal) => {
         readCalls.push({ sessionId, path, range, signal });
         if (path.endsWith('/missing.py')) return { ok: false, error: missingError };
         if (path.endsWith('/procedure.py') && range.offset === 1) {
-          return { ok: true, value: { offset: 1, text: 'line one\nline two', lines: 2, eof: false } };
+          return { ok: true, value: { offset: 1, version: 'fixture-v1', text: 'line one\\nline two', lines: 2, eof: false } };
         }
         if (path.endsWith('/procedure.py') && range.offset === 3) {
-          return { ok: true, value: { offset: 3, text: 'line three', lines: 1, eof: true } };
+          return { ok: true, value: { offset: 3, version: 'fixture-v1', text: 'line three', lines: 1, eof: true } };
+        }
+        if (path.endsWith('/changing.py') && range.offset === 1) {
+          return { ok: true, value: { offset: 1, version: 'version-1', text: 'before change', lines: 1, eof: false } };
+        }
+        if (path.endsWith('/changing.py') && range.offset === 2) {
+          return { ok: true, value: { offset: 2, version: 'version-2', text: 'after change', lines: 1, eof: true } };
         }
         if (path.endsWith('/no-progress.py')) {
-          return { ok: true, value: { offset: range.offset, text: '', lines: 0, eof: false } };
+          return { ok: true, value: { offset: range.offset, version: 'fixture-v1', text: '', lines: 0, eof: false } };
         }
         const text = sourceByPath.get(path);
         if (text === undefined) return { ok: false, error: missingError };
@@ -147,24 +176,10 @@ test('the Client factory registers matching sidebar and main panel ids', async (
           ok: true,
           value: {
             offset: range.offset,
+            version: 'fixture-v1',
             text,
-            lines: text.split('\n').length,
+            lines: text.split('\\n').length,
             eof: true,
-          },
-        };
-      },
-      list: async (sessionId, path, signal) => {
-        listCalls.push({ sessionId, path, signal });
-        return {
-          ok: true,
-          value: {
-            path: '',
-            truncated: false,
-            entries: [
-              { name: 'SKILL.md', type: 'file' },
-              { name: 'README.md', type: 'file' },
-              { name: 'nested', type: 'directory' },
-            ],
           },
         };
       },
@@ -205,17 +220,13 @@ test('the Client factory registers matching sidebar and main panel ids', async (
   assert.equal(discovered.skills[0].name, 'ca-author-echo');
   assert.equal(discovered.skills[0].description, 'A small Python Skill sample for testing Workspace browsing.');
   assert.equal(discovered.skills[1].name, 'ca-author-transfer');
-  assert.equal(discovered.skills[1].description, 'A second Skill hidden by .gitignore to test discovery.');
+  assert.equal(discovered.skills[1].description, 'A second Skill ignored by .gitignore to test discovery.');
   assert.equal(discovered.skills[2].name, 'root-skill');
   assert.equal(discovered.truncated, false);
   assert.equal(discovered.incomplete, false);
-  assert.equal(searchCalls[0].sessionId, 'selected-session');
-  assert.equal(JSON.stringify(searchCalls[0].request), JSON.stringify({
-    query: 'SKILL.md',
-    excludedPaths: [],
-    includeHidden: true,
-    respectGitignore: false,
-  }));
+  assert.ok(listCalls.some((call) => call.path === '.agents'));
+  assert.ok(listCalls.every((call) => call.sessionId === 'selected-session'));
+  assert.ok(listCalls.every((call) => call.signal === signal));
 
   const echo = discovered.skills[0];
   const echoFiles = await props.listSkillFiles('selected-session', echo, signal);
@@ -224,12 +235,11 @@ test('the Client factory registers matching sidebar and main panel ids', async (
     echoResourcePath,
     echoProcedurePath,
   ]));
-  assert.equal(echoFiles.truncated, true);
-  assert.equal(echoFiles.incomplete, true);
-  assert.equal(searchCalls.at(-1).request.query, '.agents/skills/ca-author-echo/');
+  assert.equal(echoFiles.truncated, false);
+  assert.equal(echoFiles.incomplete, false);
 
   const procedure = await props.readSkillFile('selected-session', echo, echoProcedurePath, signal);
-  assert.equal(procedure, 'line one\nline two\nline three');
+  assert.equal(procedure, 'line one\\nline two\\nline three');
   const procedureReads = readCalls.filter((call) => call.path === echoProcedurePath);
   assert.equal(JSON.stringify(procedureReads.map((call) => call.range.offset)), JSON.stringify([1, 3]));
   assert.ok(procedureReads.every((call) => call.sessionId === 'selected-session' && call.signal === signal));
@@ -243,18 +253,19 @@ test('the Client factory registers matching sidebar and main panel ids', async (
 
   const rootSkill = discovered.skills[2];
   const rootFiles = await props.listSkillFiles('selected-session', rootSkill, signal);
-  assert.equal(JSON.stringify(rootFiles.files.map((file) => file.path)), JSON.stringify([
-    'SKILL.md',
-    'README.md',
-    'nested/asset.txt',
-    'nested/SKILL.md',
-  ]));
-  assert.equal(searchCalls.at(-1).request.query, '/');
-  assert.equal(JSON.stringify(listCalls.map((call) => call.path)), JSON.stringify(['.']));
+  assert.ok(rootFiles.files.some((file) => file.path === 'README.md'));
+  assert.ok(rootFiles.files.some((file) => file.path === echoSkillPath));
+  assert.ok(rootFiles.files.some((file) => file.path === transferResourcePath));
+  assert.ok(rootFiles.files.some((file) => file.path === 'nested/asset.txt'));
+  assert.equal(rootFiles.files[0].path, 'SKILL.md');
 
   await assert.rejects(
     props.readSkillFile('selected-session', echo, '.agents/skills/ca-author-echo/../outside.py', signal),
     /workspace-relative|escapes the workspace/,
+  );
+  await assert.rejects(
+    props.readSkillFile('selected-session', echo, '~/.ssh/id_rsa', signal),
+    /workspace-relative/,
   );
   await assert.rejects(
     props.readSkillFile('selected-session', echo, '.agents/skills/other/secret.py', signal),
@@ -268,10 +279,20 @@ test('the Client factory registers matching sidebar and main panel ids', async (
     props.readSkillFile('selected-session', echo, '.agents/skills/ca-author-echo/no-progress.py', signal),
     /no progress/,
   );
+  await assert.rejects(
+    props.readSkillFile('selected-session', echo, '.agents/skills/ca-author-echo/changing.py', signal),
+    /File changed while reading/,
+  );
 
-  failDiscovery = true;
+  failDirectory = '.agents/skills/ca-author-echo/resources';
+  const partial = await props.discoverSkills('selected-session', signal);
+  assert.equal(partial.incomplete, true);
+  assert.ok(partial.skills.some((skill) => skill.path === echoSkillPath));
+  failDirectory = undefined;
+
+  failRootList = true;
   await assert.rejects(
     props.discoverSkills('selected-session', signal),
-    (error) => error === searchError,
+    (error) => error === listError,
   );
 });
