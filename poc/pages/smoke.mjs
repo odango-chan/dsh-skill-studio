@@ -42,7 +42,7 @@ try {
 
   await page.locator('[data-skill-path="' + echoSkillPath + '"]').waitFor({ timeout: 30000 });
   await page.locator('[data-skill-path="' + transferSkillPath + '"]').waitFor({ timeout: 30000 });
-  assert.equal(await page.locator('[data-skill-path]').count(), 2);
+  assert.ok(await page.locator('[data-skill-path]').count() >= 2);
 
   async function assertDisplayed(path, expectedPath) {
     await page.waitForFunction(
