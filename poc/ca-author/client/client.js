@@ -229,6 +229,9 @@ window.__ModuleLoader__.load({
       })).sort((left, right) => {
         if (left.path === skillPath) return -1;
         if (right.path === skillPath) return 1;
+        const leftDepth = left.relativePath.split('/').length;
+        const rightDepth = right.relativePath.split('/').length;
+        if (leftDepth !== rightDepth) return leftDepth - rightDepth;
         const a = left.relativePath.toLowerCase();
         const b = right.relativePath.toLowerCase();
         return a < b ? -1 : a > b ? 1 : left.relativePath < right.relativePath ? -1 : left.relativePath > right.relativePath ? 1 : 0;
