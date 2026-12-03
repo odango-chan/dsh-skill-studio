@@ -53,9 +53,9 @@ CA 模式不应先引入复杂的决策模型或第二种图形语言。先把 S
 | Workspace / File Remotes / Host FS | Skill 发现、文件读取和保存 | 第二套文件系统或 Workspace |
 | File / Terminal / Skill tools | CA Agent 的源码修改、检查和测试 | 自有文件 Patch 协议和终端执行器 |
 | Permission / Approval / Native feedback | 文件写入和执行授权、工具结果展示 | 第二套权限与审批界面 |
-| Shiki / Markdown renderer / code display | 代码高亮、Markdown 展示和相关渲染 | 不自研高亮引擎；Shiki 不是完整 Source Editor |
+| Shiki / Markdown renderer / code display | 代码高亮、Markdown 展示和相关渲染（[Shiki 实现](https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/client/ui-primitives/src/markdown/highlight.ts)） | 不自研高亮引擎；Shiki 不是完整 Source Editor |
 | LSP Agent tools | Agent 代码导航辅助 | 不把 Agent LSP 工具误认为 Editor LSP |
-| DSH LSP packages | @deepseek-ai/dsh-lsp、@deepseek-ai/dsh-lsp-stdio、@deepseek-ai/dsh-tool-lsp；Agent 可用 Definition / References / Implementation / Hover | 不能据此声称 Editor 已有 Python 补全、诊断或编辑器 LSP 客户端 |
+| DSH LSP packages | @deepseek-ai/dsh-lsp、@deepseek-ai/dsh-lsp-stdio、@deepseek-ai/dsh-tool-lsp；Agent 可用 Definition / References / Implementation / Hover（[LSP 子系统](https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/lsp)） | 不能据此声称 Editor 已有 Python 补全、诊断或编辑器 LSP 客户端 |
 
 ### 3.2 Studio 产品层：自己负责的能力
 
