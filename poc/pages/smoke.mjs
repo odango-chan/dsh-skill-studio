@@ -31,8 +31,8 @@ try {
     { timeout: 15000 },
   );
   const panels = page.getByRole('navigation', { name: 'Global panels' });
-  await panels.getByRole('button', { name: 'CA Author', exact: true }).click({ timeout: 45000 });
-  await page.getByRole('heading', { name: 'CA Author', exact: true }).waitFor();
+  await panels.getByRole('button', { name: 'SKILL Studio', exact: true }).click({ timeout: 45000 });
+  await page.getByRole('heading', { name: 'SKILL Studio', exact: true }).waitFor();
   await page.getByRole('heading', { name: 'Skills', exact: true }).waitFor();
 
   const echoSkillPath = '.agents/skills/ca-author-echo/SKILL.md';
@@ -65,7 +65,7 @@ try {
   await page.locator('[data-file-path="' + transferManifestPath + '"]').click();
   await assertDisplayed(transferManifestPath, './sample/.agents/skills/ca-author-transfer/resources/manifest.json');
 
-  console.log('CA Author discovered both hidden Skills and displayed their SKILL.md, procedure.py and resource files.');
+  console.log('SKILL Studio discovered both hidden Skills and displayed their SKILL.md, procedure.py and resource files.');
 } finally {
   await browser.close();
 }
