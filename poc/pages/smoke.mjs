@@ -73,7 +73,7 @@ try {
   await page.locator('[data-files-path="' + treePath(transferManifestPath) + '"] button').click();
   await assertDisplayed(treePath(transferManifestPath), './sample/.agents/skills/ca-author-transfer/resources/manifest.json');
 
-  console.log('SKILL Studio browsed the Workspace with DSH's native FileTree and displayed SKILL.md, procedure.py and resource files in its Source pane.');
+  console.log("SKILL Studio browsed the Workspace with DSH native FileTree and displayed SKILL.md, procedure.py and resource files in its Source pane.");
 } finally {
   await browser.close();
 }
