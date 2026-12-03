@@ -83,22 +83,18 @@ try {
 
   await page.locator('[data-skill-path="' + echoSkillPath + '"]').click();
   await assertDisplayed(treePath(echoSkillPath), './sample/.agents/skills/ca-author-echo/SKILL.md');
-  const treeDebug = await page.locator('[data-workspace-explorer]').evaluate((root) => ({
-    text: root.innerText.slice(0, 4000),
-    rows: [...root.querySelectorAll('[data-files-path]')].map((row) => ({
-      path: row.getAttribute('data-files-path'),
-      kind: row.getAttribute('data-files-entry'),
-      button: Boolean(row.querySelector('button')),
-    })),
-    fallback: root.innerText.includes('The DSH native Workspace tree is unavailable'),
-  }));
-  console.log('Workspace tree after Skill reveal:', JSON.stringify(treeDebug));
-  await page.locator('[data-files-path="' + treePath(echoProcedurePath) + '"] button').click();
+  await page.locator('[data-files-path="' + treePath('.agents/skills/ca-author-echo/scripts') + '"] button').click();
+  const echoProcedureRow = page.locator('[data-files-path="' + treePath(echoProcedurePath) + '"] button');
+  await echoProcedureRow.waitFor({ timeout: 30000 });
+  await echoProcedureRow.click();
   await assertDisplayed(treePath(echoProcedurePath), './sample/.agents/skills/ca-author-echo/scripts/procedure.py');
 
   await page.locator('[data-skill-path="' + transferSkillPath + '"]').click();
   await assertDisplayed(treePath(transferSkillPath), './sample/.agents/skills/ca-author-transfer/SKILL.md');
-  await page.locator('[data-files-path="' + treePath(transferManifestPath) + '"] button').click();
+  await page.locator('[data-files-path="' + treePath('.agents/skills/ca-author-transfer/resources') + '"] button').click();
+  const transferManifestRow = page.locator('[data-files-path="' + treePath(transferManifestPath) + '"] button');
+  await transferManifestRow.waitFor({ timeout: 30000 });
+  await transferManifestRow.click();
   await assertDisplayed(treePath(transferManifestPath), './sample/.agents/skills/ca-author-transfer/resources/manifest.json');
 
   console.log("SKILL Studio browsed the Workspace with DSH native FileTree and displayed SKILL.md, procedure.py and resource files in its Source pane.");
