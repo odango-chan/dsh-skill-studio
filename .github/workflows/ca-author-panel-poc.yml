@@ -79,6 +79,28 @@ jobs:
           trap 'kill "$server_pid"' EXIT
           curl --fail --silent --retry 5 --retry-connrefused http://127.0.0.1:4173/dsh-skill-studio/ -o /dev/null
           node "$GITHUB_WORKSPACE/poc/pages/smoke.mjs" "$tools" 'http://127.0.0.1:4173/dsh-skill-studio/?preview-fixture=ca-author'
+      - name: Install the external CA Author Bundle in a native DSH Web Profile
+        working-directory: upstream-dsh
+        run: |
+          npm install --prefix "$GITHUB_WORKSPACE/poc/ca-author/bundle" --offline --ignore-scripts --no-package-lock --install-links
+          tarball="$(npm pack "$GITHUB_WORKSPACE/poc/ca-author/bundle" --offline --silent --pack-destination "$RUNNER_TEMP")"
+          test -f "$RUNNER_TEMP/$tarball"
+          export HOME="$RUNNER_TEMP/ca-author-home"
+          export DSH_HOME="$RUNNER_TEMP/ca-author-dsh-home"
+          mkdir -p "$HOME" "$DSH_HOME"
+          log="$RUNNER_TEMP/ca-author-native-dsh.log"
+          tools="$RUNNER_TEMP/ca-author-browser"
+          pnpm dsh web --no-open --port 4174 >"$log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 90); do
+            if grep -q '^dsh web:' "$log"; then break; fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then cat "$log"; exit 1; fi
+            sleep 1
+          done
+          url="$(sed -n 's/^dsh web: //p' "$log" | head -n 1)"
+          if [ -z "$url" ]; then cat "$log"; exit 1; fi
+          node "$GITHUB_WORKSPACE/poc/ca-author/native-plugin-smoke.mjs" "$tools" "$url" "$RUNNER_TEMP/$tarball" "$log"
       - uses: actions/upload-artifact@v4
         with:
           name: ca-author-pages
