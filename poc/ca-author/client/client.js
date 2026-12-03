@@ -167,7 +167,7 @@ window.__ModuleLoader__.load({
 
     function workspaceTreePath(root, relativePath) {
       const parent = treeRootOf(root);
-      const relative = relativePath.replace(/\\\\/g, '/').replace(/^\\/+/, '');
+      const relative = relativePath.split('/').filter(Boolean).join('/');
       if (!relative) return parent;
       return parent ? parent + '/' + relative : '/' + relative;
     }
@@ -196,7 +196,7 @@ window.__ModuleLoader__.load({
         || !(path.startsWith('/') || /^[a-z]:[/\\\\]/i.test(path) || path.startsWith('\\\\\\\\'))) {
         throw new Error('Refusing a Workspace path that is not absolute');
       }
-      const normalize = (value) => value.replace(/\\\\/g, '/').replace(/\\/+$/, '') || (value.startsWith('/') ? '/' : '');
+      const normalize = (value) => value.split('\\\\').join('/').replace(/\\/+$/, '') || (value.startsWith('/') ? '/' : '');
       const normalizedRoot = normalize(root);
       const normalizedPath = normalize(path);
       const windows = /^[a-z]:/i.test(normalizedRoot) || normalizedRoot.startsWith('//');
