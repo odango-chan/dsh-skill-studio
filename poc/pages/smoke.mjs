@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 
@@ -20,10 +22,18 @@ try {
   if (!base.ok() || !sample.ok()) throw new Error('The Worker image or sample overlay failed to load');
 
   await page.getByRole('button', { name: 'Continue', exact: true }).click({ timeout: 45000 });
+  await page.getByRole('tree', { name: 'Sessions' })
+    .getByRole('treeitem')
+    .filter({ hasText: 'WebWorker Preview Showcase' })
+    .click({ timeout: 45000 });
   const panels = page.getByRole('navigation', { name: 'Global panels' });
   await panels.getByRole('button', { name: 'CA Author', exact: true }).click({ timeout: 45000 });
   await page.getByRole('heading', { name: 'CA Author', exact: true }).waitFor();
-  console.log('CA Author opened at the repository subpath with the sample overlay.');
+  const source = page.getByLabel('SKILL.md source', { exact: true });
+  await source.waitFor({ timeout: 30000 });
+  const expected = await readFile(new URL('./sample/.agents/skills/ca-author-echo/SKILL.md', import.meta.url), 'utf8');
+  assert.equal(await source.textContent(), expected.replaceAll('\r\n', '\n'));
+  console.log('CA Author displayed the exact SKILL.md from the selected DSH workspace session.');
 } finally {
   await browser.close();
 }
