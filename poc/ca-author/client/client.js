@@ -672,6 +672,7 @@ window.__ModuleLoader__.load({
       },
         createElement('div', { style: { padding: '0.85rem 1rem', borderBottom: '1px solid var(--dsh-border, rgba(128,128,128,.2))' } },
           createElement('h2', { style: { margin: '0 0 0.6rem', fontSize: '1rem' } }, 'Packages'),
+          createElement('h3', { style: { margin: '0 0 0.45rem', fontSize: '0.9rem' } }, 'Skills'),
           skillsState.status === 'loading' ? createElement('p', { role: 'status' }, 'Discovering Skills…') : null,
           skillsState.status === 'error' ? createElement('p', { role: 'alert' }, 'Could not discover Skills: ' + skillsState.message) : null,
           skillsState.status === 'ready' && skillsState.value.skills.length === 0
@@ -731,7 +732,7 @@ window.__ModuleLoader__.load({
             readWorkspaceFile,
             renderFactorySlot,
           })
-          : createElement('p', { style: { padding: '1.25rem' } }, 'Open a DSH workspace session to browse its Skills.'),
+          : createElement('p', { style: { padding: '1.25rem' } }, 'Open a DSH workspace session to browse its packages and files.'),
       );
     }
 
