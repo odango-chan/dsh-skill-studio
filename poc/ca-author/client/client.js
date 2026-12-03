@@ -161,8 +161,15 @@ window.__ModuleLoader__.load({
       return safeWorkspacePath(directory ? directory + '/' + name : name);
     }
 
+    function trimTrailingSeparators(path) {
+      let end = path.length;
+      const backslash = String.fromCharCode(92);
+      while (end > 0 && (path[end - 1] === '/' || path[end - 1] === backslash)) end -= 1;
+      return path.slice(0, end);
+    }
+
     function treeRootOf(root) {
-      return root.replace(/[/\\]+$/, '');
+      return trimTrailingSeparators(root);
     }
 
     function workspaceTreePath(root, relativePath) {
@@ -174,10 +181,10 @@ window.__ModuleLoader__.load({
 
     function childTreePath(parent, name) {
       if (typeof name !== 'string' || name.length === 0 || name === '.' || name === '..'
-        || name.includes('/') || name.includes('\\') || name.includes('\\0')) {
+        || name.includes('/') || name.includes(String.fromCharCode(92)) || name.includes(String.fromCharCode(0))) {
         throw new Error('DSH returned an invalid Workspace directory entry');
       }
-      const normalized = parent.replace(/[/\\\\]+$/, '');
+      const normalized = trimTrailingSeparators(parent);
       return normalized ? normalized + '/' + name : '/' + name;
     }
 
@@ -186,17 +193,21 @@ window.__ModuleLoader__.load({
     }
 
     function isDescendantTreePath(parent, child) {
-      const normalized = parent.replace(/[/\\\\]+$/, '');
+      const normalized = trimTrailingSeparators(parent);
       const prefix = normalized ? normalized + '/' : '/';
       return child !== parent && child.startsWith(prefix);
     }
 
     function safeAbsoluteWorkspacePath(root, path) {
+      const backslash = String.fromCharCode(92);
       if (typeof path !== 'string' || path.length === 0
-        || !(path.startsWith('/') || /^[a-z]:[/\\\\]/i.test(path) || path.startsWith('\\\\\\\\'))) {
+        || !(path.startsWith('/') || /^[a-z]:[/\\\\]/i.test(path) || path.startsWith(backslash + backslash))) {
         throw new Error('Refusing a Workspace path that is not absolute');
       }
-      const normalize = (value) => value.split('\\\\').join('/').replace(/\\/+$/, '') || (value.startsWith('/') ? '/' : '');
+      const normalize = (value) => {
+        const slashed = value.split(backslash).join('/');
+        return trimTrailingSeparators(slashed) || (slashed.startsWith('/') ? '/' : '');
+      };
       const normalizedRoot = normalize(root);
       const normalizedPath = normalize(path);
       const windows = /^[a-z]:/i.test(normalizedRoot) || normalizedRoot.startsWith('//');
