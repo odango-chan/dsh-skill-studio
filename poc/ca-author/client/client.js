@@ -112,8 +112,7 @@ window.__ModuleLoader__.load({
       return page;
     }
 
-    async function readText(remote, sessionId, path, signal, maxLines) {
-      const safePath = safeWorkspacePath(path);
+    async function readTextAtPath(remote, sessionId, safePath, signal, maxLines) {
       const pages = [];
       let offset = 1;
       let totalLines = 0;
@@ -132,6 +131,10 @@ window.__ModuleLoader__.load({
         if (page.lines === 0) throw new Error('DSH returned a text page with no progress for ' + safePath);
         offset += page.lines;
       }
+    }
+
+    async function readText(remote, sessionId, path, signal, maxLines) {
+      return readTextAtPath(remote, sessionId, safeWorkspacePath(path), signal, maxLines);
     }
 
     async function mapLimit(items, limit, mapper, signal) {
@@ -158,6 +161,54 @@ window.__ModuleLoader__.load({
       return safeWorkspacePath(directory ? directory + '/' + name : name);
     }
 
+    function treeRootOf(root) {
+      return root.replace(/[/\\]+$/, '');
+    }
+
+    function workspaceTreePath(root, relativePath) {
+      const parent = treeRootOf(root);
+      const relative = relativePath.replaceAll('\\\\', '/').replace(/^\\/+/, '');
+      if (!relative) return parent;
+      return parent ? parent + '/' + relative : '/' + relative;
+    }
+
+    function childTreePath(parent, name) {
+      if (typeof name !== 'string' || name.length === 0 || name === '.' || name === '..'
+        || name.includes('/') || name.includes('\\\\') || name.includes('\\0')) {
+        throw new Error('DSH returned an invalid Workspace directory entry');
+      }
+      const normalized = parent.replace(/[/\\\\]+$/, '');
+      return normalized ? normalized + '/' + name : '/' + name;
+    }
+
+    function parentTreePath(path) {
+      return path.slice(0, path.lastIndexOf('/'));
+    }
+
+    function isDescendantTreePath(parent, child) {
+      const normalized = parent.replace(/[/\\\\]+$/, '');
+      const prefix = normalized ? normalized + '/' : '/';
+      return child !== parent && child.startsWith(prefix);
+    }
+
+    function safeAbsoluteWorkspacePath(root, path) {
+      if (typeof path !== 'string' || path.length === 0
+        || !(path.startsWith('/') || /^[a-z]:[/\\\\]/i.test(path) || path.startsWith('\\\\\\\\'))) {
+        throw new Error('Refusing a Workspace path that is not absolute');
+      }
+      const normalize = (value) => value.replaceAll('\\\\', '/').replace(/\\/+$/, '') || (value.startsWith('/') ? '/' : '');
+      const normalizedRoot = normalize(root);
+      const normalizedPath = normalize(path);
+      const windows = /^[a-z]:\\//i.test(normalizedRoot) || normalizedRoot.startsWith('//');
+      const compareRoot = windows ? normalizedRoot.toLowerCase() : normalizedRoot;
+      const comparePath = windows ? normalizedPath.toLowerCase() : normalizedPath;
+      const prefix = compareRoot.endsWith('/') ? compareRoot : compareRoot + '/';
+      if (comparePath !== compareRoot && !comparePath.startsWith(prefix)) {
+        throw new Error('Refusing a Workspace path outside the current Session root');
+      }
+      return path;
+    }
+
     async function listDirectory(remote, sessionId, path, signal) {
       const listing = unwrapRemote(await remote.workspaceFiles.list(sessionId, path, signal));
       if (typeof listing.path !== 'string' || !Array.isArray(listing.entries)
@@ -168,7 +219,30 @@ window.__ModuleLoader__.load({
       return listing;
     }
 
-    async function listWorkspaceDirectory(remote, sessionId, path, signal) {
+    async function listWorkspaceDirectory(remote, sessionId, root, path, signal) {
+      const absolutePath = safeAbsoluteWorkspacePath(root, path);
+      const listing = unwrapRemote(await remote.workspaceFiles.list(sessionId, absolutePath, signal));
+      if (typeof listing.path !== 'string' || !Array.isArray(listing.entries)
+        || typeof listing.truncated !== 'boolean') {
+        throw new Error('DSH returned an invalid Workspace directory listing for ' + absolutePath);
+      }
+      if (listing.path !== '') safeWorkspacePath(listing.path);
+      const parent = workspaceTreePath(root, listing.path);
+      const entries = listing.entries.map((entry) => {
+        if (!entry || typeof entry.name !== 'string'
+          || !['file', 'directory', 'other'].includes(entry.type)) {
+          throw new Error('DSH returned an invalid Workspace directory entry in ' + absolutePath);
+        }
+        return {
+          path: childTreePath(parent, entry.name),
+          name: entry.name,
+          meta: { kind: entry.type, hidden: entry.name.startsWith('.') },
+        };
+      });
+      return { path: parent, entries, truncated: listing.truncated };
+    }
+
+    async function listWorkspaceDirectory(remote, sessionId, root, path, signal) {
       const requestedPath = path ? safeWorkspacePath(path) : '.';
       const listing = await listDirectory(remote, sessionId, requestedPath, signal);
       const entries = listing.entries.map((entry) => {
@@ -357,8 +431,9 @@ window.__ModuleLoader__.load({
       return readText(remote, sessionId, safePath, signal, MAX_FILE_LINES);
     }
 
-    async function readWorkspaceFile(remote, sessionId, path, signal) {
-      return readText(remote, sessionId, path, signal, MAX_FILE_LINES);
+    async function readWorkspaceFile(remote, sessionId, root, path, signal) {
+      const absolutePath = safeAbsoluteWorkspacePath(root, path);
+      return readTextAtPath(remote, sessionId, absolutePath, signal, MAX_FILE_LINES);
     }
 
     function SkillDetail({ sessionId, skill, listFiles, readFile }) {
@@ -522,12 +597,12 @@ window.__ModuleLoader__.load({
         requests.current.set(path, controller);
         setDirectories((current) => ({ ...current, [path]: { loading: true } }));
         try {
-          const listing = await listWorkspaceDirectory(sessionId, path, controller.signal);
+          const listing = await listWorkspaceDirectory(sessionId, cwd, path, controller.signal);
           if (controller.signal.aborted) return [];
           setEntries((current) => {
-            const retained = path
-              ? current.filter((entry) => entry.path !== path && !entry.path.startsWith(path + '/'))
-              : [];
+            const retained = path === cwd
+              ? []
+              : current.filter((entry) => entry.path !== path && !isDescendantTreePath(path, entry.path));
             const byPath = new Map(retained.map((entry) => [entry.path, entry]));
             for (const entry of listing.entries) byPath.set(entry.path, entry);
             return [...byPath.values()];
@@ -542,20 +617,20 @@ window.__ModuleLoader__.load({
         } finally {
           if (requests.current.get(path) === controller) requests.current.delete(path);
         }
-      }, [sessionId, listWorkspaceDirectory]);
+      }, [sessionId, cwd, listWorkspaceDirectory]);
 
       useEffect(() => {
         setEntries([]);
         setExpanded([]);
-        setDirectories({ '': { loading: true } });
+        setDirectories(cwd ? { [cwd]: { loading: true } } : {});
         setSelectedPath(null);
         setSourceState({ status: 'empty' });
-        void loadDirectory('');
+        if (cwd) void loadDirectory(cwd);
         return () => {
           for (const controller of requests.current.values()) controller.abort();
           requests.current.clear();
         };
-      }, [sessionId, currentCwd, loadDirectory]);
+      }, [sessionId, currentCwd, cwd, loadDirectory]);
 
       useEffect(() => {
         const controller = new AbortController();
@@ -564,14 +639,14 @@ window.__ModuleLoader__.load({
           (value) => {
             if (controller.signal.aborted) return;
             setSkillsState({ status: 'ready', value });
-            if (value.skills[0]) setSelectedPath((current) => current || value.skills[0].path);
+            if (value.skills[0]) setSelectedPath((current) => current || workspaceTreePath(cwd, value.skills[0].path));
           },
           (error) => {
             if (!controller.signal.aborted) setSkillsState({ status: 'error', message: errorMessage(error) });
           },
         );
         return () => controller.abort();
-      }, [sessionId, discoverSkills]);
+      }, [sessionId, cwd, discoverSkills]);
 
       useEffect(() => {
         if (!selectedPath) {
@@ -580,7 +655,7 @@ window.__ModuleLoader__.load({
         }
         const controller = new AbortController();
         setSourceState({ status: 'loading', path: selectedPath });
-        readWorkspaceFile(sessionId, selectedPath, controller.signal).then(
+        readWorkspaceFile(sessionId, cwd, selectedPath, controller.signal).then(
           (text) => {
             if (!controller.signal.aborted) setSourceState({ status: 'ready', text, path: selectedPath });
           },
@@ -602,18 +677,23 @@ window.__ModuleLoader__.load({
 
       const openFile = useCallback((entry) => setSelectedPath(entry.path), []);
       const revealSkill = useCallback(async (skill) => {
-        setSelectedPath(skill.path);
+        setSelectedPath(workspaceTreePath(cwd, skill.path));
         const ancestors = skill.directory ? skill.directory.split('/').filter(Boolean) : [];
-        await loadDirectory('');
-        let current = '';
+        await loadDirectory(cwd);
+        let current = cwd;
         for (const segment of ancestors) {
-          current = current ? current + '/' + segment : segment;
+          current = childTreePath(current, segment);
           await loadDirectory(current);
         }
-        setExpanded(ancestors.map((_, index) => ancestors.slice(0, index + 1).join('/')));
-      }, [loadDirectory]);
+        setExpanded(ancestors.map((_, index) => {
+          let path = cwd;
+          for (const segment of ancestors.slice(0, index + 1)) path = childTreePath(path, segment);
+          return path;
+        }));
+      }, [cwd, loadDirectory]);
 
-      const rootDirectories = entries.filter((entry) => !entry.path.includes('/')
+      const rootPath = treeRootOf(cwd);
+      const rootDirectories = entries.filter((entry) => parentTreePath(entry.path) === rootPath
         && entry.meta?.kind === 'directory');
       const packageButtons = rootDirectories
         .filter((entry) => entry.name === 'lib' || entry.name === 'output')
@@ -635,7 +715,7 @@ window.__ModuleLoader__.load({
           createElement('button', {
             type: 'button',
             'data-skill-path': skill.path,
-            'aria-pressed': selectedPath === skill.path,
+            'aria-pressed': selectedPath === workspaceTreePath(cwd, skill.path),
             onClick: () => { void revealSkill(skill); },
             style: { display: 'block', textAlign: 'left', width: '100%', cursor: 'pointer', marginBottom: '0.35rem' },
           },
@@ -644,15 +724,20 @@ window.__ModuleLoader__.load({
             skill.description || skill.path))))
         : [];
 
+      const treeDirectories = useMemo(() => {
+        const value = { ...directories };
+        if (cwd) value[treeRootOf(cwd)] = directories[cwd] || { loading: true };
+        return value;
+      }, [directories, cwd]);
       const treeInput = useMemo(() => ({
-        root: '',
+        root: treeRootOf(cwd),
         entries,
         expanded,
-        directories,
+        directories: treeDirectories,
         current: selectedPath || undefined,
         onToggle: toggleDirectory,
         onOpen: openFile,
-      }), [entries, expanded, directories, selectedPath, toggleDirectory, openFile]);
+      }), [cwd, entries, expanded, treeDirectories, selectedPath, toggleDirectory, openFile]);
       const tree = renderFactorySlot('sidebar.files.tree', treeInput, FILE_TREE_OPTIONS);
 
       return createElement('div', {
@@ -746,7 +831,7 @@ window.__ModuleLoader__.load({
       const listBound = (sessionId, skill, signal) => listSkillFiles(remote, sessionId, skill, signal);
       const readBound = (sessionId, skill, path, signal) => readSkillFile(remote, sessionId, skill, path, signal);
       const listWorkspaceBound = (sessionId, path, signal) => listWorkspaceDirectory(remote, sessionId, path, signal);
-      const readWorkspaceBound = (sessionId, path, signal) => readWorkspaceFile(remote, sessionId, path, signal);
+      const readWorkspaceBound = (sessionId, path, signal) => readWorkspaceFile(remote, sessionId, root, path, signal);
 
       ctx.effect(function* () {
         yield ctx.slots.inject('main', () => ctx.slots.register({
