@@ -1,4 +1,4 @@
-name: CA Author Pages POC
+name: SKILL Studio Pages POC
 
 on:
   pull_request:
@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 35
     env:
       DSH_TELEMETRY_DISABLED: '1'
-      DSH_CLIENT_TITLE: CA Author
+      DSH_CLIENT_TITLE: SKILL Studio
     steps:
       - uses: actions/checkout@v4
         with:
@@ -79,7 +79,7 @@ jobs:
           trap 'kill "$server_pid"' EXIT
           curl --fail --silent --retry 5 --retry-connrefused http://127.0.0.1:4173/dsh-skill-studio/ -o /dev/null
           node "$GITHUB_WORKSPACE/poc/pages/smoke.mjs" "$tools" 'http://127.0.0.1:4173/dsh-skill-studio/?preview-fixture=ca-author'
-      - name: Install the external CA Author Bundle in a native DSH Web Profile
+      - name: Install the external SKILL Studio Bundle in a native DSH Web Profile
         working-directory: upstream-dsh
         run: |
           npm install --prefix "$GITHUB_WORKSPACE/poc/ca-author/bundle" --offline --ignore-scripts --no-package-lock --install-links
@@ -91,7 +91,7 @@ jobs:
           pnpm run build
           log="$RUNNER_TEMP/ca-author-native-dsh.log"
           tools="$RUNNER_TEMP/ca-author-browser"
-          pnpm dsh web --no-open --port 4174 >"$log" 2>&1 &
+          pnpm dsh web --no-open --port 4174 --patch "$GITHUB_WORKSPACE/upstream-dsh/apps/web/tests/fixtures/onboarding-native/cordis.patch.yml" >"$log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 90); do
