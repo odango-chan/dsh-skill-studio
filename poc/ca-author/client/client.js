@@ -70,6 +70,6 @@ window.__ModuleLoader__.load({
       });
     }
 
-    return { name: 'ca-author-poc-panel', inject: ['slots', 'uiSession', 'remote.workspaceFiles'], apply };
+    return { name: 'ca-author-poc-panel', inject: ['slots', 'uiSession', 'remote', 'remote.workspaceFiles'], apply };
   },
 });

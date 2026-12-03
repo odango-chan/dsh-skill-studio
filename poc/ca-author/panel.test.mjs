@@ -27,6 +27,8 @@ test('the Client factory registers matching sidebar and main panel ids', async (
     assert.equal(specifier, 'react');
     return { createElement: (tag, props, ...children) => ({ tag, props, children }) };
   });
+  assert.ok(client.inject.includes('remote'));
+  assert.ok(client.inject.includes('remote.workspaceFiles'));
   const slots = [];
   const sessionSource = { getSnapshot: () => ({ key: undefined }) };
   const reads = [];
