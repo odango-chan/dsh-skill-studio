@@ -1,0 +1,194 @@
+# SKILL Studio 产品与功能重组方案
+
+> 版本：0.1.0 · 状态：DRAFT（待评审）· 日期：2026-12-03  
+> 前置依据：[既有能力盘点](00-existing-capability-inventory.md)  
+> 产品名称：SKILL Studio · DSH Agent Preset：CA 模式
+
+## 1. 产品定义
+
+**SKILL Studio 是运行在 DeepSeek Harness 上的 Skill 创建、浏览、编辑、维护和验证工作台。CA 模式是 DSH 原生 Agent Preset，为 Skill 作者提供 CA 专用的理解、生成、修改和优化能力。**
+
+两者不是两个产品，也不是两个 Studio 页面：
+
+- SKILL Studio 提供完整的文件浏览和专业源码工作区。
+- CA 模式通过 DSH 原生 Agent / Session / Tool / Permission 机制工作。
+- DSH 负责 Agent 生命周期、会话、Workspace、文件/终端工具、权限审批、原生 Chat 和插件生命周期。
+- CA Runtime 负责实际 Skill 执行语义；Studio 不实现第二个 Runtime。
+- 用户可以不使用 CA 模式而直接浏览和编辑 Skill；也可以在 DSH 原生 Chat 中使用 CA 模式修改当前 Workspace 中的 Skill。
+
+## 2. 目标用户工作流
+
+### 2.1 浏览与维护现有 Skill
+
+1. 打开 DSH Session 和对应 Workspace。
+2. SKILL Studio 通过 DSH Workspace 发现 Skills。
+3. 在 Explorer 中选择 Skill，查看 SKILL.md 和完整关联文件。
+4. 在 Source Editor 中直接编辑源文件。
+5. 右侧 Preview 根据当前文件提供 Markdown 或适用的只读视图。
+6. 保存、重新打开和切换文件时保留正确的文件身份、版本和未保存状态。
+
+### 2.2 使用 CA 模式创建或优化 Skill
+
+1. 用户在 DSH 原生 Agent Preset 中选择 CA 模式。
+2. CA Agent 读取当前 Workspace、现有 Skill、相关资源、项目约定和测试。
+3. 先理解需求和已有实现，再决定复用、创建或修改哪个 Skill。
+4. 以 SKILL.md 表达 Skill 的目的、适用条件、输入输出、约束、失败行为和使用说明。
+5. 根据当前 Skill 规范区分确定性执行与动态执行：
+   - **确定性执行：** 已有完整且经过验证的 Python Procedure，直接复用现有实现，不在每次调用时重新生成。
+   - **动态执行：** 尚无可用 Procedure，或现有 Procedure 不覆盖新需求时，以 SKILL.md 和当前请求为依据生成或优化 scripts/procedure.py；先检查源码并执行适用测试，满足授权条件后才通过受支持的 Runtime 执行。
+   - 动态生成的 Procedure 经验证后，后续调用转为确定性执行。
+6. 所有文件读写和命令执行走 DSH 原生工具与权限边界；不在 Studio 内建设第二套 Agent Loop、文件传输、Diff Patch 或审批系统。
+7. Agent 报告实际修改文件、执行模式、实际运行的检查、结果和未验证事项；Studio 从同一个 Workspace 观察变更。
+
+CA 模式不应先引入复杂的决策模型或第二种图形语言。先把 SKILL.md、Procedure 源码和作者工作流做好；更高层的决策抽象以后由上游 Skill / Runtime 设计决定。
+
+## 3. 功能架构
+
+### 3.1 平台层：复用 DSH
+
+| DSH 原生能力 | Studio 的使用方式 | 不重复建设 |
+|---|---|---|
+| Cordis Plugin / Bundle / Host / Client | 安装、启用、卸载 Studio | 插件管理器和生命周期框架 |
+| Session / Context / Agent Preset | CA 模式、当前会话上下文 | Agent Loop、Chat、Preset Registry |
+| Workspace / File Remotes / Host FS | Skill 发现、文件读取和保存 | 第二套文件系统或 Workspace |
+| File / Terminal / Skill tools | CA Agent 的源码修改、检查和测试 | 自有文件 Patch 协议和终端执行器 |
+| Permission / Approval / Native feedback | 文件写入和执行授权、工具结果展示 | 第二套权限与审批界面 |
+| Native Editor / Shiki / Markdown | 源码展示、语法高亮和 Markdown 能力 | 自研通用编辑器和高亮引擎 |
+| LSP Agent tools | Agent 代码导航辅助 | 不把 Agent LSP 工具误认为 Editor LSP |
+
+### 3.2 Studio 产品层：自己负责的能力
+
+| 功能域 | 职责 | 交付范围 |
+|---|---|---|
+| F01 Workspace & Skill Explorer | Workspace 绑定、Skill 发现、目录树、文件导航 | 当前只读 POC；后续补齐完整文件操作 |
+| F02 Source Workbench | 多文件源码编辑、保存、dirty state、Undo/Redo、版本和冲突处理 | 首个完整产品版本核心 |
+| F03 Preview & Inspector | 跟随当前 Source 的 Markdown / 文档预览和只读结构视图 | 保留固定右侧 Preview，不建立第二真源 |
+| F04 CA Authoring Integration | 将 CA 模式、当前 Skill 和 Workspace 上下文关联起来 | 复用 DSH Agent Preset，不自建 Agent |
+| F05 Language Services | Python / Markdown 高亮、Python LSP、诊断导航和 Skill-aware 提示 | 使用 DSH 编辑器和标准语言服务器 |
+| F06 Diagnostics & Testing | 展示语言诊断、ruff、pytest 和 Runtime 结果 | 区分来源、状态、版本和证据 |
+| F07 Package Lifecycle | 新建、模板、目录/ZIP 导入导出、冲突处理 | 适配 Python-native Skill 目录结构 |
+| F08 Execution Explorer | 只读显示真实 Runtime Trace、Verdict、Outcome、Receipt 和 Evidence | 后续功能，依赖 Runtime 记录契约 |
+
+### 3.3 CA 模式：作者能力，而不是 Studio 文件管理器
+
+CA 模式的责任：
+
+- 理解当前 Skill 及其相关文件。
+- 遵循现有目录和命名约定，避免重复创建 Skill。
+- 选择确定性执行或动态生成/优化路径。
+- 修改 SKILL.md、Procedure 和必要资源。
+- 复用已有 Capability / Schema / 工具契约，不复制或臆造。
+- 使用 DSH 原生文件、终端、Skill、权限工具。
+- 在用户授权范围内运行检查，并如实报告证据。
+
+CA 模式不拥有：
+
+- Studio 文件浏览 UI 和编辑器缓冲区。
+- 自有 Agent Loop、会话系统或权限审批。
+- 独立 Diff Patch / Change Set / History 服务。
+- CA Runtime、Compiler、Provider 或 Capability 契约。
+- 任意 Python 的安全沙箱保证。
+
+## 4. 页面与交互结构
+
+**Studio 内容区固定为双栏：**
+
+| 左栏 | 右栏 |
+|---|---|
+| Workspace / Skills / 文件树 | 当前文件的 Source Editor |
+| Skill 元数据和目录导航 | 同一文件的 Preview / Inspector |
+| 文件创建、导入等导航入口 | 编辑状态、诊断和源码定位 |
+
+- Agent 对话使用 DSH 原生 Chat / Session 侧栏，不是第三个 Studio 编辑栏。
+- 不恢复 AI Workbench / Console 模式切换。
+- 不增加独立的 AI Chat 按钮或第二个 Agent 面板。
+- Source 是唯一可编辑真源；Preview / Inspector 是派生视图。
+- 首期不做 Procedure 图形编辑器，不将 Python 控制流静态转换为 YAML DAG。
+- Execution Explorer 以后只读消费真实 Runtime 记录，不允许通过图形操作修改 Procedure。
+
+## 5. Skill 与文件模型
+
+Studio 管理的是 Workspace 中真实存在的 Skill 目录，不是自有数据库里的虚拟副本。
+
+原则：
+
+1. SKILL.md 是面向 Agent 的 Skill 说明和作者入口。
+2. Python Procedure、选择规则、契约和测试文件遵循当前 CA Skill / Runtime 权威规范；Studio 不另行定义语义。
+3. scripts/lib/、scripts/tools/、tests/、evals/、references/、assets/ 等目录按实际需要创建，不生成空占位目录。
+4. 不强制 skill-project.yaml、skill.lock.yaml、lib/、output/ 或其他旧 Package/Compiler 清单。
+5. Skill ID、frontmatter、入口文件和可选目录必须与当前被接受的上游规范一致；规范未冻结的字段不得由 Studio 自行猜测。
+6. 示例、测试夹具、生成输出和正式 Skill 源码分离；不得将生成文件自动写入用户未指定的位置。
+
+## 6. 数据流与权威边界
+
+~~~text
+DSH Session / Workspace
+        │
+        ├── DSH Native Agent + CA Mode Preset
+        │       └── ca-skill-author instructions
+        │               └── DSH native file / terminal / permission tools
+        │
+        └── SKILL Studio Plugin
+                ├── Skill Explorer
+                ├── Source Editor ───────┐
+                ├── Preview / Inspector  │ same Workspace files
+                ├── Language Services    │
+                └── Diagnostics / Tests ┘
+                         │
+                         └── CA Runtime (when available)
+                               └── actual Run / Trace / Evidence
+~~~
+
+权威归属：
+
+| 对象 | 权威方 |
+|---|---|
+| Agent / Session / Workspace / Permission / Plugin lifecycle | DSH |
+| Skill 文件、作者体验、浏览和编辑界面 | Workspace 源码 + SKILL Studio |
+| CA Mode 的作者规则 | 当前 CA Skill authoring 规范与随包 Skill |
+| Procedure 执行语义和真实运行记录 | ca-runtime-next |
+| Capability、Schema、Owner / Provider 实现 | 对应权威仓库和发布包 |
+| Editor 语言语义 | Python / Markdown 标准工具链及上游 Skill 规范 |
+
+Studio 只能展示实际可获得的事实；模型陈述、LSP 无错误、pytest PASS 和 Runtime Run 成功是不同证据等级，不得混为一谈。
+
+## 7. 分阶段优先级
+
+| 阶段 | 范围 | 完成标志 |
+|---|---|---|
+| P0-A · 已有 POC | DSH Bundle、CA Preset、Workspace Skill 发现和只读浏览、Pages 静态预览 | 当前 main 已有证据；不等于完整产品 |
+| P0-B · 完整工作区 | 文件树、多文件 Source Editor、保存、dirty state、版本冲突、固定双栏 Preview | 用户能稳定浏览和编辑一个真实 Skill |
+| P0-C · CA 创作闭环 | CA Mode 读取当前 Skill、创建/修改/优化、DSH 原生审批、文件同步和结果报告 | 真实模型下完成一次可复核的 Skill 修改闭环 |
+| P1 · 语言与验证 | Python LSP、格式化/诊断、ruff、pytest、Skill-aware 导航 | 源码与测试结果可定位、可复现 |
+| P1 · Package Lifecycle | 模板、目录/ZIP 导入导出、冲突和资源完整性 | Skill 可在 Workspace 之间搬运 |
+| P1 · 在线持久化 | Hosted DSH Web、服务端 Workspace、备份、重启恢复、升级/回滚 | 完整在线版而非静态预览 |
+| P2 · Execution Explorer | 真实 Runtime Trace、调用树、Verdict / Outcome / Evidence 和多 Run 对比 | 只读展示真实记录；无记录时不造图 |
+
+优先把 P0-B 和 P0-C 做成可见、可用的产品；不要因为 P2 的流程可视化而拖慢文件浏览和源码编辑。
+
+## 8. 需要上游先统一的设计输入
+
+- 当前 CA Skill / Runtime 对 when、contract、Procedure、Check 的最终作者约定必须以中央接受的规范为准；Studio 不自行创造第二套。
+- 当前 ca-runtime-next README / ADR 与 POC 随包 ca-skill-author 对 Check 装饰器的描述存在差异。进入详细语法设计前先统一上游规则，Studio 只消费，不擅自决定。
+- DSH POC 已使用 workspaceFiles.list/read，但编辑器写入、重命名、删除、dirty-buffer 冲突需要进一步验证 DSH 原生 Host API。
+- DSH dsh-tool-lsp 是 Agent 代码导航工具；Editor 需要独立确认 Python LSP 客户端、Host 进程和 Browser Worker 的部署方式。
+- Hosted DSH Web 与 Pages 静态预览是两种部署形态，不能混为一项验收。
+
+## 9. 需求与历史能力映射
+
+| 新功能域 | 主要继承的旧能力 | 旧能力不再继承的部分 |
+|---|---|---|
+| F01 Workspace & Skill Explorer | Package Explorer、Workspace 文件树、多文件导航 | CA-SL 专用 Dependencies / Build Artifact 模型 |
+| F02 Source Workbench | Source 编辑、保存、Undo/Redo、文件身份和冲突保护 | 旧 YAML Patch Editor |
+| F03 Preview & Inspector | Markdown / 右侧 Preview、只读 Source 投影 | D1–D4 图形写入 |
+| F04 CA Authoring Integration | AI Authoring 工作流、作者上下文和验证报告 | 自建 Agent Loop、Change Set / Diff Patch / Proposal History UI |
+| F05 Language Services | 高亮、跳转、补全、诊断和跨文件导航 | 旧 CA-SL v1alpha5 YAML 语义实现 |
+| F06 Diagnostics & Testing | Problems、Test Explorer、证据分层 | Compiler 专属 Check/Build 面板 |
+| F07 Package Lifecycle | 模板、目录/ZIP 导入导出、示例替换安全 | 旧 Interface Package / Compiler lock 管理 |
+| F08 Execution Explorer | 旧 Procedure 视图的导航与可视化经验 | YAML DAG 假定和图形修改能力 |
+
+## 10. 修订记录
+
+| 日期 | 版本 | 修订者 | 修改 | 原因 |
+|---|---|---|---|---|
+| 2026-12-03 | 0.1.0 | GPT-6.2 | 定义产品边界、功能域、页面结构、CA Mode 工作流和分阶段路线图 | 将旧 Demo 的已实现能力按新 DSH 产品重新组织 |

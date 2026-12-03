@@ -1,6 +1,6 @@
 # SR-002：Python Skill Workspace 与 Source-first 编辑
 
-> 版本：0.1.4 · 状态：DRAFT · 创建日期：2026-12-02  
+> 版本：0.1.5 · 状态：DRAFT · 创建日期：2026-12-02  
 > 上游 IR：IR-002 · 设计依据：总体架构 §3；旧 Studio 功能迁移盘点  
 > 目标仓：odango-chan/dsh-skill-studio
 
@@ -49,3 +49,4 @@ DSH Workspace/Session 与只读 workspace-files API、DSH Host 文件后端及 f
 | 2026-12-02 | 0.1.2 | Codex | Workspace、范围、AC | 锁定同根读写与包发现规则，补齐编辑历史 | 明确 DSH 与 Runtime 双路径 | PR #2；P1-02、P1-04、P2-07 |
 | 2026-12-02 | 0.1.3 | Codex | Workspace、AC | 区分手工保存与 Agent 的 DSH 原生编辑 | 复用 DSH 原生修改与审阅，源码为唯一编辑入口 | PR #2 |
 | 2026-12-02 | 0.1.4 | Codex | Workspace、AC | 将工作区绑定与 Profile 技能发现配置对齐 | 防止切换会话后继续发现上一个 Workspace 的 Skill | PR #2 |
+| 2026-12-03 | 0.1.5 | GPT-6.2 | POC 证据 | 回填 Workspace Skill 发现和只读浏览的实现范围，明确编辑未实现 | 区分浏览 POC 与 Source Editor 验收 | PR #5；Run #47063200785 |

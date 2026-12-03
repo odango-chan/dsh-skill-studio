@@ -1,6 +1,6 @@
 # SR-001：DSH Plugin / Host-Client 集成
 
-> 版本：0.1.2 · 状态：DRAFT · 创建日期：2026-12-02  
+> 版本：0.1.3 · 状态：DRAFT · 创建日期：2026-12-02  
 > 上游 IR：IR-001 · 设计依据：总体架构 §2；ADR-0001  
 > 目标仓：odango-chan/dsh-skill-studio
 
@@ -35,3 +35,4 @@ DSH 0.2.3-alpha.3 / commit `841f76d3c51966375ebed9b25512ebce4ac02079` 作为首�
 | 2026-12-02 | 0.1.0 | GPT-6.2（ChatGPT） | 全文 | 建立初始需求与 AC | 新仓初始化 | IR-001；Issue #1 |
 | 2026-12-02 | 0.1.1 | Codex | 范围、AC | 明确三包结构与同 id 面板注册 | 验证真实 DSH Web 接入 | PR #2；P1-03 |
 | 2026-12-02 | 0.1.2 | Codex | 范围、AC | 移除旧提案接口，登记原生 Bundle 安装入口 | 增量复评 | PR #2 |
+| 2026-12-03 | 0.1.3 | GPT-6.2 | 依赖、POC 证据 | 固定实际 POC DSH 版本并回填 PR #4/#5 native Profile 验收 | 纠正过期基线并区分局部 POC 与 SR 验收 | PR #4、#5；Run #47063200785 |

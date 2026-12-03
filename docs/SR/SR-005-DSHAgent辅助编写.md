@@ -1,6 +1,6 @@
 # SR-005：DSH Agent 辅助编写
 
-> 版本：0.1.3 · 状态：DRAFT · 创建日期：2026-12-02  
+> 版本：0.1.4 · 状态：DRAFT · 创建日期：2026-12-02  
 > 上游 IR：IR-001、IR-004 · 设计依据：总体架构 §5  
 > 目标仓：odango-chan/dsh-skill-studio
 
@@ -44,3 +44,4 @@ SR-001 DSH Plugin Host/Client、SR-002 Workspace/Source 编辑，以及固定版
 | 2026-12-02 | 0.1.1 | Codex | Host 文件服务、AC | 规定提案、应用、恢复、Undo 与 Agent 工具约束 | 保护 canonical Workspace 写入 | PR #2；P1-02 |
 | 2026-12-02 | 0.1.2 | Codex | 全文 | 改用 DSH 原生文件工具、权限和改动反馈 | 复用 DSH 原生修改与审阅，源码为唯一编辑入口 | PR #2 |
 | 2026-12-02 | 0.1.3 | Codex | 范围、边界、AC | 明确原生权限模式、默认选项和验收路径 | 与固定 DSH 版本的实际写权限一致 | PR #2 |
+| 2026-12-03 | 0.1.4 | GPT-6.2 | POC 证据 | 回填 CA Mode Preset / ca-skill-author 打包和 native smoke 证据 | 区分 Preset 注册与真实模型驱动改写 | PR #4、#5；Run #47063200785 |

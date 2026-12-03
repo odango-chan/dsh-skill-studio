@@ -13,12 +13,12 @@
 以 [ca-runtime-next](https://github.com/odango-chan/ca-runtime-next) 的固定设计基线为目标：
 - `SKILL.md` 是 Agent-facing 人类可读入口；Skill ID 来自 frontmatter 的 `name`。
 - CA 专用入口位于 `scripts/when.py`、`scripts/contract.py`、`scripts/procedure.py`。
-- 核心装饰器为 `@procedure`、`@node`、`@check`。
+- Procedure / Node / Check 的具体语法必须遵循中央接受的 CA Skill / Runtime 规范，Studio 不自行定义。当前 ca-runtime-next README / ADR 与随包 ca-skill-author 对 `@check` 的要求存在差异；统一前不得在 Studio 内冻结该语法。
 - 四阶段必须区分：Precondition、Operation、Observation、Postcondition。
 - Check 返回 `Verdict.PASS / FAIL / UNKNOWN`，不是 bool；Observation 获取事实，不是判断函数。
 - Execution Outcome、Evidence、Receipt、Reconcile 是 Runtime/Host 的语义；Studio 只展示权威结果，不重新定义。
 - Python Skill 是 trusted code，不是 sandbox；不能声称任意 Python 已被静态证明安全或确定。
-- 当前 ca-runtime-next main 是设计基线，Runtime/CLI 尚未实现；Studio 不得假装已经有真实 Runtime 可调用。
+- 当前 ca-runtime-next main `c006e773e8105eb608685bee65b8e94b13cc0992` 已有可测试的 Python Runtime prototype；尚无 CLI、Resolver、生产 Host/Provider 集成或 OS 级沙箱。Studio 不得把 prototype 测试当作生产 Runtime 可调用。
 
 Python-native convention 与 CA-SL 1.6.0 静态 DAG 是不同作者模型。不得宣称二者兼容，不建立 YAML 兼容层，不把 1.6.0 静态图规则移植成隐式 Python Compiler。
 
@@ -37,7 +37,7 @@ Python-native convention 与 CA-SL 1.6.0 静态 DAG 是不同作者模型。不�
 
 - 优先使用 DSH 官方 Cordis Plugin / Bundle / Host-Client extension API。
 - UI 通过 DSH 声明的 Slot/插件 UI 扩展点接入；不得修改 Harness 核心。
-- DSH API 处于 Developer Preview，必须固定依赖版本/commit；升级需有兼容性验证。
+- 当前 POC 固定 DSH 0.2.2-rc.5 / `9c2670d3bce5275e0d1610272958121af87787bb`。DSH API 处于 Developer Preview，必须固定依赖版本/commit；升级需有兼容性验证。
 - DSH Agent 是开发 Agent；CA Runtime 是 Skill 执行 Runtime。两者不可混为一谈。
 - Studio Agent 使用 DSH 原生文件工具操作绑定 Workspace，权限、审批与文件改动反馈由 DSH 负责，详见 SR-005。
 - DSH Tool/Host 操作遵循 DSH 权限审批，不在浏览器暴露 Provider Key。
@@ -57,6 +57,13 @@ Python-native convention 与 CA-SL 1.6.0 静态 DAG 是不同作者模型。不�
 - 浏览器不得持有模型 Provider Key、Owner Credential 或服务端秘密。
 - 首期仅单用户/可信用户部署；未完成隔离、认证与授权前，不支持公共匿名、多租户或任意外部用户上传并执行 Python。
 - GitHub Pages 可发布文档、Landing Page 或静态只读样例，不得宣称具备 DSH Agent / Python Runtime 能力。
+
+## 6. 当前实现状态（2026-12-03）
+
+- PR #4 / #5 已合入 main：Bundle、CA Preset、Workspace Skill 发现与只读浏览有 POC 证据。
+- main Pages 静态 DSH Web Worker 预览由 Run #47064108788 部署成功；不是完整 Hosted DSH Web。
+- 当前 POC 没有 Source 编辑、保存、Agent 写入同步、Python Editor LSP、Runtime 或导入导出。
+- 详细能力边界见 docs/design/00-existing-capability-inventory.md；产品重组见 docs/design/01-product-functional-reorganization.md。
 
 ## 7. 治理要求
 

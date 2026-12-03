@@ -6,6 +6,6 @@ SKILL Studio discovers `SKILL.md` files by recursively walking DSH `workspaceFil
 
 The preview also packs the CA Agent Preset and its `ca-skill-author` Skill into the same Worker image. The native DSH Profile smoke separately verifies that CA appears in the Agent Preset roster.
 
-CI serves the result as static files under `/dsh-skill-studio/`. The preview uses the upstream keyless mock profile. The workflow uploads the static directory as the `skill-studio-pages` artifact after the browser check. Once the workflow is on `main` and the repository's Pages publishing source is GitHub Actions, a manual run from `main` can deploy the artifact using the `github-pages` environment.
+CI serves the result as static files under `/dsh-skill-studio/`. The preview uses the upstream keyless mock profile. The workflow uploads the static directory as the `skill-studio-pages` artifact after the browser check. The workflow is now on `main`; manual main run [#47064108788](https://github.com/odango-chan/dsh-skill-studio/actions/runs/47064108788) completed the Preview, Pages Artifact and Deploy jobs successfully. The deployed site is a static DSH Web Worker preview, not a Hosted DSH Web service.
 
-This is a read-only Skill discovery and browsing slice. Full Workspace Package Explorer, editable source buffers, reload persistence, live Agent file changes, and real Runtime execution have separate acceptance work in Issue #3.
+This is a read-only Skill discovery and browsing slice. Full Workspace Package Explorer, editable source buffers, reload persistence, live model-driven Agent file changes, Python language services, and real Runtime execution have separate acceptance work in Issue #3. Issue #3 remains open.
