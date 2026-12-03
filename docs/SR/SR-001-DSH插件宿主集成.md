@@ -17,7 +17,7 @@
 不实现通用 Agent Loop；不复制 DSH Session、Tool、Workspace 或权限系统；不将 CA Skill Runtime 当成 DSH Agent；不承诺兼容未来所有 DSH 版本。
 
 ## 依赖
-DSH 0.2.2-rc.5 / commit `9c2670d3bce5275e0d1610272958121af87787bb` 作为首轮研究基线。DSH 处于 Developer Preview；API 破坏性变化按显式升级处理。
+DSH 0.2.2-rc.5 / commit `9c2670d3bce5275e0d1610272958121af87787bb` 作为当前 POC 固定基线。DSH 处于 Developer Preview；API 破坏性变化按显式升级处理。
 
 ## 验收条件
 - AC-001-01：通过 DSH Web 的 Plugins → Add plugin 在指定 Profile 加载外部 Bundle，安装、启用和卸载可复现。
