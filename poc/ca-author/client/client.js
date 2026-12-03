@@ -18,7 +18,9 @@ window.__ModuleLoader__.load({
           },
           (error) => {
             if (!controller.signal.aborted) {
-              setResult({ status: 'error', message: error.message ?? String(error) });
+              const code = typeof error?.code === 'string' ? `${error.code}: ` : '';
+              const message = typeof error?.message === 'string' ? error.message : String(error);
+              setResult({ status: 'error', message: code + message });
             }
           },
         );
@@ -54,9 +56,7 @@ window.__ModuleLoader__.load({
         let offset = 1;
         for (;;) {
           const result = await ctx.remote.workspaceFiles.read(sessionId, samplePath, { offset }, signal);
-          if (!result.ok) {
-            throw new Error(`${result.error.code}: ${result.error.message}`);
-          }
+          if (!result.ok) throw result.error;
           const page = result.value;
           if (typeof page.text !== 'string' || !Number.isSafeInteger(page.lines) || page.lines < 0) {
             throw new Error('DSH returned an invalid text page');
