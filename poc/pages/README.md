@@ -1,11 +1,11 @@
 # SKILL Studio on GitHub Pages
 
-The preview uses DSH's experimental Web Worker runtime and VFS packer at `841f76d3c51966375ebed9b25512ebce4ac02079`. CI builds the pinned upstream preview, then adds the SKILL Studio Cordis rows and packages to the Worker image and overlays a sample Workspace. The upstream repository is used as a build dependency; no DSH source is modified.
+The preview uses DSH's experimental Web Worker runtime and VFS packer at `841f76d3c51966375ebed9b25512ebce4ac02079`. CI builds the pinned upstream preview, then adds the SKILL Studio Bundle and CA Agent Preset to the Worker image and overlays a sample Workspace. The upstream repository is used as a build dependency; no DSH source is modified.
 
 SKILL Studio discovers `SKILL.md` files by recursively walking DSH `workspaceFiles.list` directory listings, including hidden directories and files ignored by `.gitignore`. It reads frontmatter for the Skill list, walks the selected Skill directory for related files, and reads selected text files through the bounded, paginated Workspace Files Remote. This avoids the ripgrep subprocess dependency that is unavailable in the browser-only Worker runtime. It does not write to the Workspace. The browser acceptance opens the selected native Session, discovers two Skills (one deliberately ignored by `.gitignore`), then compares the displayed `SKILL.md`, `procedure.py`, and resource file with their source files.
 
-CI serves the result as static files under `/dsh-skill-studio/`. The preview uses the upstream keyless mock profile.
+The preview also packs the CA Agent Preset and its `ca-skill-author` Skill into the same Worker image. The native DSH Profile smoke separately verifies that CA appears in the Agent Preset roster.
 
-The workflow uploads the static directory as the `ca-author-pages` artifact after the browser check. Once the workflow is on `main` and the repository's Pages publishing source is GitHub Actions, a manual run from `main` can deploy the artifact using the `github-pages` environment.
+CI serves the result as static files under `/dsh-skill-studio/`. The preview uses the upstream keyless mock profile. The workflow uploads the static directory as the `skill-studio-pages` artifact after the browser check. Once the workflow is on `main` and the repository's Pages publishing source is GitHub Actions, a manual run from `main` can deploy the artifact using the `github-pages` environment.
 
-This is a read-only Skill discovery and browsing slice. Editing, reload persistence, native Agent file changes and real model calls have separate acceptance work in Issue #3.
+This is a read-only Skill discovery and browsing slice. Full Workspace Package Explorer, editable source buffers, reload persistence, live Agent file changes, and real Runtime execution have separate acceptance work in Issue #3.
