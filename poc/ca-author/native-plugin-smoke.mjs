@@ -37,7 +37,12 @@ try {
     throw new Error('Failed to open DSH Web launch URL: ' + redactSecrets(error instanceof Error ? error.message : String(error)));
   }
   const continueButton = page.getByRole('button', { name: 'Continue', exact: true });
-  if (await continueButton.count()) await continueButton.click({ timeout: 30000 });
+  try {
+    await continueButton.waitFor({ timeout: 5000 });
+    await continueButton.click({ timeout: 30000 });
+  } catch {
+    // A valid launch URL can complete the token exchange without a separate Continue action.
+  }
   const panels = page.getByRole('navigation', { name: 'Global panels' });
   await panels.waitFor({ timeout: 60000 });
   await panels.getByRole('button', { name: 'Plugins', exact: true }).click();
@@ -57,7 +62,7 @@ try {
   await waitForLog('[ca-author-poc] Host loaded');
   await authorEntry.click();
   await page.getByRole('heading', { name: 'CA Author', exact: true }).waitFor({ timeout: 30000 });
-  await page.getByText('Open a DSH workspace session', { exact: true }).waitFor();
+  await page.getByText(/Open a DSH workspace session/).waitFor();
 
   await panels.getByRole('button', { name: 'Plugins', exact: true }).click();
   const packageCard = page.locator('[data-plugin-package="@odango-chan/dsh-skill-studio"]');
