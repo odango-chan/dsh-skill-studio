@@ -57,11 +57,15 @@ try {
   const spec = page.getByRole('textbox', { name: 'Package name or address' });
   await spec.fill(bundlePath);
   await page.getByRole('button', { name: 'Install', exact: true }).click();
-  await page.getByRole('heading', { name: 'Install plugin', exact: true }).waitFor({ timeout: 30000 });
-  await page.getByRole('button', { name: 'Install', exact: true }).last().click();
 
   const enableNow = page.getByRole('button', { name: 'Enable now', exact: true });
-  await enableNow.waitFor({ timeout: 120000 });
+  // The pinned plugin manager starts installation immediately after inspection.
+  // Report a refusal or installation failure instead of timing out on its success button.
+  const installProblem = page.getByRole('dialog').getByRole('alert').first();
+  await enableNow.or(installProblem).first().waitFor({ timeout: 120000 });
+  if (await installProblem.isVisible()) {
+    throw new Error('DSH refused the Bundle: ' + redactSecrets(await installProblem.innerText()));
+  }
   await enableNow.click();
   // Enabling leaves the install result dialog open; close it before interacting with the panel rail.
   await page.getByRole('button', { name: 'Close', exact: true }).last().click();
@@ -90,8 +94,8 @@ try {
   const detail = page.locator('[data-plugin-detail="@odango-chan/dsh-skill-studio"]');
   await detail.waitFor({ timeout: 30000 });
   await detail.getByRole('button', { name: /^Uninstall/ }).click();
-  await page.getByRole('heading', { name: /Uninstall/ }).waitFor();
-  await page.getByRole('button', { name: 'Uninstall', exact: true }).click();
+  const uninstallDialog = page.getByRole('dialog', { name: /Uninstall/ });
+  await uninstallDialog.getByRole('button', { name: 'Uninstall', exact: true }).click();
   await packageCard.waitFor({ state: 'detached', timeout: 60000 });
   await authorEntry.waitFor({ state: 'detached', timeout: 60000 });
   await waitForLog('[skill-studio-poc] Host disposed', 60000);
