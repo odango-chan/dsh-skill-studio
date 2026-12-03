@@ -66,11 +66,11 @@ try {
   // Enabling leaves the install result dialog open; close it before interacting with the panel rail.
   await page.getByRole('button', { name: 'Close', exact: true }).last().click();
   await page.getByRole('button', { name: 'Add plugin', exact: true }).waitFor({ timeout: 30000 });
-  const authorEntry = panels.getByRole('button', { name: 'CA Author', exact: true });
+  const authorEntry = panels.getByRole('button', { name: 'SKILL Studio', exact: true });
   await authorEntry.waitFor({ timeout: 60000 });
-  await waitForLog('[ca-author-poc] Host loaded');
+  await waitForLog('[skill-studio-poc] Host loaded');
   await authorEntry.click();
-  await page.getByRole('heading', { name: 'CA Author', exact: true }).waitFor({ timeout: 30000 });
+  await page.getByRole('heading', { name: 'SKILL Studio', exact: true }).waitFor({ timeout: 30000 });
   await page.getByText(/Open a DSH workspace session/).waitFor();
 
   await panels.getByRole('button', { name: 'Plugins', exact: true }).click();
@@ -84,10 +84,10 @@ try {
   await page.getByRole('button', { name: 'Uninstall', exact: true }).click();
   await packageCard.waitFor({ state: 'detached', timeout: 60000 });
   await authorEntry.waitFor({ state: 'detached', timeout: 60000 });
-  await waitForLog('[ca-author-poc] Host disposed', 60000);
-  await page.getByRole('heading', { name: 'CA Author', exact: true }).waitFor({ state: 'detached', timeout: 30000 });
+  await waitForLog('[skill-studio-poc] Host disposed', 60000);
+  await page.getByRole('heading', { name: 'SKILL Studio', exact: true }).waitFor({ state: 'detached', timeout: 30000 });
 
-  console.log('Native DSH Profile installed the external Bundle through Plugins → Add plugin, loaded the CA Author panel, then uninstalled it and disposed the Host.');
+  console.log('Native DSH Profile installed the external Bundle through Plugins → Add plugin, loaded the SKILL Studio panel, then uninstalled it and disposed the Host.');
 } finally {
   await browser.close();
 }
