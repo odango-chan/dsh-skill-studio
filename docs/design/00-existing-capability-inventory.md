@@ -45,7 +45,7 @@
 | Skill 文件浏览 | 旧仓支持多文件浏览和文件切换 | 展示选中 Skill 的关联文件，并用分页 workspaceFiles.read 读取文本 | **适配重组**；保留完整文件树，不局限于 SKILL.md |
 | Workspace 文件树 | 旧仓 Package Explorer 有 Skills、Dependencies、Build Artifacts 等视图 | POC 有 Workspace 目录树和 Skills 列表；读取范围、深度和文件数有上限 | **适配重组**；新树以 Workspace / Skill / 文件为主，不复制旧 CA-SL Package 模型 |
 | Source Editor | 旧仓 Theia 原生 Source Editor，支持编辑、保存、Undo/Redo、诊断和文件切换 | 当前 POC 的 Source 区域是只读文本预览，不是编辑器 | **保留并重做接入**；这是首个完整可用版本的核心缺口 |
-| Source / Preview 双栏 | 旧仓完成固定 Source + 右侧 Preview Host；单一 Main Editor Group，Source 为真源 | 当前 POC 是 Explorer + Source 浏览布局，尚无完整编辑器与 Preview Host | **保留产品原则**；两栏是 Studio 内容区，Agent 使用 DSH 原生侧栏，不增加第三个 Studio 编辑栏 |
+| Source / Preview 双栏 | 旧仓完成固定 Source + 右侧 Preview Host；单一 Main Editor Group，Source 为真源 | 当前 POC 是 Explorer + Source 浏览布局，尚无完整编辑器与 Preview Host | **保留产品原则**；主编辑区固定为左 Source、右 Preview；Workspace Explorer 和 Agent Chat 各自使用 DSH 原生侧栏，不增加第三个 Studio 编辑栏 |
 | Markdown 预览 | 旧仓保留原生 Markdown Source 支持，并将 Preview 收敛到右侧 Host | 新仓尚未实现 | **保留**；优先复用 DSH / 编辑器原生 Markdown 能力，安全边界沿用旧仓经验 |
 | YAML / Python / Markdown 高亮 | 旧仓有 TextMate grammar、Python/YAML/Markdown 语法支持，以及 CA-SL semantic tokens | DSH 有自己的 Shiki / grammar 高亮体系；新仓 POC 未建立编辑器语言集成 | **复用 DSH**；不搬运旧仓 CA-SL v1alpha5 语义高亮实现 |
 | LSP / 语言服务 | 旧仓有 TypeScript Language Core、Browser Worker、CA-SL YAML completion / hover / navigation / diagnostics / semantic tokens | DSH 的 LSP Agent 工具与编辑器语言服务是不同层；新仓尚无 Python Editor LSP 验收 | **适配重做**；选用 Python Language Server，不把旧 YAML LSP 当作 Python LSP |
@@ -62,7 +62,7 @@
 | 文件安全与冲突 | 旧仓 Source Patch 有精确 span、revision、原子失败、保留注释/顺序/未知字段等保护 | 新仓 POC 已有 Workspace 相对路径校验、跨 Skill 读取限制、分页版本一致性和错误传播；写入/dirty-buffer 冲突尚未实现 | **继承安全原则**；用 DSH 权限 + Workspace root 校验 + 文件版本/缓冲区冲突保护，不复制 YAML Patch Engine |
 | Workspace 持久化 | 旧仓浏览器 OPFS / IndexedDB 有持久化实现，但同 Profile 跨构建升级和 EIO 恢复仍有开放验收 | 新仓使用 DSH 原生 Session Workspace 读取；重启恢复、编辑保存、备份/恢复未验收 | **适配重做**；以 DSH 服务端 Workspace / 持久化卷为完整在线产品目标，不能把浏览器缓存当服务器备份 |
 | 在线部署 | 旧仓 GitHub Pages 是 Theia browser-only，不能执行 Skill Python 或提供生产 Agent / Runtime | 新仓 Pages 的 DSH Web Worker 静态预览已由 Run #47064108788 部署；完整 Hosted DSH Web 尚无服务器/持久化卷 | **保留两种部署目标的边界**；Pages 仅静态演示；完整在线版仍是 Hosted DSH Web |
-| 示例业务内容 | 旧仓当前默认 Example 是 OpenAMSM Scheme C Create / Modify / Release 三个 CA-SL v1alpha5 Skills；传统 establish-pdu-session 样例不是已资格化产品 | 新仓 POC 示例是 ca-author-echo / ca-author-transfer，用于浏览验收 | **不直接搬旧样例**；最终示例跟随当前 Skill Next / Runtime 规范，不把旧 CA-SL YAML 示例伪装成 Python-native Skill |
+| 示例业务内容 | 旧仓当前默认 Example 是 OpenAMSM Scheme C Create / Modify / Release 三个 MAS CA-SL v1alpha5 Skills；样例是静态源码快照，不代表真实 5GC E2E 验收 | 新仓 POC 示例是 ca-author-echo / ca-author-transfer，用于浏览验收 | **不直接搬旧样例**；最终示例跟随当前 Skill Next / Runtime 规范，不把旧 CA-SL YAML 示例伪装成 Python-native Skill |
 
 ## 4. 旧仓关键实现证据
 

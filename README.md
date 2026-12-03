@@ -40,7 +40,7 @@ PR #5 的最终 PR Head 89fb9b7fd882c9dad477232d7955e039896794f7 对应工作流
 - Studio 拥有 Skill Explorer、源码工作区、Preview、语言服务集成、诊断展示、Package 导入导出和示例体验。
 - CA 模式使用 DSH 原生 Agent Preset 与随包的 ca-skill-author Skill，负责理解、生成、修改和优化 Skill。
 - Source 是唯一可编辑真源；Preview 是只读派生视图。
-- Studio 内容区保持双栏；Agent 对话使用 DSH 原生侧栏，不增加第三个 Studio 编辑栏。
+- Studio 主编辑区固定为左 Source、右 Preview 两栏；Workspace Explorer 和 Agent Chat 使用 DSH 原生侧栏，不增加第三个 Studio 编辑栏。
 - 不建设第二套 Agent Loop、文件系统、Diff Patch、Compiler、Runtime 或 Procedure 图形编辑器。
 
 ## 在线部署

@@ -31,7 +31,7 @@ Python-native convention 与 CA-SL 1.6.0 静态 DAG 是不同作者模型。不�
 - 不执行浏览器中的 Python；代码执行只能委托给明确的 Host/Runtime 环境。
 - 不在共享公开服务上执行不可信 Skill Python；首期在线部署限受控用户/可信工作区。
 - 不复制 Compiler、Runtime、Capability Catalog 或 Provider 契约。
-- 不恢复旧 Studio 的 Workbench/Console 模式切换，不增加第三栏；默认保持 Source / Preview 双栏，Agent 作为侧边栏或 Harness 原生对话能力。
+- 不恢复旧 Studio 的 Workbench/Console 模式切换，不增加第三栏；主编辑区固定左 Source / 右 Preview 双栏，Workspace Explorer 与 Agent Chat 使用 DSH 原生侧栏。
 
 ## 4. DSH 集成边界
 

@@ -91,20 +91,24 @@ CA 模式不拥有：
 
 ## 4. 页面与交互结构
 
-**Studio 内容区固定为双栏：**
+**Studio 的主编辑区固定为两栏，顺序不可交换：左侧 Source，右侧 Preview。**
 
-| 左栏 | 右栏 |
-|---|---|
-| Workspace / Skills / 文件树 | 当前文件的 Source Editor |
-| Skill 元数据和目录导航 | 同一文件的 Preview / Inspector |
-| 文件创建、导入等导航入口 | 编辑状态、诊断和源码定位 |
+| 区域 | 内容 | 归属 |
+|---|---|---|
+| DSH Explorer / Studio 导航侧栏 | Workspace、Skills、Package 文件树、文件选择和导航 | DSH 原生导航/插件扩展区；不占用主编辑区两栏 |
+| 主编辑区左栏 | 当前文件 Source Editor；唯一可编辑真源 | SKILL Studio |
+| 主编辑区右栏 | 跟随当前 Source 的 Preview / Inspector；只读派生视图 | SKILL Studio |
+| DSH 原生 Chat 侧栏 | CA 模式 Agent 会话、工具调用、权限审批和结果 | DSH |
 
-- Agent 对话使用 DSH 原生 Chat / Session 侧栏，不是第三个 Studio 编辑栏。
+- 主编辑区始终只有 Source + Preview 两栏；不把 Explorer、Inspector 或 Agent Chat 再塞成第三个 Studio 编辑栏。
+- Workspace Explorer 和 CA Agent Chat 都使用 DSH 原生侧栏/导航能力；两者不是 Source/Preview 主编辑区的一部分。
 - 不恢复 AI Workbench / Console 模式切换。
-- 不增加独立的 AI Chat 按钮或第二个 Agent 面板。
-- Source 是唯一可编辑真源；Preview / Inspector 是派生视图。
+- 不增加独立 AI Chat 按钮或第二个 Agent 面板。
+- Preview 只跟随 Source，不拥有独立编辑状态或第二份源码。
 - 首期不做 Procedure 图形编辑器，不将 Python 控制流静态转换为 YAML DAG。
 - Execution Explorer 以后只读消费真实 Runtime 记录，不允许通过图形操作修改 Procedure。
+
+当前 DSH POC 中的 Explorer + Source 是验证 Workspace 发现和只读读取的临时布局，不是最终编辑区布局；完整产品应恢复 Source 左、Preview 右的两栏工作区。
 
 ## 5. Skill 与文件模型
 
