@@ -40,8 +40,6 @@ try {
   const echoProcedurePath = '.agents/skills/ca-author-echo/scripts/procedure.py';
   const transferManifestPath = '.agents/skills/ca-author-transfer/resources/manifest.json';
 
-  await page.waitForTimeout(1500);
-  console.log('CA Author panel text:', (await page.locator('body').innerText()).slice(-2500));
   await page.locator('[data-skill-path="' + echoSkillPath + '"]').waitFor({ timeout: 30000 });
   await page.locator('[data-skill-path="' + transferSkillPath + '"]').waitFor({ timeout: 30000 });
   assert.ok(await page.locator('[data-skill-path]').count() >= 2);

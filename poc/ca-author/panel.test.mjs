@@ -36,6 +36,7 @@ test('the Client discovers and browses Skills using native Workspace directory l
   const readCalls = [];
   let failRootList = false;
   let failDirectory;
+  let truncatedDirectory;
   const listError = Object.assign(new Error('Workspace directory listing is unavailable'), {
     code: 'workspace-file/list-failed',
   });
@@ -73,6 +74,7 @@ test('the Client discovers and browses Skills using native Workspace directory l
       entries: [
         { name: '.agents', type: 'directory' },
         { name: '.gitignore', type: 'file' },
+        { name: 'dangling-link', type: 'other' },
         { name: 'README.md', type: 'file' },
         { name: 'SKILL.md', type: 'file' },
         { name: 'nested', type: 'directory' },
@@ -150,7 +152,7 @@ test('the Client discovers and browses Skills using native Workspace directory l
         if (failDirectory === path) return { ok: false, error: listError };
         const listing = directoryAnswers[path];
         if (listing === undefined) return { ok: false, error: missingError };
-        return { ok: true, value: listing };
+        return { ok: true, value: { ...listing, truncated: listing.truncated || truncatedDirectory === path } };
       },
       read: async (sessionId, path, range, signal) => {
         readCalls.push({ sessionId, path, range, signal });
@@ -283,6 +285,12 @@ test('the Client discovers and browses Skills using native Workspace directory l
     props.readSkillFile('selected-session', echo, '.agents/skills/ca-author-echo/changing.py', signal),
     /File changed while reading/,
   );
+
+  truncatedDirectory = 'nested';
+  const bounded = await props.discoverSkills('selected-session', signal);
+  assert.equal(bounded.truncated, true);
+  assert.equal(bounded.incomplete, false);
+  truncatedDirectory = undefined;
 
   failDirectory = '.agents/skills/ca-author-echo/resources';
   const partial = await props.discoverSkills('selected-session', signal);

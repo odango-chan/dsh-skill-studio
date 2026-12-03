@@ -222,8 +222,12 @@ window.__ModuleLoader__.load({
               truncated = true;
               break;
             }
-            if (!entry || (entry.type !== 'file' && entry.type !== 'directory')
-              || typeof entry.name !== 'string') {
+            if (!entry || typeof entry.name !== 'string') {
+              incomplete = true;
+              continue;
+            }
+            if (entry.type === 'other') continue;
+            if (entry.type !== 'file' && entry.type !== 'directory') {
               incomplete = true;
               continue;
             }
@@ -360,7 +364,7 @@ window.__ModuleLoader__.load({
         setSourceState({ status: 'loading' });
         readFile(sessionId, skill, activeFile, controller.signal).then(
           (text) => {
-            if (!controller.signal.aborted) setSourceState({ status: 'ready', text });
+            if (!controller.signal.aborted) setSourceState({ status: 'ready', text, path: activeFile });
           },
           (error) => {
             if (!controller.signal.aborted) setSourceState({ status: 'error', message: errorMessage(error), code: error?.code });
@@ -398,9 +402,9 @@ window.__ModuleLoader__.load({
           ? createElement('p', { role: 'status' }, 'The file list is truncated; some files are not shown.')
           : null,
         filesState.status === 'ready' && filesState.value.incomplete
-          ? createElement('p', { role: 'status' }, 'The file search may be incomplete.')
+          ? createElement('p', { role: 'status' }, 'The file listing may be incomplete.')
           : null,
-        createElement('h3', { 'data-active-file-path': activeFile }, activeRelativePath),
+        createElement('h3', { 'data-selected-file-path': activeFile }, activeRelativePath),
         sourceState.status === 'loading' ? createElement('p', { role: 'status' }, 'Loading file…') : null,
         sourceState.status === 'error'
           ? createElement('p', { role: 'alert' }, sourceState.code === 'workspace-file/not-text'
@@ -410,7 +414,7 @@ window.__ModuleLoader__.load({
         sourceState.status === 'ready'
           ? createElement('pre', {
             'aria-label': 'Skill file source',
-            'data-active-file-path': activeFile,
+            'data-active-file-path': sourceState.path,
             style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxWidth: '100%' },
           }, sourceState.text)
           : null,
@@ -466,7 +470,7 @@ window.__ModuleLoader__.load({
           ? createElement('p', { role: 'status' }, 'The Skill list reached its result limit; narrow the Workspace to see more.')
           : null,
         state.status === 'ready' && state.value.incomplete
-          ? createElement('p', { role: 'status' }, 'Skill discovery may be incomplete because the Workspace search was bounded.')
+          ? createElement('p', { role: 'status' }, 'Skill discovery may be incomplete because directory traversal reached a limit or a directory could not be read.')
           : null,
         selectedSkill
           ? createElement(SkillDetail, { key: selectedSkill.path, sessionId, skill: selectedSkill, listFiles, readFile })
