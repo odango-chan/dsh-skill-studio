@@ -53,7 +53,11 @@ window.__ModuleLoader__.load({
         const pages = [];
         let offset = 1;
         for (;;) {
-          const page = await ctx.remote.workspaceFiles.read(sessionId, samplePath, { offset }, signal);
+          const result = await ctx.remote.workspaceFiles.read(sessionId, samplePath, { offset }, signal);
+          if (!result.ok) {
+            throw new Error(`${result.error.code}: ${result.error.message}`);
+          }
+          const page = result.value;
           if (typeof page.text !== 'string' || !Number.isSafeInteger(page.lines) || page.lines < 0) {
             throw new Error('DSH returned an invalid text page');
           }
