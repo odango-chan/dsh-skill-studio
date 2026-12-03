@@ -53,7 +53,7 @@ FD 不另造 Runtime 语义、Capability Plan、Compiler、Agent Loop 或 Skill 
 | IR-001 | FD-001、FD-006、FD-007 | SR-005、SR-006、SR-009、SR-010 | DSH Agent、Preset、Session、Tools 和权限边界 |
 | IR-002 | FD-003、FD-009 | SR-002、SR-003、SR-006、SR-008、SR-009、SR-010 | 同一 Workspace 中的 Skill 源码与编辑体验 |
 | IR-004 | FD-001、FD-002、FD-005 | SR-005、SR-009、SR-010 | Agent 安全修改与作者能力 |
-| IR-005 | FD-004、FD-007、FD-008、FD-009 | SR-002、SR-003、SR-005、SR-006、SR-009、SR-010 | Python 工具链与 Runtime 验证 |
+| IR-005 | FD-004、FD-007、FD-008、FD-009 | SR-002、SR-003、SR-005、SR-006、SR-008、SR-009、SR-010 | Python 工具链与 Runtime 验证 |
 | IR-007 | FD-003、FD-009 | SR-002、SR-003、SR-006、SR-008、SR-009、SR-010 | Package 结构、模板和示例 |
 
 ## 5. 设计与验收原则
