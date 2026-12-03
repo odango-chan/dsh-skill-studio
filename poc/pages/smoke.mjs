@@ -22,17 +22,42 @@ try {
   if (!base.ok() || !sample.ok()) throw new Error('The Worker image or sample overlay failed to load');
 
   await page.getByRole('button', { name: 'Continue', exact: true }).click({ timeout: 45000 });
-  await page.getByRole('tree', { name: 'Sessions' })
-    .getByRole('treeitem')
-    .filter({ hasText: 'WebWorker Preview Showcase' })
-    .click({ timeout: 45000 });
+  const showcase = page.locator('[data-row-key="session:preview-showcase"]');
+  await showcase.waitFor({ timeout: 45000 });
+  await showcase.click();
+  await page.waitForFunction(
+    () => document.querySelector('[data-row-key="session:preview-showcase"]')?.getAttribute('aria-selected') === 'true',
+    undefined,
+    { timeout: 15000 },
+  );
   const panels = page.getByRole('navigation', { name: 'Global panels' });
   await panels.getByRole('button', { name: 'CA Author', exact: true }).click({ timeout: 45000 });
   await page.getByRole('heading', { name: 'CA Author', exact: true }).waitFor();
-  const source = page.getByLabel('SKILL.md source', { exact: true });
-  await source.waitFor({ timeout: 30000 });
+
+  await page.waitForFunction(
+    () => Boolean(
+      document.querySelector('[aria-label="SKILL.md source"]')
+      || document.querySelector('[role="alert"]')
+      || [...document.querySelectorAll('p')].some(node =>
+        node.textContent === 'Open a DSH workspace session to view the sample Skill.'),
+    ),
+    undefined,
+    { timeout: 15000 },
+  ).catch(() => undefined);
+
+  const panelState = await page.evaluate(() => ({
+    source: document.querySelector('[aria-label="SKILL.md source"]')?.textContent ?? null,
+    error: document.querySelector('[role="alert"]')?.textContent ?? null,
+    noSession: [...document.querySelectorAll('p')].some(node =>
+      node.textContent === 'Open a DSH workspace session to view the sample Skill.'),
+    panelText: document.body.innerText.slice(-2000),
+  }));
+  if (panelState.source === null) {
+    throw new Error('CA Author did not display SKILL.md: ' + JSON.stringify(panelState));
+  }
+
   const expected = await readFile(new URL('./sample/.agents/skills/ca-author-echo/SKILL.md', import.meta.url), 'utf8');
-  assert.equal(await source.textContent(), expected.replaceAll('\r\n', '\n').replace(/\n$/, ''));
+  assert.equal(panelState.source, expected.replaceAll('\r\n', '\n').replace(/\n$/, ''));
   console.log('CA Author displayed the exact SKILL.md from the selected DSH workspace session.');
 } finally {
   await browser.close();
