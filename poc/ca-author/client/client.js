@@ -38,7 +38,7 @@ window.__ModuleLoader__.load({
     }
 
     function Panel({ useAuthorSession, readSkill }) {
-      const { key: sessionId } = useAuthorSession();
+      const sessionId = useAuthorSession((session) => session.key);
       return createElement('section', { style: { padding: '1.5rem', height: '100%', overflow: 'auto' } },
         createElement('h1', null, 'CA Author'),
         createElement('h2', null, 'SKILL.md'),

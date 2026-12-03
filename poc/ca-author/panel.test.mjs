@@ -48,7 +48,9 @@ test('the Client factory registers matching sidebar and main panel ids', async (
   assert.equal(sidebar.config.label, 'CA Author');
   const props = main.config.inject();
   assert.equal(props.hooks.authorSession, sessionSource);
-  const blankPanel = main.render({ useAuthorSession: props.hooks.authorSession.getSnapshot });
+  const blankPanel = main.render({
+    useAuthorSession: (select) => select(props.hooks.authorSession.getSnapshot()),
+  });
   assert.equal(blankPanel.children[0].children[0], 'CA Author');
   assert.match(blankPanel.children.at(-1).children[0], /Open a DSH workspace session/);
   const signal = new AbortController().signal;
