@@ -91,7 +91,7 @@ jobs:
           pnpm run build
           log="$RUNNER_TEMP/ca-author-native-dsh.log"
           tools="$RUNNER_TEMP/ca-author-browser"
-          pnpm dsh web --no-open --port 4174 --patch "$GITHUB_WORKSPACE/upstream-dsh/apps/web/tests/fixtures/onboarding-native/cordis.patch.yml" >"$log" 2>&1 &
+          pnpm dsh web --patch "$GITHUB_WORKSPACE/upstream-dsh/apps/web/tests/fixtures/onboarding-native/cordis.patch.yml" --no-open --port 4174 >"$log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 90); do
