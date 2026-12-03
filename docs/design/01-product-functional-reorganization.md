@@ -53,7 +53,7 @@ CA 模式不应先引入复杂的决策模型或第二种图形语言。先把 S
 | Workspace / File Remotes / Host FS | Skill 发现、文件读取和保存 | 第二套文件系统或 Workspace |
 | File / Terminal / Skill tools | CA Agent 的源码修改、检查和测试 | 自有文件 Patch 协议和终端执行器 |
 | Permission / Approval / Native feedback | 文件写入和执行授权、工具结果展示 | 第二套权限与审批界面 |
-| Native Editor / Shiki / Markdown | 源码展示、语法高亮和 Markdown 能力 | 自研通用编辑器和高亮引擎 |
+| Shiki / Markdown renderer / code display | 代码高亮、Markdown 展示和相关渲染 | 不自研高亮引擎；Shiki 不是完整 Source Editor |
 | LSP Agent tools | Agent 代码导航辅助 | 不把 Agent LSP 工具误认为 Editor LSP |
 
 ### 3.2 Studio 产品层：自己负责的能力

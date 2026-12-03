@@ -31,8 +31,14 @@
 ## 依赖
 DSH Web reverse proxy deployment API；目标服务器/容器平台、域名、TLS 和持久化存储；DSH Plugin package 安装/升级机制。
 
+## 当前部署证据（仅静态预览）
+
+- main f39f2b749abb28eeb6fb70ff905efec720f8e1ca 的手动 workflow [#47064108788](https://github.com/odango-chan/dsh-skill-studio/actions/runs/47064108788) 中 Preview、Pages Artifact、Deploy 三个 Job 均 SUCCESS。
+- Pages 部署的是 DSH Web Worker 静态预览，使用 keyless mock profile；不承载持久化 Hosted DSH Host、服务端 Agent、生产凭据或 Python Runtime。
+- Hosted DSH Web 尚未配置目标服务器、反向代理、持久化卷、服务端凭据和备份/恢复；AC-007-01～07 仍 NOT_RUN。
+
 ## 证据
-设计 Issue：#1；实施 Issue / PR / Commit 未创建；AC 全部 NOT_RUN。
+设计 Issue：#1；静态 Pages 预览部署 PASS（非 SR-007 AC）；Hosted DSH Web / Workspace 持久化未部署，SR 状态仍 DRAFT。
 
 ## 修订记录
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改 | 原因 | 关联 |

@@ -38,8 +38,16 @@ Studio 管理的包统一位于 `<workspace>/.agents/skills/<name>/SKILL.md`，`
 ## 依赖
 DSH Workspace/Session 与只读 workspace-files API、DSH Host 文件后端及 filesystem Skill provider；Python-native Skill 包结构以 ca-runtime-next 固定设计为准，后续版本变化须显式评估。
 
+## POC 证据（只读范围通过）
+
+- PR [#5](https://github.com/odango-chan/dsh-skill-studio/pull/5) 已合入 Workspace Skill 发现和只读浏览。
+- 当前 Client 使用 DSH 原生 workspaceFiles.list 递归遍历 Workspace、使用分页 workspaceFiles.read 读取文本；展示 Skill 列表、选中 Skill 的关联文件和 Source 文本。
+- 已覆盖隐藏目录、.gitignore 忽略目录、大小写变体 skill.md、分页、路径穿越拒绝、跨 Skill 读取隔离、文件版本变化、目录截断和错误传播。
+- PR 最终 Head workflow [#47063200785](https://github.com/odango-chan/dsh-skill-studio/actions/runs/47063200785) SUCCESS；main 静态 Pages 预览 [#47064108788](https://github.com/odango-chan/dsh-skill-studio/actions/runs/47064108788) SUCCESS。
+- 当前 POC 仍只读：没有编辑缓冲区、保存、重命名、删除、dirty state、Undo/Redo 或 Agent 写入同步。因此 AC-002-02、03、04、07 NOT_RUN；AC-002-01、05、06 只有发现/浏览子集证据，不能标记完成。
+
 ## 证据
-设计 Issue：#1；实施 Issue / PR / Commit 未创建；AC 全部 NOT_RUN。
+设计 Issue：#1；实现 PR：#5；只读浏览 POC 局部 PASS；SR 状态仍 DRAFT，完整 AC 未验收。
 
 ## 修订记录
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改 | 原因 | 关联 |

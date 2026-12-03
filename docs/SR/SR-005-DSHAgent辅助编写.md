@@ -31,11 +31,18 @@ Studio 复用 DSH 的会话、文件工具、审批和改动反馈。原生工�
 
 ## 依赖
 
-SR-001 DSH Plugin Host/Client、SR-002 Workspace/Source 编辑，以及固定版本 [DSH 文件工具](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/fs/tool-fs/README.md) 、[DSH 文件沙箱](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/fs/fs-sandbox/README.md) 和 [DSH Web 权限提示](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/docs/user/guide/index.md)。
+SR-001 DSH Plugin Host/Client、SR-002 Workspace/Source 编辑，以及固定版本 [DSH 文件工具](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/packages/fs/tool-fs/README.md) 、[DSH 文件沙箱](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/packages/fs/fs-sandbox/README.md) 和 [DSH Web 权限提示](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/docs/user/guide/index.md)。
+
+## POC 证据（Preset 已注册，真实作者闭环未验收）
+
+- PR [#4](https://github.com/odango-chan/dsh-skill-studio/pull/4) / [#5](https://github.com/odango-chan/dsh-skill-studio/pull/5) 已将 CA 模式 Agent Preset 和随包 ca-skill-author Skill 放入 DSH Bundle。
+- Native DSH Profile smoke 在 Settings → Agent presets 中确认 CA 模式可见；Preset 使用 DSH 原生 file、terminal、Skill 和 permission tools，不建立第二个 Agent Loop。
+- 随包 ca-skill-author 已描述确定性 Procedure 复用和动态生成/优化 scripts/procedure.py 两条作者路径。
+- 当前 smoke 不使用真实模型凭据，也没有证明 Agent 对用户 Workspace 进行真实多文件修改、审批拒绝、文件版本冲突或编辑器 dirty-buffer 同步。上述 AC 仍 NOT_RUN。
+- PR 最终 Head workflow [#47063200785](https://github.com/odango-chan/dsh-skill-studio/actions/runs/47063200785) SUCCESS。
 
 ## 证据
-
-设计 Issue：#1；实施 Issue / PR / Commit 未创建；AC 全部 NOT_RUN。
+设计 Issue：#1；实现 PR：#4、#5；Preset 注册 POC 局部 PASS；真实模型驱动作者闭环未验收，SR 状态仍 DRAFT。
 
 ## 修订记录
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改 | 原因 | 关联 |
