@@ -219,13 +219,13 @@ test('the Client discovers and browses Skills using native Workspace directory l
   assert.equal(main.config.name, 'main');
   assert.equal(sidebar.config.name, 'sidebar.panellist');
   assert.equal(main.config.key, sidebar.config.id);
-  assert.equal(sidebar.config.label, 'CA Author');
+  assert.equal(sidebar.config.label, 'SKILL Studio');
   const props = main.config.inject();
   assert.equal(props.hooks.authorSession, sessionSource);
   const blankPanel = main.render({
     useAuthorSession: (select) => select(props.hooks.authorSession.getSnapshot()),
   });
-  assert.equal(blankPanel.children[0].children[0], 'CA Author');
+  assert.equal(blankPanel.children[0].children[0], 'SKILL Studio');
   assert.match(blankPanel.children.at(-1).children[0], /Open a DSH workspace session/);
 
   const signal = new AbortController().signal;
@@ -327,4 +327,25 @@ test('the Client discovers and browses Skills using native Workspace directory l
     props.discoverSkills('selected-session', signal),
     (error) => error === listError,
   );
+});
+
+test('the CA Agent preset exposes the bundled authoring Skill through DSH native tools', async () => {
+  const [patch, skill, hostManifest, packer] = await Promise.all([
+    readFile(new URL('./bundle/cordis.patch.yml', import.meta.url), 'utf8'),
+    readFile(new URL('./host/skills/ca-skill-author/SKILL.md', import.meta.url), 'utf8'),
+    readFile(new URL('./host/package.json', import.meta.url), 'utf8'),
+    readFile(new URL('../pages/pack.mjs', import.meta.url), 'utf8'),
+  ]);
+  assert.match(patch, /id: preset-ca/);
+  assert.match(patch, /name: '@deepseek-ai\/dsh-agent-preset'/);
+  assert.match(patch, /id: ca\n\s+name: CA 模式/);
+  assert.match(patch, /@deepseek-ai\/dsh-tool-fs/);
+  assert.match(patch, /@deepseek-ai\/dsh-tool-skill/);
+  assert.match(patch, /@odango-chan\/dsh-skill-studio-host\/package\.json/);
+  assert.match(skill, /Two execution modes/);
+  assert.match(skill, /Deterministic mode/);
+  assert.match(skill, /Dynamic mode/);
+  assert.match(skill, /DSH-native file operations/);
+  assert.deepEqual(JSON.parse(hostManifest).files, ['index.js', 'skills/**']);
+  assert.match(packer, /join\(sourcePackage, 'skills'\)/);
 });
