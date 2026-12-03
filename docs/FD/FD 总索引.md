@@ -1,6 +1,6 @@
 # 功能级详细设计（FD）总索引
 
-> 版本：0.1.1 · 状态：DRAFT（待评审）· 日期：2026-12-03  
+> 版本：0.1.2 · 状态：DRAFT（待评审）· 日期：2026-12-03  
 > 上游：IR-008（CA 模式从少量提示词生成可用 Skill）；关联 IR-001、IR-002、IR-004、IR-005、IR-007  
 > 设计原则：先定义产品功能，再将明确、可独立验收的需求分解为 SR。FD 是 IR 与 SR 之间的功能设计层。
 
@@ -18,7 +18,7 @@ FD 不另造 Runtime 语义、Capability Plan、Compiler、Agent Loop 或 Skill 
 | FD | 名称 | 主要功能 | IR | SR |
 |---|---|---|---|---|
 | [FD-001](FD-001-CA模式总体功能设计.md) | CA 模式总体功能设计 | 产品定位、端到端流程、执行模式、状态和边界 | IR-008、IR-001、IR-004 | SR-005、009、010 |
-| [FD-002](FD-002-需求理解与作者规划.md) | 需求理解与作者规划 | 少量提示词、上下文发现、复用判断、必要澄清 | IR-008、IR-004 | SR-009、005 |
+| [FD-002](FD-002-需求理解与作者规划.md) | 需求理解与作者规划 | 少量提示词、上下文发现、复用判断、必要澄清 | IR-008、IR-004 | SR-009、005、010 |
 | [FD-003](FD-003-SKILL描述生成与优化.md) | SKILL 描述生成与优化 | 规范 SKILL.md 生成、检查和维护 | IR-008、IR-002、IR-007 | SR-009、002、008 |
 | [FD-004](FD-004-PythonProcedure生成与维护.md) | Python Procedure 生成与维护 | 动态执行、确定性执行、代码生成、优化和晋级 | IR-008、IR-005 | SR-009、006 |
 | [FD-005](FD-005-公共知识体系.md) | 公共知识体系 | 规范、Schema、Capability、领域知识和示例 | IR-008、IR-004 | SR-010 |
@@ -29,19 +29,15 @@ FD 不另造 Runtime 语义、Capability Plan、Compiler、Agent Loop 或 Skill 
 
 ## 3. CA 模式功能分解
 
-| 功能编号 | 功能 | 说明 | FD |
+| 功能编号 | 功能 | 用户可观察的结果 | 主 FD |
 |---|---|---|---|
-| F04.01 | 少量提示词输入 | 用自然语言描述目标，不强迫用户填写长表单 | FD-002 |
-| F04.02 | Workspace / Skill 发现 | 复用现有 Skill、项目约定、测试和文件 | FD-002 |
-| F04.03 | 需求理解与作者任务摘要 | 形成轻量工作摘要，识别未知项和阻塞问题 | FD-002 |
-| F04.04 | 公共知识检索 | 按来源、版本和权威性检索规范及领域知识 | FD-005 |
-| F04.05 | 提示词编排 | 同一个 DSH Agent 按任务阶段使用专用提示词 | FD-006 |
-| F04.06 | SKILL.md 生成与优化 | 生成清晰、完整、可被 Agent 使用的 Skill 说明 | FD-003 |
-| F04.07 | Python Procedure 生成、优化与晋级 | 从 Skill 语义生成或维护 Python 实现 | FD-004 |
-| F04.08 | CA 专用语义工具 | Skill、Schema、Capability、Contract 查询与校验 | FD-007 |
-| F04.09 | 质量验证与修复 | 规范、契约、静态检查、测试和 Runtime 分层验证 | FD-008 |
-| F04.10 | 执行模式选择 | 区分动态执行与确定性执行；持久化晋级归 F04.07 | FD-001、004 |
-| F04.11 | 结果说明与证据 | 报告变更、执行模式、检查结果和未验证事项 | FD-001、008 |
+| F04.01 | 进入 CA 模式 | 加载作者 Skill 并核实 Workspace | [FD-001](FD-001-CA模式总体功能设计.md) |
+| F04.02 | 选择业务资料与导入 Schema | 复用已有 Skill，导入业务说明和接口依赖 | [FD-002](FD-002-需求理解与作者规划.md) |
+| F04.03 | 生成可移交的业务 Skill | 业务规则与来源随包移交 | [FD-003](FD-003-SKILL描述生成与优化.md) |
+| F04.04 | 从业务 Skill 生成 Python | 换模型后生成候选并检查绑定 | [FD-004](FD-004-PythonProcedure生成与维护.md) |
+| F04.05 | 验证、晋级与交付 | 用独立案例核验，另行批准持久写入 | [FD-008](FD-008-验证修复与交付证据.md) |
+
+FD-005（资料来源）、FD-006（提示词）、FD-007（工具）和 FD-009（文件格式）是上述任务引用的专题。F04.02 的单独 Schema 导入由 SR-010 验收，整包搬运由 SR-008 验收。旧版 11 个编号以 0.1.1 为界，历史记录按当时版本解读。
 
 ## 4. 功能与需求追踪
 
@@ -75,14 +71,14 @@ FD 不另造 Runtime 语义、Capability Plan、Compiler、Agent Loop 或 Skill 
 | Contract 入口 | Runtime README 描述 contract.py / SkillContract；随包作者 Skill 表述为按需 | 由 Runtime/Host 规范确认是否必需，不由 Studio 强制创建 |
 | when 入口 | Runtime 说明 when.py 可由外部 Host/Resolver 加载，Runtime 不执行 | Studio 只消费正式 Resolver 契约，不把 when 误放入 Runtime |
 | 动态 Python 执行安全 | 当前 Runtime 没有 OS 级沙箱，Python 属于 trusted code | 未建立隔离和审批前，不对不可信包或公共多租户开放自动执行 |
-| Schema 权威 | SBI OpenAPI、Codec 契约和 Capability 由外部仓库维护 | 检索、引用和校验，不复制或臆造定义 |
+| Schema 权威 | SBI OpenAPI、Codec 契约和 Capability 由外部仓库维护 | 导入上游原件和依赖，保留来源、版本和引用关系 |
 
 ## 7. 分阶段设计交付
 
 - D0：接受 IR-008 和 FD 结构，明确两种执行模式及边界。
 - D1：统一 Skill / Runtime 作者规范，解决 Check、Contract、when 的上游冲突。
 - D2：设计 Knowledge、Prompt、Tool Catalog 的最小可用数据契约。
-- D3：以一个真实、已验证的 PDU Session Create → Modify → Release Skill 做作者流程走查。
+- D3：先用 establish-pdu-session-mas 做跨模型移交实验，分别记录资料解析、行为检查及 Runtime 验证结果。
 - D4：形成 SR-009 / SR-010 的实施切片，再单独授权实现。
 
 ## 8. 修订记录
@@ -91,3 +87,4 @@ FD 不另造 Runtime 语义、Capability Plan、Compiler、Agent Loop 或 Skill 
 |---|---|---|---|---|---|
 | 2026-12-03 | 0.1.0 | GPT-6.2 | 建立 FD 总索引、功能分解和 IR/FD/SR 追踪 | 补齐 IR 与 SR 之间缺失的功能级详细设计 | IR-008；PR #6 |
 | 2026-12-03 | 0.1.1 | Codex | 对齐 FD 与功能树、IR / SR 追踪 | 消除条目映射和晋级归属差异 | PR #6 |
+| 2026-12-03 | 0.1.2 | Codex | 指定五项功能的唯一主 FD 及专题职责 | 支持跨模型交付和资料导入 | IR-008、SR-008～010 |

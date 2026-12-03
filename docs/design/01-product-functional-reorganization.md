@@ -1,6 +1,6 @@
 # SKILL Studio 产品与功能重组方案
 
-> 版本：0.2.1 · 状态：DRAFT（待评审）· 日期：2026-12-03  
+> 版本：0.2.2 · 状态：DRAFT（待评审）· 日期：2026-12-03  
 > 前置依据：[既有能力盘点](00-existing-capability-inventory.md)  
 > 产品名称：SKILL Studio · DSH Agent Preset：CA 模式
 
@@ -32,9 +32,9 @@ CA 模式的功能级详细设计以 [FD 总索引](../FD/FD%20总索引.md) 为
 ### 2.2 使用 CA 模式创建或优化 Skill
 
 1. 用户在 DSH 原生 Agent Preset 中选择 CA 模式。
-2. CA Agent 读取当前 Workspace、现有 Skill、相关资源、项目约定和测试。
+2. CA Agent 加载 ca-skill-author，从 Workspace 配置或用户导入的资料中选取业务说明、OpenAPI、JSON Schema 和相关依赖。
 3. 先理解需求和已有实现，再决定复用、创建或修改哪个 Skill。
-4. 以 SKILL.md 表达 Skill 的目的、适用条件、输入输出、约束、失败行为和使用说明。
+4. 将采用的业务依据整理入 references/，在 SKILL.md 中说明适用条件、输入输出、顺序与完成证据。以新会话换模型读取交付包、解析固定依赖并生成候选作为移交验收。
 5. 根据当前 Skill 规范区分两种执行方式，并将“作者生成持久 Procedure”作为独立操作：
    - **确定性执行：** 已有完整且经过验证的持久 Python Procedure，直接调用现有实现，不在每次调用时重新生成。
    - **动态执行：** 本次调用根据 SKILL.md、当前请求和已检索上下文生成临时 Python，再经过正式授权和执行门禁运行；默认不覆盖持久 procedure.py。
@@ -216,3 +216,4 @@ Studio 只能展示实际可获得的事实；模型陈述、LSP 无错误、pyt
 | 2026-12-03 | 0.1.0 | GPT-6.2 | 定义产品边界、功能域、页面结构、CA Mode 工作流和分阶段路线图 | 将旧 Demo 的已实现能力按新 DSH 产品重新组织 |
 | 2026-12-03 | 0.2.0 | Codex | 回填 CA Mode 工作流、IR-008 与执行模式修订 | 对齐当前产品重组设计与 FD |
 | 2026-12-03 | 0.2.1 | Codex | 对齐工作流的 DSH 与 Runtime 权限 | 明确正式执行入口 (PR #6) |
+| 2026-12-03 | 0.2.2 | Codex | 补充导入与跨模型移交流程 | 支持跨模型交付和资料导入 |

@@ -1,6 +1,6 @@
 # SR-010：CA 作者知识、提示词与工具体系
 
-> 版本：0.1.1 · 状态：DRAFT · 创建日期：2026-12-03  
+> 版本：0.1.2 · 状态：DRAFT · 创建日期：2026-12-03  
 > 上游 IR：IR-008 · 设计依据：FD-001、FD-005、FD-006、FD-007、FD-009  
 > 关联 SR：SR-001、SR-005、SR-006、SR-009  
 > 目标仓：odango-chan/dsh-skill-studio
@@ -76,6 +76,7 @@
 - **AC-010-10：知识失效。** 过期、冲突或来源不可用的知识有明确状态，不能作为当前强制契约。
 - **AC-010-11：无重复建设。** 不复制现有 Schema Registry、Capability Catalog、Runtime 或 DSH 原生工具。
 - **AC-010-12：质量回归。** Prompt / Knowledge 变更能用固定作者样例复核，不以模型主观自评作为唯一证据。
+- AC-010-13：按 FD-002 单独导入业务 Markdown、OpenAPI 和 JSON Schema。在同一组样例上验证多文件引用、片段、合法递归、缺失依赖、重复导入和异版冲突；验证失败、取消或写入冲突后原包仍可打开。
 
 ## 依赖
 
@@ -89,7 +90,7 @@
 
 ## 证据
 
-设计 PR：[PR #6](https://github.com/odango-chan/dsh-skill-studio/pull/6)。设计依据：FD-005、FD-006、FD-007、FD-009；实现 Issue / PR / Commit 未创建；全部 AC 为 NOT_RUN；SR 状态保持 DRAFT。
+设计 PR：[PR #6](https://github.com/odango-chan/dsh-skill-studio/pull/6)。设计依据：FD-002、FD-005、FD-006、FD-007、FD-009；实现 Issue / PR / Commit 未创建；全部 AC 为 NOT_RUN；SR 状态保持 DRAFT。
 
 ## 修订记录
 
@@ -97,3 +98,4 @@
 |---|---|---|---|---|
 | 2026-12-03 | 0.1.0 | 建立公共知识、Prompt Library 和 CA 语义工具体系需求 | 为少量提示词生成可用 Skill 提供权威知识和执行工具 | IR-008；FD-001、FD-005～FD-007、FD-009 |
 | 2026-12-03 | 0.1.1 | 回链设计 PR | 区分设计与实施追踪 | PR #6 |
+| 2026-12-03 | 0.1.2 | 补充资料移交验收条件 | 支持跨模型交付和资料导入 | IR-008、SR-008～010 |
