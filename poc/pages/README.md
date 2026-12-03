@@ -2,7 +2,7 @@
 
 The preview uses DSH's experimental Web Worker runtime and VFS packer at `841f76d3c51966375ebed9b25512ebce4ac02079`. CI builds the pinned upstream preview, then adds the CA Author Cordis rows and packages to the Worker image and overlays a sample Workspace. The upstream repository is used as a build dependency; no DSH source is modified.
 
-CA Author discovers `SKILL.md` files through DSH `workspaceFiles.search`, including hidden directories and files ignored by `.gitignore`. It reads frontmatter for the Skill list, searches within the selected Skill directory for related files, and reads selected text files through the bounded, paginated Workspace Files Remote. It does not write to the Workspace. The browser acceptance opens the selected native Session, discovers two Skills (one deliberately ignored by `.gitignore`), then compares the displayed `SKILL.md`, `procedure.py`, and resource file with their source files.
+CA Author discovers `SKILL.md` files by recursively walking DSH `workspaceFiles.list` directory listings, including hidden directories and files ignored by `.gitignore`. It reads frontmatter for the Skill list, walks the selected Skill directory for related files, and reads selected text files through the bounded, paginated Workspace Files Remote. This avoids the ripgrep subprocess dependency that is unavailable in the browser-only Worker runtime. It does not write to the Workspace. The browser acceptance opens the selected native Session, discovers two Skills (one deliberately ignored by `.gitignore`), then compares the displayed `SKILL.md`, `procedure.py`, and resource file with their source files.
 
 CI serves the result as static files under `/dsh-skill-studio/`. The preview uses the upstream keyless mock profile.
 
