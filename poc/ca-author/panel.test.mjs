@@ -64,12 +64,12 @@ test('the Client factory registers matching sidebar and main panel ids', async (
   assert.equal(reads[0][2].offset, 1);
   assert.equal(reads[0][3], signal);
 
-  readResult = {
-    ok: false,
-    error: { code: 'workspace-file/not-found', message: 'SKILL.md is missing' },
-  };
+  const remoteFailure = Object.assign(new Error('SKILL.md is missing'), {
+    code: 'workspace-file/not-found',
+  });
+  readResult = { ok: false, error: remoteFailure };
   await assert.rejects(
     props.readSkill('selected-session', signal),
-    /workspace-file\/not-found: SKILL.md is missing/,
+    error => error === remoteFailure,
   );
 });
