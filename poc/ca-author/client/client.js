@@ -128,7 +128,7 @@ window.__ModuleLoader__.load({
         }
         if (page.lines > 0) pages.push(page.text);
         totalLines += page.lines;
-        if (page.eof) return pages.join('\\n');
+        if (page.eof) return pages.join('\n');
         if (page.lines === 0) throw new Error('DSH returned a text page with no progress for ' + safePath);
         offset += page.lines;
       }
@@ -152,7 +152,7 @@ window.__ModuleLoader__.load({
 
     function childWorkspacePath(directory, name) {
       if (typeof name !== 'string' || name.length === 0 || name === '.' || name === '..'
-        || name.includes('/') || name.includes('\\\\') || name.includes('\\0')) {
+        || name.includes('/') || name.includes('\\') || name.includes('\0')) {
         throw new Error('DSH returned an invalid workspace directory entry');
       }
       return safeWorkspacePath(directory ? directory + '/' + name : name);

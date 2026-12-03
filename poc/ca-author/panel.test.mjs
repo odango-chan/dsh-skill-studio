@@ -56,7 +56,7 @@ test('the Client discovers and browses Skills using native Workspace directory l
     '---',
     '',
     '# Echo Skill',
-  ].join('\\n');
+  ].join('\n');
   const transferSkill = [
     '---',
     'name: "ca-author-transfer"',
@@ -64,7 +64,7 @@ test('the Client discovers and browses Skills using native Workspace directory l
     '---',
     '',
     '# Transfer Skill',
-  ].join('\\n');
+  ].join('\n');
 
   const directoryAnswers = {
     '.': {
@@ -133,10 +133,10 @@ test('the Client discovers and browses Skills using native Workspace directory l
   const sourceByPath = new Map([
     [echoSkillPath, echoSkill],
     [transferSkillPath, transferSkill],
-    [echoProcedurePath, 'line one\\nline two\\nline three'],
-    [echoResourcePath, '# Echo resources\\nA related text asset.'],
-    [transferResourcePath, '{\\n  "mode": "chunked"\\n}'],
-    ['SKILL.md', '---\\nname: root-skill\\n---\\n# Root Skill'],
+    [echoProcedurePath, 'line one\nline two\nline three'],
+    [echoResourcePath, '# Echo resources\nA related text asset.'],
+    [transferResourcePath, '{\n  "mode": "chunked"\n}'],
+    ['SKILL.md', '---\nname: root-skill\n---\n# Root Skill'],
     ['README.md', '# Workspace readme'],
     ['.gitignore', '.agents/skills/ca-author-transfer/'],
     ['nested/asset.txt', 'root asset'],
@@ -156,7 +156,7 @@ test('the Client discovers and browses Skills using native Workspace directory l
         readCalls.push({ sessionId, path, range, signal });
         if (path.endsWith('/missing.py')) return { ok: false, error: missingError };
         if (path.endsWith('/procedure.py') && range.offset === 1) {
-          return { ok: true, value: { offset: 1, version: 'fixture-v1', text: 'line one\\nline two', lines: 2, eof: false } };
+          return { ok: true, value: { offset: 1, version: 'fixture-v1', text: 'line one\nline two', lines: 2, eof: false } };
         }
         if (path.endsWith('/procedure.py') && range.offset === 3) {
           return { ok: true, value: { offset: 3, version: 'fixture-v1', text: 'line three', lines: 1, eof: true } };
@@ -178,7 +178,7 @@ test('the Client discovers and browses Skills using native Workspace directory l
             offset: range.offset,
             version: 'fixture-v1',
             text,
-            lines: text.split('\\n').length,
+            lines: text.split('\n').length,
             eof: true,
           },
         };
@@ -239,7 +239,7 @@ test('the Client discovers and browses Skills using native Workspace directory l
   assert.equal(echoFiles.incomplete, false);
 
   const procedure = await props.readSkillFile('selected-session', echo, echoProcedurePath, signal);
-  assert.equal(procedure, 'line one\\nline two\\nline three');
+  assert.equal(procedure, 'line one\nline two\nline three');
   const procedureReads = readCalls.filter((call) => call.path === echoProcedurePath);
   assert.equal(JSON.stringify(procedureReads.map((call) => call.range.offset)), JSON.stringify([1, 3]));
   assert.ok(procedureReads.every((call) => call.sessionId === 'selected-session' && call.signal === signal));
