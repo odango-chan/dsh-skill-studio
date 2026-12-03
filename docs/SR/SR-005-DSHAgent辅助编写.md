@@ -1,6 +1,6 @@
 # SR-005：DSH Agent 辅助编写
 
-> 版本：0.1.3 · 状态：DRAFT · 创建日期：2026-12-02  
+> 版本：0.1.6 · 状态：DRAFT · 创建日期：2026-12-02  
 > 上游 IR：IR-001、IR-004 · 设计依据：总体架构 §5  
 > 目标仓：odango-chan/dsh-skill-studio
 
@@ -14,7 +14,8 @@
 - Agent 使用 DSH 原生文件工具读取和修改 Skill。Studio Profile 采用 DSH 原生 `workspace-write` 与 `ask`，复用 `fs-sandbox`，启用默认关闭的 `fs-observation-policy`。不为 Studio 增配可写根。已有文件先读再改，版本过期时由 DSH 拒绝。Studio 工作流只定位到绑定 Workspace 内的 Skill 相对路径。
 - 用户通过 DSH 原生工具调用、会话历史和已提供的 Review/Diff 反馈查看实际改动。权限提示及其时机以 DSH 策略为准。多文件工具的部分成功或未知结果按 DSH 原生反馈呈现。
 - Studio 编辑器按 SR-002 观察同一来源文件，更新干净缓冲区并保护未保存内容。
-- Agent 可读取可用的 CA Capability/Schema/示例与诊断信息；真实测试和执行结果由 SR-006 提供。
+- Agent 可读取 SR-010 提供的 CA 知识检索和语义工具结果；真实静态检查、测试和执行结果由 SR-006 提供。
+- 本 SR 只定义 DSH Agent / Session / Workspace / File Tools / Permission / 原生反馈的集成边界。少量提示词生成 Skill、动态/确定性执行、Prompt Library 和知识工具的功能行为分别由 IR-008、FD-001～FD-009、SR-009 / SR-010 定义。
 
 ## 边界
 
@@ -31,11 +32,18 @@ Studio 复用 DSH 的会话、文件工具、审批和改动反馈。原生工�
 
 ## 依赖
 
-SR-001 DSH Plugin Host/Client、SR-002 Workspace/Source 编辑，以及固定版本 [DSH 文件工具](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/fs/tool-fs/README.md) 、[DSH 文件沙箱](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/fs/fs-sandbox/README.md) 和 [DSH Web 权限提示](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/docs/user/guide/index.md)。
+SR-001 DSH Plugin Host/Client、SR-002 Workspace/Source 编辑，以及固定版本 [DSH 文件工具](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/packages/fs/tool-fs/README.md) 、[DSH 文件沙箱](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/packages/fs/fs-sandbox/README.md) 和 [DSH Web 权限提示](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/docs/user/guide/index.md)。
+
+## POC 证据（Preset 已注册，真实作者闭环未验收）
+
+- PR [#4](https://github.com/odango-chan/dsh-skill-studio/pull/4) / [#5](https://github.com/odango-chan/dsh-skill-studio/pull/5) 已将 CA 模式 Agent Preset 和随包 ca-skill-author Skill 放入 DSH Bundle。
+- Native DSH Profile smoke 在 Settings → Agent presets 中确认 CA 模式可见；Preset 使用 DSH 原生 file、terminal、Skill 和 permission tools，不建立第二个 Agent Loop。
+- 随包 ca-skill-author 的 POC 提示词将生成或优化持久 scripts/procedure.py 称为“动态”；实施前须按 [FD-004](../FD/FD-004-PythonProcedure生成与维护.md) 更正。Preset 注册 smoke 只验证打包和注册。
+- 当前 smoke 不使用真实模型凭据，也没有证明 Agent 对用户 Workspace 进行真实多文件修改、审批拒绝、文件版本冲突或编辑器 dirty-buffer 同步。上述 AC 仍 NOT_RUN。
+- PR 最终 Head workflow [#47063200785](https://github.com/odango-chan/dsh-skill-studio/actions/runs/47063200785) SUCCESS。
 
 ## 证据
-
-设计 Issue：#1；实施 Issue / PR / Commit 未创建；AC 全部 NOT_RUN。
+设计 Issue：#1；实现 PR：#4、#5；Preset 注册 POC 局部 PASS；真实模型驱动作者闭环未验收，SR 状态仍 DRAFT。
 
 ## 修订记录
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改 | 原因 | 关联 |
@@ -44,3 +52,6 @@ SR-001 DSH Plugin Host/Client、SR-002 Workspace/Source 编辑，以及固定版
 | 2026-12-02 | 0.1.1 | Codex | Host 文件服务、AC | 规定提案、应用、恢复、Undo 与 Agent 工具约束 | 保护 canonical Workspace 写入 | PR #2；P1-02 |
 | 2026-12-02 | 0.1.2 | Codex | 全文 | 改用 DSH 原生文件工具、权限和改动反馈 | 复用 DSH 原生修改与审阅，源码为唯一编辑入口 | PR #2 |
 | 2026-12-02 | 0.1.3 | Codex | 范围、边界、AC | 明确原生权限模式、默认选项和验收路径 | 与固定 DSH 版本的实际写权限一致 | PR #2 |
+| 2026-12-03 | 0.1.4 | GPT-6.2 | POC 证据 | 回填 CA Mode Preset / ca-skill-author 打包和 native smoke 证据 | 区分 Preset 注册与真实模型驱动改写 | PR #4、#5；Run #47063200785 |
+| 2026-12-03 | 0.1.5 | GPT-6.2 | 范围、依赖 | 将 DSH 宿主集成与 CA 作者功能设计分离，回链 IR-008 / SR-009 / SR-010 | 防止 SR-005 同时承担 Agent 宿主和完整作者引擎设计 | FD-001～FD-009 |
+| 2026-12-03 | 0.1.6 | Codex | POC 证据 | 标记旧 Prompt 的动态语义偏差 | 防止将注册证据误作动态执行验收 | PR #6 |

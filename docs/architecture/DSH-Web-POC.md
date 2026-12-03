@@ -1,29 +1,71 @@
-# 首个 DSH Web POC
+# DSH Web POC：当前实现与剩余验收
 
-> 版本：0.1.2 · 状态：DRAFT · 日期：2026-12-02
->
-> 关联 SR-001、SR-002、SR-005、SR-007。当前为设计阶段验证方案，浏览器与运行验收均为 NOT_RUN。
+> 版本：0.2.0 · 状态：POC 部分通过；完整验收未完成 · 日期：2026-12-03  
+> 关联 SR-001、SR-002、SR-005、SR-007；总跟踪 [Issue #3](https://github.com/odango-chan/dsh-skill-studio/issues/3)。
 
-目标是在固定 DSH `841f76d3c51966375ebed9b25512ebce4ac02079` 上验证插件装载、共享文件身份，以及通过 DSH 原生会话修改 Skill 的最短路径。先用受控本地 Web Profile 和持久化测试目录，再到受控 Hosted DSH Web 环境验证 HTTPS 与重启恢复。
+## 1. 固定基线
 
-| 顺序 | 验证 | 通过条件 |
+- DSH：0.2.2-rc.5 / 9c2670d3bce5275e0d1610272958121af87787bb。
+- 新仓 main：f39f2b749abb28eeb6fb70ff905efec720f8e1ca。
+- PR #4：DSH Host / Client / Bundle 与 CA Agent Preset。
+- PR #5：Workspace Skill 发现、文件树和只读文本浏览。
+- PR #5 最终 Head：89fb9b7fd882c9dad477232d7955e039896794f7；[workflow #47063200785](https://github.com/odango-chan/dsh-skill-studio/actions/runs/47063200785) SUCCESS。
+- 合入 main 后 [workflow #47064108788](https://github.com/odango-chan/dsh-skill-studio/actions/runs/47064108788) 的 Preview、Pages Artifact、Deploy 三个 Job 均 SUCCESS。
+
+## 2. 已验证能力
+
+| 项目 | 当前证据 | 边界 |
 |---|---|---|
-| 1 | 在 Web Profile 通过 Plugins → Add plugin 加载本地构建的 Bundle | Host、Client 装载成功；侧栏入口打开同 id 主面板；卸载后入口、面板与 Host handler 释放。 |
-| 2 | 在绑定 Workspace 打开一个最小 Python Skill | Editor 与 Studio Agent 读取同一实体文件；编辑保存、重开与重启后内容一致。有效 `SKILL.md` 可被 DSH 发现，Session root/cwd 不一致时拒绝绑定。 |
-| 3 | 通过原生 Agent 会话修改同一个 Skill | 使用 DSH 原生文件工具，记录审批、实际工具结果与原生改动反馈。拒绝审批、写入 Workspace 和平台临时目录之外的路径，或读取版本过期时，目标文件不变。 |
-| 4 | 验证 Agent 修改与编辑器的同步 | 无本地修改时，编辑器刷新磁盘内容；缓冲区已有未保存内容时保留编辑并提示冲突。 |
-| 5 | 托管环境冒烟 | 独立域名 HTTPS、WebSocket 与私下配对可用，直接访问后端端口不可达。重启后重新打开同一 Workspace，文件与历史仍可读。 |
+| 外部 Bundle 安装 / 启用 | Native DSH Web Profile smoke 通过 Plugins → Add plugin | 固定 DSH 版本和测试 Profile |
+| Studio Panel 生命周期 | 打开 SKILL Studio 面板；卸载后入口消失、Host dispose | 不是完整产品 UI 验收 |
+| CA Mode Preset | Settings → Agent presets 中可见 CA 模式 | 验证注册，不等于真实模型驱动创作 |
+| Workspace Skill 发现 | 递归 workspaceFiles.list | 只读；有遍历深度、目录数和 Skill 数量上限 |
+| 文件内容读取 | 分页 workspaceFiles.read | 只读 UTF-8 文本；读取期间版本变化则失败 |
+| 文件安全 | 相对路径校验、跨 Skill 读取隔离、错误传播和版本一致性测试 | 尚无写入、保存或编辑器冲突验收 |
+| Pages 静态预览 | main 手动 workflow 完成 Pages Deploy | DSH Web Worker 静态预览，不是 Hosted DSH Web |
 
-固定版 DSH 的 [Host 插件入门](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/docs/user/develop/basic/index.md) 提供 `pnpm dsh web --patch ./scratch-plugin/cordis.yml`，可独立验证 Host 生命周期。第 1 步仍需使用 [DSH 原生插件管理入口](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/client/ui-plugin-manager/README.md) 验证完整 Bundle 和 Client 主面板。
+浏览器预览样例包含两个 Skill，并验证 SKILL.md、procedure.py 和资源文件内容与 Workspace 源文件一致。隐藏目录、.gitignore 忽略目录和大小写变体也有测试覆盖。
 
-若第 1 步失败，记录是外部 Bundle 安装、Client module 加载、服务注入或 Slot 注册失败。第 2 步失败时记录 Workspace ID、已脱敏的根目录身份与实际 Session 绑定结果。第 3 或 4 步失败时，记录 DSH 权限策略、工具实际结果及缓冲区状态。验收记录包含固定 DSH/Studio SHA、运行命令、浏览器版本、逐项结果及脱敏证据。
+## 3. 当前 UI 能力边界
 
-阶段验证用最小源码样例。Python LSP、pytest 和真实 Runtime 由相应 SR 验收。Execution Explorer 只读，其真实数据接入依赖 SR-004 的 Runtime 记录。
+当前 Panel 提供：
+- Packages / Skills 列表；
+- Workspace 目录树；
+- 当前 Skill 的关联文件；
+- Source 文本只读预览。
 
-## 修订记录
+当前 Panel **不提供**：
+- Source 编辑器、缓冲区、dirty state、保存和 Undo/Redo；
+- 文件创建、重命名、删除；
+- Preview Host / Markdown 预览；
+- Agent 写入后的编辑器同步；
+- Python LSP、ruff、pytest 或 Runtime Run UI。
 
-| 日期 | 版本 | 修订者 | 章节 | 修改 | 原因 | 关联 |
-|---|---|---|---|---|---|---|
-| 2026-12-02 | 0.1.0 | Codex | 全文 | 定义首个 POC 的五步验证 | 尽早核验 Hosted DSH Web 的集成点 | Issue #1；PR #2 |
-| 2026-12-02 | 0.1.1 | Codex | 验证步骤 | 改为原生 Agent 修改与编辑器同步 | 复用 DSH 原生修改与审阅，源码为唯一编辑入口 | PR #2 |
-| 2026-12-02 | 0.1.2 | Codex | 验证步骤 | 补充原生安装入口、Host 冒烟和权限验证 | 区分 Host 可加载与完整 Bundle 浏览器验证 | PR #2 |
+CA 模式 Agent Preset 和 ca-skill-author Skill 已随 Bundle 打包，但 native smoke 不配置模型凭据，不执行真实模型驱动的多文件修改。
+
+## 4. 剩余验收
+
+| 顺序 | 验证 | 状态 |
+|---|---|---|
+| 1 | Plugin 安装、启用、面板打开、卸载与 Host dispose | POC PASS |
+| 2 | Workspace Skill 发现和只读浏览 | POC PASS |
+| 3 | Workspace 同根编辑、保存、重开 | NOT_RUN |
+| 4 | Agent 实际修改 Skill、权限批准/拒绝和文件版本保护 | NOT_RUN |
+| 5 | Agent 修改与编辑器 dirty buffer 同步、冲突恢复 | NOT_RUN |
+| 6 | Python Editor LSP / ruff / pytest | NOT_RUN |
+| 7 | CA Runtime 真实执行与 Trace | NOT_RUN |
+| 8 | Hosted DSH Web HTTPS、服务端 Workspace 持久化、备份和重启恢复 | NOT_RUN |
+
+Issue #3 保持 OPEN。SR-001、SR-002、SR-005、SR-007 仍为 DRAFT；本文件中的 POC PASS 不自动完成其全部 AC。
+
+## 5. 部署边界
+
+GitHub Pages 当前托管静态 DSH Web Worker 预览，使用 keyless mock profile。它适合快速展示和浏览 POC，不承载完整服务端 DSH Host、生产 Agent 凭据、Hosted Workspace 持久化或 CA Runtime。
+
+完整在线版仍按 Hosted DSH Web 设计：受控服务器、HTTPS 反向代理、持久化 DSH_HOME / Profile / Workspace、服务端凭据、备份、重启恢复和升级回滚。详见 [在线部署与持久化](在线部署与持久化.md) 与 [部署蓝图](../../deploy/README.md)。
+
+## 6. 修订记录
+
+| 日期 | 版本 | 修订者 | 修改 | 原因 |
+|---|---|---|---|---|
+| 2026-12-03 | 0.2.0 | GPT-6.2 | 将原设计阶段 POC 方案更新为 PR #4/#5 已实现状态，补充 Pages 部署和剩余验收 | 避免把已实现的 POC 继续写成 NOT_RUN，也避免把 POC 夸大为完整产品 |

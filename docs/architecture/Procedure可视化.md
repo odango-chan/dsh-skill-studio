@@ -1,6 +1,6 @@
 # Procedure 执行轨迹可视化设计
 
-> 版本：0.1.2 · 状态：DRAFT · 日期：2026-12-02
+> 版本：0.1.3 · 状态：DRAFT · 日期：2026-12-03
 
 ## 1. 为什么必须重做
 
@@ -76,7 +76,7 @@
 
 ## 7. Runtime Trace 契约依赖
 
-ca-runtime-next 当前主线为设计基线，未实现 Runtime/CLI。其架构文档给出了目标 Node record 和 CLI result 形状，但尚无已发布的实现/稳定事件 Schema。SR-004 产品实施必须等待真实 Runtime 记录或通过单独 Issue 固定版本化的 Trace contract。
+ca-runtime-next 当前 main 已有可测试的 Python Runtime prototype，但尚无 CLI、Resolver、生产 Host/Provider 集成或已发布的稳定 Trace Schema。其架构文档给出了目标 Node record 形状，但 SR-004 产品实施仍必须等待 Runtime / Host 实际输出真实记录，并通过单独 Issue 固定版本化的 Trace contract。
 
 可先做 UI mock，但必须标记 MOCK；不得将 Mock 数据计入 Runtime 集成 PASS。
 
@@ -91,3 +91,4 @@ ca-runtime-next 当前主线为设计基线，未实现 Runtime/CLI。其架构�
 | 2026-12-02 | 0.1.0 | GPT-6.2（ChatGPT） | 全文 | 从静态 DAG Designer 改为 Trace View | Python 动态控制流不可无损静态还原 | IR-003；SR-004；Issue #1 |
 | 2026-12-02 | 0.1.1 | GPT-6.2（ChatGPT） | §2-§7 | 对齐 ca-runtime-next 当前 Node/Verdict/Outcome 目标字段；收敛为调用树与结果探索器 | 避免声称 Runtime 已提供未定义的 Operation/Observation 事件流 | IR-003；SR-004；PR #2 |
 | 2026-12-02 | 0.1.2 | Codex | §4、§6、§8 | 确认执行图只读、交互仅用于查看和导航 | 复用 DSH 原生修改与审阅，源码为唯一编辑入口 | PR #2 |
+| 2026-12-03 | 0.1.3 | GPT-6.2 | §7 | 更新 Runtime prototype 状态，保留稳定 Trace Schema 和生产集成缺口 | 不把 Runtime prototype 等同于可消费的生产 Trace | ca-runtime-next main c006e773 |
