@@ -1,0 +1,5 @@
+- insert:
+    - id: ca-author-poc-host
+      name: '@odango-chan/dsh-skill-studio-host'
+    - id: ca-author-poc-client
+      name: '@odango-chan/dsh-skill-studio-client'
