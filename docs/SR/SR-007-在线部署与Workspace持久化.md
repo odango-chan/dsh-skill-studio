@@ -1,8 +1,10 @@
 # SR-007：在线部署与 Workspace 持久化
 
-> 版本：0.1.2 · 状态：DRAFT · 创建日期：2026-12-02  
+> 版本：0.1.3 · 状态：DRAFT · 创建日期：2026-12-02  
 > 上游 IR：IR-006 · 设计依据：在线部署与持久化设计；ADR-0003  
 > 目标仓：odango-chan/dsh-skill-studio
+
+功能设计见[F09 Hosted Deployment & Persistence](../FD/F09%20Hosted%20Deployment%20%26%20Persistence.md)。
 
 ## 目标
 提供可从浏览器访问的完整在线 Studio，包含 DSH Agent、编辑器和受控 Workspace；重启和升级后保留用户数据。
@@ -46,3 +48,4 @@ DSH Web reverse proxy deployment API；目标服务器/容器平台、域名、T
 | 2026-12-02 | 0.1.0 | GPT-6.2（ChatGPT） | 全文 | 建立 Hosted DSH Web 在线部署需求 | 用户明确要求保留在线版 | IR-006；Issue #1 |
 | 2026-12-02 | 0.1.1 | Codex | 范围、AC | 补齐 Web 启动与访问边界验收 | 验证固定版代理契约 | PR #2；P2-06 |
 | 2026-12-03 | 0.1.2 | GPT-6.2 | 当前部署证据 | 登记 Pages 静态 Worker 预览已部署，并明确 Hosted DSH Web 未部署 | 防止将静态预览夸大为完整在线产品 | Run #47064108788 |
+| 2026-12-03 | 0.1.3 | Codex | 功能设计追踪 | 按一级功能回链对应设计 | 与功能树编号及名称一致 | PR #7 |

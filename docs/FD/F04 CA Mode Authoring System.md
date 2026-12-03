@@ -1,0 +1,76 @@
+# F04 CA Mode Authoring System
+
+> 版本：0.1.0 · 状态：DRAFT · 日期：2026-12-03
+
+关联需求见 [SR-009](../SR/SR-009-CA%E6%A8%A1%E5%BC%8FSkill%E4%BD%9C%E8%80%85%E5%BC%95%E6%93%8E.md)、[SR-010](../SR/SR-010-CA%E4%BD%9C%E8%80%85%E7%9F%A5%E8%AF%86%E6%8F%90%E7%A4%BA%E8%AF%8D%E4%B8%8E%E5%B7%A5%E5%85%B7%E4%BD%93%E7%B3%BB.md)、[SR-005](../SR/SR-005-DSHAgent%E8%BE%85%E5%8A%A9%E7%BC%96%E5%86%99.md)、[SR-006](../SR/SR-006-%E8%AF%8A%E6%96%AD%E6%B5%8B%E8%AF%95%E4%B8%8ERuntime%E9%9B%86%E6%88%90.md)、[SR-008](../SR/SR-008-Package%E5%AF%BC%E5%85%A5%E5%AF%BC%E5%87%BA%E4%B8%8E%E7%A4%BA%E4%BE%8B.md)、[SR-002](../SR/SR-002-PythonSkill%E5%B7%A5%E4%BD%9C%E5%8C%BA%E4%B8%8E%E6%BA%90%E7%A0%81%E7%BC%96%E8%BE%91.md)、[SR-003](../SR/SR-003-Python%E8%AF%AD%E8%A8%80%E6%9C%8D%E5%8A%A1%E4%B8%8E%E8%AF%8A%E6%96%AD.md)。
+
+当前证据：POC 已验证 Preset 注册。真实作者会话、独立 Schema 导入和跨模型移交均为 NOT_RUN。
+
+## F04.01 进入 CA 模式
+
+在 DSH 选择「CA 模式」后，使用当前 Session 绑定的 Workspace。现有 Bundle 将 Studio Host、Client 和 ca Preset 注册到 Profile。Preset 的 persona 指向随 Host 分发的 ca-skill-author，skill-filesystem 提供查找目录，skill 工具读取正文。Preset 同时声明 DSH 文件读取、搜索、编辑及平台终端工具。
+
+设计验收要求在一次真实作者请求中记录 Workspace、实际加载的作者 Skill 来源和版本。若作者 Skill 缺失，显示查找位置和缺失项，停在模式入口。仅在 Settings 看见 Preset 的证据限于注册。
+
+**Preset 通用提示词草案**
+
+> 在当前 Workspace 加载 ca-skill-author。先查找目标 Skill 和项目配置的资料。生成业务说明时把采用的业务规则和来源整理入包。生成 Python 前核实接口绑定和 Runtime 版本。报告修改、实际验证及阻塞。
+
+作者 Skill 维护复用、资料整理、生成和审查方法。业务规则由项目提供，交付位置为业务包的 SKILL.md 和 references/。模型或 Preset 更换后仍须能读取完整依据。
+
+随包作者 Skill 按受信 Bundle 的来源和版本核对实际正文。若项目中也有 ca-skill-author，仍应选中该 Bundle 的作者指令；包缺失时报告缺失。验收覆盖正常、同名遮蔽和缺包三个场景。
+
+## F04.02 选择业务资料与导入 Schema
+
+用户可以用一句话指定已有 Skill，也可以从项目配置选择业务资料入口，或在本次任务中选取 Markdown、Schema 文件或含依赖的目录。以“把 MAS 的初始建立流程迁成 Python-native Skill”为例，先检索 establish-pdu-session-mas，再读取被选中的 profile 与策略说明。两个有效版本给出不同策略顺序时，展示差异并请用户选择。
+
+**导入操作。** 用户在绑定的 Workspace 选择目标 Skill、入口文件及资料根。首期设计支持业务 Markdown、JSON Schema（JSON/YAML）、OpenAPI 3（JSON/YAML）。Studio 预览入口、类型、来源版本或内容摘要、依赖、目标相对路径和冲突，再按用户选择提交。Schema 可以单独导入已有 Skill，目录/ZIP 的整包迁移另见 SR-008。
+
+**引用与失败。** 按声明的格式与版本解析引用，包括 OpenAPI 的相对路径和片段、JSON Schema 的标识符与锚点。保留引用基址，以已访问标识处理合法递归。只从选定资料根或显式配置的固定依赖解析。缺文件、缺片段、版本不支持或越界引用在预览中定位到源文件和引用，修正后可重试。外部固定依赖可记录版本化定位及摘要；无访问途径时报告该依赖未解析。
+
+**写入与重试。** 可分发的 Schema 及依赖原样保存到 references/ 下并保留可解析的目录关系，记录上游版本和摘要。相同内容重复导入复用现有文件。同名异版展示受影响的引用，允许并存或经确认后替换，替换使相关验证证据失效。取消、解析失败或写入冲突时保留此前可用版本。导入只授予资料读取和经确认的写入权限。
+
+项目配置记录 Workspace 内的资料入口与版本，任务选择仅在本次生效。导入去重须比较入口的规范 URI、基址和依赖闭包。相同字节但相对引用指向不同文件时保留两组解析结果。同一解析范围出现相同 $id 的异版时提示冲突；分开保存后按各自版本重导验收。
+
+## F04.03 生成可移交的业务 Skill
+
+业务人员先审 SKILL.md 中的适用范围、关键顺序、成功判据与未知结果处理。在每条依赖业务细节的步骤旁链接包内 references/。将实际采用的项目说明整理成随包 Markdown，记录来源、版本和适用 profile。项目绝对路径或原会话不能充当业务资料入口。对机器契约记录相对入口、原始来源和固定版本，使用 F04.02 的依赖检查。
+
+MAS 走查以 [已登记的建立流程](https://github.com/odango-chan/ca-skills/blob/8f5679afe4bc434333ec6e028f7bf7f06b199c1b/skills/establish-pdu-session-mas/SKILL.md) 为基线。引用资料须能说明为什么先建策略关联、分配地址后用同一关联更新，以及为何仅收到 NAMF 回执仍须等待 SMF 采纳 RAN 结果。用另一个 Workspace 打开导出包，逐项从正文找到依据并复核导入的 Schema。
+
+正文保留触发条件、输入输出、关键顺序、副作用、失败边界和成功判据。长篇背景、来源和固定契约归入 references/。Markdown 用于人读说明，Python 用于 Procedure，OpenAPI 和 JSON Schema 保留原始权威格式，TypeScript 负责 Studio 集成。
+
+## F04.04 从业务 Skill 生成 Python
+
+用第二个模型在干净会话打开 F04.03 的包，仅提供 SKILL.md、references/ 及其中指明的固定依赖。由正式 Owner/Provider 契约绑定 Capability，按目标 Runtime 版本生成候选。保留实际使用的契约标识和版本，供审阅者从调用处核对。MAS 的源码映射可说明业务顺序；只有候选操作名时，交付已确定的业务说明并列出缺少的正式绑定，不能据此宣称 Python 可执行。生成和审阅本身不授予执行或持久写入权限。
+
+候选可直接来自业务包，也可来自一次有记录的动态调用。直接生成的候选可以独立进入确定性验证。动态执行按每次请求生成临时 Python；现有 Runtime 缺少正式动态入口和隔离，执行为 BLOCKED。确定性调用直接使用已验证且版本匹配的持久 Procedure。两条来源都须经用户单独批准才将候选固化。
+
+## F04.05 验证、晋级与交付
+
+设计验收分两次会话。A 从一句话、项目资料和导入的 Schema 生成 MAS 业务包。B 使用不同模型和普通 Preset，从导出包开始，移除原会话、项目配置、作者提示词、旧 Procedure 和答案文件，仅开放包内引用的固定依赖。在验证阶段运行由验证方根据固定 profile 重建并事先保留的用例，业务场景取自[历史案例](https://github.com/odango-chan/ca-skills/tree/8f5679afe4bc434333ec6e028f7bf7f06b199c1b/skills/establish-pdu-session-mas/cases)，检验策略顺序、结果未知和只有传输回执等行为。记录两个模型、输入包版本、解析到的依赖、生成候选与逐例结果。缺正式接口时记录阻塞；使用测试替身时注明覆盖范围。通过行为检查后仍须由用户单独批准晋级，按实际写入版本核对验证证据。此走查当前 NOT_RUN。
+
+模型 B 使用隔离的普通 Profile，仅开放清单内的固定资料，并记录实际读取项。MAS 走查要先选定请求 Schema：[历史案例使用整数 SD](https://github.com/odango-chan/ca-skills/blob/8f5679afe4bc434333ec6e028f7bf7f06b199c1b/skills/establish-pdu-session-mas/schemas/establishment-request.schema.yaml)，[源对齐示例使用六字符 SD](https://github.com/odango-chan/ca-skills/blob/8f5679afe4bc434333ec6e028f7bf7f06b199c1b/examples/skills/establish-pdu-session-mas/schemas/establishment-request.schema.yaml)。源对齐走查以后一份为输入定义。历史案例需显式重建输入、固定模拟返回和期望业务结果，独立检查策略关联更新、未知副作用及只有 NAMF 回执时的结果，避免依赖旧 Node ID。正式绑定待查证，测试替身与真实 Runtime 分别记录。
+
+| 状态 | 含义 |
+|---|---|
+| SPEC_DRAFT | 已生成草稿 |
+| SPEC_VALID | Skill 规范检查通过 |
+| AUTHORING_READY | DSH 可发现 Skill，SKILL.md 已通过规范检查，必要知识、资源和工具引用可解析 |
+| DYNAMIC_EXECUTION_READY | 正式 Host / Runtime 动态执行 API 和隔离已就绪，本次输入、临时代码快照、依赖、信任与执行授权已通过门禁 |
+| DYNAMIC_RUN_VERIFIED | 本次动态生成代码在指定环境完成真实执行；仅对该次调用成立 |
+| PROCEDURE_CANDIDATE | 持久 Procedure 已生成或修改 |
+| PROCEDURE_TESTED | 指定静态检查和测试通过 |
+| RUNTIME_VERIFIED | 指定 Runtime / Host / Provider 版本下真实验证通过 |
+| DETERMINISTIC_READY | 当前持久 Procedure 与 SKILL.md 一致，适用测试和目标 Runtime 验证对当前版本有效；调用直接使用该 Procedure，仍须通过执行授权 |
+| BLOCKED | 缺少必需接口、隔离或其他前置条件，无法执行 |
+| UNKNOWN | 证据不足，无法确认事实或运行结果 |
+| NOT_RUN | 该项检查或验收尚未执行 |
+
+三种就绪状态分别取证，互不自动推导。DYNAMIC_EXECUTION_READY 仅适用于本次调用，实际结果另行记录。当前固定 Runtime 基线缺少正式动态执行 API 和所需隔离，动态执行为 BLOCKED，接口可用性为 NOT_AVAILABLE。设计验收仍为 NOT_RUN。
+
+这些状态可由证据组合推导，不要求在 Skill 文件中增加未经上游确认的状态字段。
+
+## 修订记录
+
+2026-12-03 · 0.1.0 · 依据功能树和关联 SR 整理本功能的子项、行为与验收范围。

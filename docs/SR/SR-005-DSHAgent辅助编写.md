@@ -1,8 +1,10 @@
 # SR-005：DSH Agent 辅助编写
 
-> 版本：0.1.6 · 状态：DRAFT · 创建日期：2026-12-02  
+> 版本：0.1.7 · 状态：DRAFT · 创建日期：2026-12-02  
 > 上游 IR：IR-001、IR-004 · 设计依据：总体架构 §5  
 > 目标仓：odango-chan/dsh-skill-studio
+
+功能设计见[F04 CA Mode Authoring System](../FD/F04%20CA%20Mode%20Authoring%20System.md)、[F00 DSH Platform Integration](../FD/F00%20DSH%20Platform%20Integration.md)。
 
 ## 目标
 
@@ -15,7 +17,7 @@
 - 用户通过 DSH 原生工具调用、会话历史和已提供的 Review/Diff 反馈查看实际改动。权限提示及其时机以 DSH 策略为准。多文件工具的部分成功或未知结果按 DSH 原生反馈呈现。
 - Studio 编辑器按 SR-002 观察同一来源文件，更新干净缓冲区并保护未保存内容。
 - Agent 可读取 SR-010 提供的 CA 知识检索和语义工具结果；真实静态检查、测试和执行结果由 SR-006 提供。
-- 本 SR 只定义 DSH Agent / Session / Workspace / File Tools / Permission / 原生反馈的集成边界。少量提示词生成 Skill、动态/确定性执行、Prompt Library 和知识工具的功能行为分别由 IR-008、FD-001～FD-009、SR-009 / SR-010 定义。
+- 本 SR 只定义 DSH Agent / Session / Workspace / File Tools / Permission / 原生反馈的集成边界。少量提示词生成 Skill、动态/确定性执行、Prompt Library 和知识工具的功能行为分别由 IR-008、F04、SR-009 / SR-010 定义。
 
 ## 边界
 
@@ -38,7 +40,7 @@ SR-001 DSH Plugin Host/Client、SR-002 Workspace/Source 编辑，以及固定版
 
 - PR [#4](https://github.com/odango-chan/dsh-skill-studio/pull/4) / [#5](https://github.com/odango-chan/dsh-skill-studio/pull/5) 已将 CA 模式 Agent Preset 和随包 ca-skill-author Skill 放入 DSH Bundle。
 - Native DSH Profile smoke 在 Settings → Agent presets 中确认 CA 模式可见；Preset 使用 DSH 原生 file、terminal、Skill 和 permission tools，不建立第二个 Agent Loop。
-- 随包 ca-skill-author 的 POC 提示词将生成或优化持久 scripts/procedure.py 称为“动态”；实施前须按 [FD-004](../FD/FD-004-PythonProcedure生成与维护.md) 更正。Preset 注册 smoke 只验证打包和注册。
+- 随包 ca-skill-author 的 POC 提示词将生成或优化持久 scripts/procedure.py 称为“动态”；实施前须按 [F04 CA Mode Authoring System](../FD/F04%20CA%20Mode%20Authoring%20System.md) 更正。Preset 注册 smoke 只验证打包和注册。
 - 当前 smoke 不使用真实模型凭据，也没有证明 Agent 对用户 Workspace 进行真实多文件修改、审批拒绝、文件版本冲突或编辑器 dirty-buffer 同步。上述 AC 仍 NOT_RUN。
 - PR 最终 Head workflow [#47063200785](https://github.com/odango-chan/dsh-skill-studio/actions/runs/47063200785) SUCCESS。
 
@@ -55,3 +57,4 @@ SR-001 DSH Plugin Host/Client、SR-002 Workspace/Source 编辑，以及固定版
 | 2026-12-03 | 0.1.4 | GPT-6.2 | POC 证据 | 回填 CA Mode Preset / ca-skill-author 打包和 native smoke 证据 | 区分 Preset 注册与真实模型驱动改写 | PR #4、#5；Run #47063200785 |
 | 2026-12-03 | 0.1.5 | GPT-6.2 | 范围、依赖 | 将 DSH 宿主集成与 CA 作者功能设计分离，回链 IR-008 / SR-009 / SR-010 | 防止 SR-005 同时承担 Agent 宿主和完整作者引擎设计 | FD-001～FD-009 |
 | 2026-12-03 | 0.1.6 | Codex | POC 证据 | 标记旧 Prompt 的动态语义偏差 | 防止将注册证据误作动态执行验收 | PR #6 |
+| 2026-12-03 | 0.1.7 | Codex | 功能设计追踪 | 按一级功能回链对应设计 | 与功能树编号及名称一致 | PR #7 |

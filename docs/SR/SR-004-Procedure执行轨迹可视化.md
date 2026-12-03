@@ -1,8 +1,10 @@
 # SR-004：Procedure 执行轨迹可视化
 
-> 版本：0.1.3 · 状态：DRAFT · 创建日期：2026-12-02  
+> 版本：0.1.4 · 状态：DRAFT · 创建日期：2026-12-02  
 > 上游 IR：IR-003 · 设计依据：Procedure可视化设计 §1-§8；ADR-0002  
 > 目标仓：odango-chan/dsh-skill-studio
+
+功能设计见[F08 Execution Explorer](../FD/F08%20Execution%20Explorer.md)。
 
 ## 目标
 重做旧 YAML DAG 流程图，改为 Python-native Procedure Execution Explorer。以 Runtime 实际记录的 Node 调用树、Check Verdict、Outcome、Mutation/Receipt 和 Evidence 为事实来源。
@@ -44,3 +46,4 @@ ca-runtime-next 必须实际实现并稳定提供 Node lifecycle / Verdict / Run
 | 2026-12-02 | 0.1.1 | GPT-6.2（ChatGPT） | 范围、AC、依赖 | 按上游已定义字段收敛为 Node 调用树 + Verdict/Outcome 结果视图 | 避免依赖未定义的事件数组 | IR-003；PR #2 |
 | 2026-12-02 | 0.1.2 | Codex | 范围、AC | 明确执行图只读并补验收 | 复用 DSH 原生修改与审阅，源码为唯一编辑入口 | PR #2 |
 | 2026-12-03 | 0.1.3 | GPT-6.2 | 依赖 | 更新 ca-runtime-next 当前 prototype 状态，保留 Trace Schema 未稳定的阻塞 | 区分 Runtime prototype 与可集成的真实 Trace | ca-runtime-next main c006e773 |
+| 2026-12-03 | 0.1.4 | Codex | 功能设计追踪 | 按一级功能回链对应设计 | 与功能树编号及名称一致 | PR #7 |

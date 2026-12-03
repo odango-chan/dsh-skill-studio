@@ -1,6 +1,6 @@
 # SR 总索引
 
-> 版本：0.3.0 · 状态：DRAFT · 更新日期：2026-12-03
+> 版本：0.3.1 · 状态：DRAFT · 更新日期：2026-12-03
 
 SR 是需求范围、责任、依赖与验收条件的权威记录。Issue 是可变的实施任务；PR/Commit/测试/证据回填到 SR。POC 局部证据不自动把整个 SR 升格为 IMPLEMENTED / VERIFIED。
 
@@ -40,7 +40,7 @@ SR 是需求范围、责任、依赖与验收条件的权威记录。Issue 是�
 - main Pages 静态预览部署：[Run #47064108788](https://github.com/odango-chan/dsh-skill-studio/actions/runs/47064108788)
 - 完整 POC Issue：[ #3](https://github.com/odango-chan/dsh-skill-studio/issues/3)，仍 OPEN
 - SR-001～SR-010 均保持 DRAFT；AC 不因 POC 局部 PASS 自动完成。
-- CA 模式功能级详细设计见 [FD 总索引](../FD/FD%20总索引.md)，IR-008 为其上游需求意图。
+- CA 模式功能级详细设计见 [F04 CA Mode Authoring System](../FD/F04%20CA%20Mode%20Authoring%20System.md)，IR-008 为其上游需求意图。
 
 ## 修订记录
 
@@ -48,3 +48,4 @@ SR 是需求范围、责任、依赖与验收条件的权威记录。Issue 是�
 |---|---|---|---|---|---|---|
 | 2026-12-03 | 0.2.0 | GPT-6.2 | 状态统计、SR 清单、实施证据 | 回填 PR #4/#5 和静态 Pages 部署，并区分局部 POC 与正式 SR 验收 | 修正初始化时“无产品实现证据”的过期说明 | PR #4、#5；Run #47064108788 |
 | 2026-12-03 | 0.3.0 | GPT-6.2 | SR-009、SR-010 | 新增 CA 作者引擎及公共知识/提示词/工具需求 | 将 CA 模式从 Preset 注册拆成可设计、可验收的产品能力 | IR-008；FD-001～FD-009 |
+| 2026-12-03 | 0.3.1 | Codex | 功能设计追踪 | 按一级功能回链对应设计 | 与功能树编号及名称一致 | PR #7 |
