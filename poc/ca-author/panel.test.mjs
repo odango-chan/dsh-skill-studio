@@ -366,6 +366,7 @@ test('the CA Agent preset exposes the bundled authoring Skill through DSH native
   assert.match(skill, /Dynamic mode/);
   assert.match(skill, /DSH-native file operations/);
   assert.deepEqual(JSON.parse(hostManifest).files, ['index.js', 'skills/**']);
+  assert.match(packer, /manifest\.files = \['lib\/index\.js', 'skills\/\*\*'\]/);
   assert.match(packer, /join\(sourcePackage, 'skills'\)/);
   const clientSource = await readFile(new URL('./client/client.js', import.meta.url), 'utf8');
   assert.match(clientSource, /renderFactorySlot\('sidebar\.files\.tree'/);
