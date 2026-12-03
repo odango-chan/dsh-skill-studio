@@ -1,6 +1,6 @@
 # FD-001：CA 模式总体功能设计
 
-> 版本：0.1.0 · 状态：DRAFT（待评审）· 日期：2026-12-03  
+> 版本：0.1.1 · 状态：DRAFT（待评审）· 日期：2026-12-03  
 > 上游：IR-008、IR-001、IR-004  
 > 关联：SR-005、SR-009、SR-010  
 > 详细子设计：[FD 总索引](FD%20总索引.md)
@@ -105,7 +105,7 @@ CA 模式必须运行在 DSH 原生 Agent 中。任务提示词可以分阶段�
 - 只有会改变行为、安全边界、Capability 选择或副作用的关键未知项才询问用户。
 - 一次只提出一个最重要的澄清问题；可从可靠 Schema、项目配置和已验证示例中补齐的信息不再询问。
 - 生成内容先写入用户指定或默认的项目级 Skill 目录；不得静默覆盖旧文件。
-- 文件写入、执行和 Procedure 晋级使用 DSH 原生权限与审批。
+- 文件写入沿用 SR-005 的 DSH 原生权限与审批。执行另经 SR-006 的 Host / Runtime 信任与授权门禁。Procedure 晋级须经用户单独发起并明确批准持久写入。
 - 结果必须说明哪些文件已生成、采用哪种执行模式、哪些检查实际运行、哪些尚未验证。
 
 ## 6. 最小可用交付物
@@ -122,22 +122,7 @@ when.py、contract.py 和 Procedure 装饰器的最终要求以中央 CA Skill /
 
 ## 7. 质量状态
 
-作者流程不得只提供一个模糊的“成功”标签。至少区分：
-
-| 状态维度 | 含义 |
-|---|---|
-| SPEC_DRAFT | SKILL.md 已生成，尚未完成规范检查 |
-| AUTHORING_READY | DSH 可发现 Skill，SKILL.md 规范有效，必要知识与工具依赖可解析；仅表示作者说明可用，不代表 Python 可执行 |
-| DYNAMIC_EXECUTION_READY | 目标 Host / Runtime 有正式动态执行入口，且本次输入、代码快照、授权和信任门禁已具备；不代表执行成功 |
-| SPEC_VALID | 元数据、结构、必需语义和引用检查通过 |
-| DYNAMIC_READY | 本次动态路径所需上下文、工具和信任条件已满足；不代表临时代码已执行 |
-| PROCEDURE_CANDIDATE | 持久 Procedure 已生成或修改，尚未验证 |
-| PROCEDURE_TESTED | 适用静态检查和 Skill-local tests 已通过 |
-| RUNTIME_VERIFIED | 在指定 Runtime / Host / Provider 版本下真实验证通过 |
-| DETERMINISTIC_READY | 持久 Procedure 与 SKILL.md 一致，测试及目标 Runtime 验证满足确定性调用要求 |
-| BLOCKED / UNKNOWN | 关键依赖、事实或结果不可确定，不能宣称可用 |
-
-“可用 Skill”必须说明是 AUTHORING_READY、DYNAMIC_EXECUTION_READY 还是 DETERMINISTIC_READY；不能只显示一个笼统的 Ready。AUTHORING_READY 不等于能执行 Python。动态执行当前因缺少正式 Host / Runtime 临时执行入口和隔离边界而不能被认定为已可用。
+就绪、验证和运行状态以 [FD-008](FD-008-验证修复与交付证据.md#6-可用状态的表达) 为准。交付分别报告 AUTHORING_READY、DYNAMIC_EXECUTION_READY 和 DETERMINISTIC_READY。当前动态执行为 BLOCKED。
 
 这些是设计中的状态维度，不意味着必须新增一套数据库状态机。可以由 DSH 工具结果、源码版本和证据计算展示。
 
@@ -168,7 +153,7 @@ when.py、contract.py 和 Procedure 装饰器的最终要求以中央 CA Skill /
 5. 有已验证 Procedure 的 Skill 直接走确定性路径，不重复生成代码。
 6. 用户明确要求固化时，CA 生成持久 Procedure、测试并走验证门禁。
 7. 生成或测试失败时，CA 根据真实工具输出修复；未执行的 Runtime 验证保持 NOT_RUN。
-8. 所有文件修改、执行和晋级都经过 DSH 原生审批；结果可追溯到源码版本和验证证据。
+8. 文件修改、执行和晋级分别满足 §5 的授权边界；结果可追溯到源码版本和验证证据。
 
 ## 11. 关联设计
 
@@ -186,3 +171,4 @@ when.py、contract.py 和 Procedure 装饰器的最终要求以中央 CA Skill /
 | 日期 | 版本 | 修订者/模型 | 修改 | 原因 | 关联 |
 |---|---|---|---|---|---|
 | 2026-12-03 | 0.1.0 | GPT-6.2 | 建立 CA 模式端到端功能设计，明确动态执行、确定性执行和 Procedure 晋级 | 将 CA 模式从简单 Agent Preset 提升为完整作者能力 | IR-008；SR-009、010 |
+| 2026-12-03 | 0.1.1 | Codex | 引用统一就绪定义，明确执行与晋级授权 | 对齐 SR-005 / SR-006 | PR #6 |

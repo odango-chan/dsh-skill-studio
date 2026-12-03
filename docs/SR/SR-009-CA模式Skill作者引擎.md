@@ -1,6 +1,6 @@
 # SR-009：CA 模式 Skill 作者引擎
 
-> 版本：0.1.0 · 状态：DRAFT · 创建日期：2026-12-03  
+> 版本：0.1.1 · 状态：DRAFT · 创建日期：2026-12-03  
 > 上游 IR：IR-008 · 设计依据：FD-001、FD-002、FD-003、FD-004、FD-008、FD-009  
 > 关联 SR：SR-002、SR-005、SR-006、SR-008  
 > 目标仓：odango-chan/dsh-skill-studio
@@ -54,14 +54,14 @@
 - **AC-009-02：上下文与复用。** CA 能发现当前 Workspace、项目约定和已有 Skill，并在复用、修改、新建之间给出有依据的选择。
 - **AC-009-03：必要澄清。** 可由可靠上下文补齐的信息不重复询问；关键未知项一次只提出一个最重要的问题。
 - **AC-009-04：SKILL.md 生成。** 生成的 SKILL.md 满足当前 DSH / CA frontmatter 和内容规范；引用的 Schema、Capability 和示例可追溯；未知项明确标记。
-- **AC-009-05：动态执行。** 仅有 SKILL.md 的 Skill 能按目标设计为本次调用生成临时 Python；临时代码默认不覆盖持久 Procedure，并与本次输入、知识来源、授权和执行证据关联。Runtime / Host 未提供正式动态执行入口时，状态为 NOT_AVAILABLE / BLOCKED。
+- **AC-009-05：动态执行。** 仅有 SKILL.md 的 Skill 能按目标设计为本次调用生成临时 Python；临时代码默认不覆盖持久 Procedure，并与本次输入、知识来源、授权和执行证据关联。正式动态执行 API 或所需隔离缺失时，动态执行为 BLOCKED。当前基线即处于该状态。
 - **AC-009-06：确定性执行。** 对已验证的持久 Procedure，调用路径直接执行现有实现，不在每次调用时重新生成 Python；源码或契约变化后按规则重新验证。
-- **AC-009-07：Procedure 晋级。** 用户明确要求固化时，CA 能生成持久 Procedure 和必要测试，完成审查、用户批准和验证；未通过验证不得标记为确定性可用。
+- **AC-009-07：Procedure 晋级。** 用户单独发起晋级后，CA 生成 Procedure 候选和必要测试，完成审查和验证，并在用户明确批准后持久写入。以实际写入版本的验证证据判定确定性就绪。
 - **AC-009-08：验证闭环。** CA 能根据实际工具结果进行有界修复；未运行的测试或 Runtime 检查保持 NOT_RUN。
 - **AC-009-09：语义一致。** SKILL.md 与 Procedure 的输入、输出、前置条件、Operation、Observation、Postcondition、副作用和失败行为一致；未知事实不被猜测。
 - **AC-009-10：安全和审批。** 文件写入、命令执行和 Python 运行均经过 DSH 原生授权；不宣称未存在的 OS 沙箱。
 - **AC-009-11：交付报告。** 用户能区分 SKILL.md 已生成、动态代码本次运行、Procedure 已测试和 Runtime 已验证等不同结果。
-- **AC-009-12：可用状态。** 用户能区分 AUTHORING_READY（可被 DSH 发现和理解）、DYNAMIC_EXECUTION_READY（动态执行入口与信任门禁可用）和 DETERMINISTIC_READY（持久 Procedure 已验证）；不得以单一 Ready 标签混淆。
+- **AC-009-12：可用状态。** 用户能按 [FD-008](../FD/FD-008-验证修复与交付证据.md) 区分 AUTHORING_READY、DYNAMIC_EXECUTION_READY 和 DETERMINISTIC_READY，并看到各自的证据或阻塞。
 
 ## 依赖
 
@@ -85,10 +85,11 @@
 
 ## 证据
 
-设计依据：FD-001～FD-004、FD-008、FD-009；实现 Issue / PR / Commit 未创建；全部 AC 为 NOT_RUN；SR 状态保持 DRAFT。
+设计 PR：[PR #6](https://github.com/odango-chan/dsh-skill-studio/pull/6)。设计依据：FD-001～FD-004、FD-008、FD-009；实现 Issue / PR / Commit 未创建；全部 AC 为 NOT_RUN；SR 状态保持 DRAFT。
 
 ## 修订记录
 
 | 日期 | 版本 | 修改 | 原因 | 关联 |
 |---|---|---|---|---|
 | 2026-12-03 | 0.1.0 | 建立 CA 模式 Skill 作者引擎需求和验收条件 | 将少量提示词生成可用 Skill 定义为核心产品能力 | IR-008；FD-001～FD-009 |
+| 2026-12-03 | 0.1.1 | 明确动态阻塞、晋级审批和就绪判据 | 对齐 FD-004、FD-008 和 SR-006 | PR #6 |

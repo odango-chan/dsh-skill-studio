@@ -1,6 +1,6 @@
 # SR-010：CA 作者知识、提示词与工具体系
 
-> 版本：0.1.0 · 状态：DRAFT · 创建日期：2026-12-03  
+> 版本：0.1.1 · 状态：DRAFT · 创建日期：2026-12-03  
 > 上游 IR：IR-008 · 设计依据：FD-001、FD-005、FD-006、FD-007、FD-009  
 > 关联 SR：SR-001、SR-005、SR-006、SR-009  
 > 目标仓：odango-chan/dsh-skill-studio
@@ -89,10 +89,11 @@
 
 ## 证据
 
-设计依据：FD-005、FD-006、FD-007、FD-009；实现 Issue / PR / Commit 未创建；全部 AC 为 NOT_RUN；SR 状态保持 DRAFT。
+设计 PR：[PR #6](https://github.com/odango-chan/dsh-skill-studio/pull/6)。设计依据：FD-005、FD-006、FD-007、FD-009；实现 Issue / PR / Commit 未创建；全部 AC 为 NOT_RUN；SR 状态保持 DRAFT。
 
 ## 修订记录
 
 | 日期 | 版本 | 修改 | 原因 | 关联 |
 |---|---|---|---|---|
 | 2026-12-03 | 0.1.0 | 建立公共知识、Prompt Library 和 CA 语义工具体系需求 | 为少量提示词生成可用 Skill 提供权威知识和执行工具 | IR-008；FD-001、FD-005～FD-007、FD-009 |
+| 2026-12-03 | 0.1.1 | 回链设计 PR | 区分设计与实施追踪 | PR #6 |

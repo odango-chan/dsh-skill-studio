@@ -1,6 +1,6 @@
 # SR-005：DSH Agent 辅助编写
 
-> 版本：0.1.5 · 状态：DRAFT · 创建日期：2026-12-02  
+> 版本：0.1.6 · 状态：DRAFT · 创建日期：2026-12-02  
 > 上游 IR：IR-001、IR-004 · 设计依据：总体架构 §5  
 > 目标仓：odango-chan/dsh-skill-studio
 
@@ -38,7 +38,7 @@ SR-001 DSH Plugin Host/Client、SR-002 Workspace/Source 编辑，以及固定版
 
 - PR [#4](https://github.com/odango-chan/dsh-skill-studio/pull/4) / [#5](https://github.com/odango-chan/dsh-skill-studio/pull/5) 已将 CA 模式 Agent Preset 和随包 ca-skill-author Skill 放入 DSH Bundle。
 - Native DSH Profile smoke 在 Settings → Agent presets 中确认 CA 模式可见；Preset 使用 DSH 原生 file、terminal、Skill 和 permission tools，不建立第二个 Agent Loop。
-- 随包 ca-skill-author 已描述确定性 Procedure 复用和动态生成/优化 scripts/procedure.py 两条作者路径。
+- 随包 ca-skill-author 的 POC 提示词将生成或优化持久 scripts/procedure.py 称为“动态”；实施前须按 [FD-004](../FD/FD-004-PythonProcedure生成与维护.md) 更正。Preset 注册 smoke 只验证打包和注册。
 - 当前 smoke 不使用真实模型凭据，也没有证明 Agent 对用户 Workspace 进行真实多文件修改、审批拒绝、文件版本冲突或编辑器 dirty-buffer 同步。上述 AC 仍 NOT_RUN。
 - PR 最终 Head workflow [#47063200785](https://github.com/odango-chan/dsh-skill-studio/actions/runs/47063200785) SUCCESS。
 
@@ -54,3 +54,4 @@ SR-001 DSH Plugin Host/Client、SR-002 Workspace/Source 编辑，以及固定版
 | 2026-12-02 | 0.1.3 | Codex | 范围、边界、AC | 明确原生权限模式、默认选项和验收路径 | 与固定 DSH 版本的实际写权限一致 | PR #2 |
 | 2026-12-03 | 0.1.4 | GPT-6.2 | POC 证据 | 回填 CA Mode Preset / ca-skill-author 打包和 native smoke 证据 | 区分 Preset 注册与真实模型驱动改写 | PR #4、#5；Run #47063200785 |
 | 2026-12-03 | 0.1.5 | GPT-6.2 | 范围、依赖 | 将 DSH 宿主集成与 CA 作者功能设计分离，回链 IR-008 / SR-009 / SR-010 | 防止 SR-005 同时承担 Agent 宿主和完整作者引擎设计 | FD-001～FD-009 |
+| 2026-12-03 | 0.1.6 | Codex | POC 证据 | 标记旧 Prompt 的动态语义偏差 | 防止将注册证据误作动态执行验收 | PR #6 |
