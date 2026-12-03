@@ -8,6 +8,9 @@ window.__ModuleLoader__.load({
     const PAGE_LINES = 1000;
     const MAX_FILE_LINES = 20000;
     const METADATA_LINES = 200;
+    const MAX_DIRECTORIES = 2000;
+    const MAX_DIRECTORY_ENTRIES = 20000;
+    const MAX_DIRECTORY_DEPTH = 16;
 
     function errorMessage(error) {
       const code = typeof error?.code === 'string' ? error.code + ': ' : '';
@@ -28,7 +31,8 @@ window.__ModuleLoader__.load({
 
     function safeWorkspacePath(path) {
       if (typeof path !== 'string' || path.length === 0 || path.startsWith('/')
-        || path.includes('\\') || path.includes('\0') || /^[a-z]:/i.test(path)) {
+        || path === '~' || path.startsWith('~/') || path.includes('\\')
+        || path.includes('\0') || /^[a-z]:/i.test(path)) {
         throw new Error('Refusing a path that is not workspace-relative');
       }
       const segments = path.split('/');
@@ -102,7 +106,7 @@ window.__ModuleLoader__.load({
       ));
       if (typeof page.text !== 'string' || !Number.isSafeInteger(page.lines)
         || page.lines < 0 || page.lines > limit || typeof page.eof !== 'boolean'
-        || page.offset !== offset) {
+        || typeof page.version !== 'string' || page.offset !== offset) {
         throw new Error('DSH returned an invalid text page for ' + safePath);
       }
       return page;
@@ -113,13 +117,18 @@ window.__ModuleLoader__.load({
       const pages = [];
       let offset = 1;
       let totalLines = 0;
+      let version;
       for (;;) {
         const remaining = maxLines - totalLines;
         if (remaining <= 0) throw new Error('File exceeds the preview limit of ' + maxLines + ' lines');
         const page = await readPage(remote, sessionId, safePath, signal, offset, Math.min(PAGE_LINES, remaining));
+        if (version === undefined) version = page.version;
+        else if (page.version !== version) {
+          throw new Error('File changed while reading ' + safePath + '; reopen it for a consistent preview');
+        }
         if (page.lines > 0) pages.push(page.text);
         totalLines += page.lines;
-        if (page.eof) return pages.join('\n');
+        if (page.eof) return pages.join('\\n');
         if (page.lines === 0) throw new Error('DSH returned a text page with no progress for ' + safePath);
         offset += page.lines;
       }
@@ -141,26 +150,126 @@ window.__ModuleLoader__.load({
       return output;
     }
 
-    function searchRequest(query) {
-      return {
-        query,
-        excludedPaths: [],
-        includeHidden: true,
-        respectGitignore: false,
-      };
+    function childWorkspacePath(directory, name) {
+      if (typeof name !== 'string' || name.length === 0 || name === '.' || name === '..'
+        || name.includes('/') || name.includes('\\\\') || name.includes('\\0')) {
+        throw new Error('DSH returned an invalid workspace directory entry');
+      }
+      return safeWorkspacePath(directory ? directory + '/' + name : name);
+    }
+
+    async function listDirectory(remote, sessionId, path, signal) {
+      const listing = unwrapRemote(await remote.workspaceFiles.list(sessionId, path, signal));
+      if (typeof listing.path !== 'string' || !Array.isArray(listing.entries)
+        || typeof listing.truncated !== 'boolean') {
+        throw new Error('DSH returned an invalid Workspace directory listing for ' + path);
+      }
+      if (listing.path !== '') safeWorkspacePath(listing.path);
+      return listing;
+    }
+
+    async function walkFiles(remote, sessionId, rootDirectory, signal) {
+      const initialPath = rootDirectory || '.';
+      const queue = [{ path: initialPath, depth: 0 }];
+      const visited = new Set([initialPath]);
+      const files = new Set();
+      let directoryCount = 0;
+      let entryCount = 0;
+      let truncated = false;
+      let incomplete = false;
+
+      while (queue.length > 0) {
+        if (signal.aborted) throw signal.reason || new Error('Operation aborted');
+        const remainingDirectories = MAX_DIRECTORIES - directoryCount;
+        if (remainingDirectories <= 0) {
+          truncated = true;
+          break;
+        }
+        const batch = queue.splice(0, Math.min(4, remainingDirectories));
+        directoryCount += batch.length;
+        const results = await mapLimit(batch, 4, async (directory) => {
+          try {
+            return {
+              directory,
+              listing: await listDirectory(remote, sessionId, directory.path, signal),
+            };
+          } catch (error) {
+            if (signal.aborted) throw error;
+            return { directory, error };
+          }
+        }, signal);
+
+        const nextDirectories = [];
+        for (const result of results) {
+          if (result.error) {
+            if (result.directory.depth === 0) throw result.error;
+            incomplete = true;
+            continue;
+          }
+
+          const listing = result.listing;
+          const canonicalDirectory = listing.path;
+          if (rootDirectory && canonicalDirectory !== rootDirectory
+            && !canonicalDirectory.startsWith(rootDirectory + '/')) {
+            incomplete = true;
+            continue;
+          }
+          if (listing.truncated) truncated = true;
+
+          for (const entry of listing.entries) {
+            entryCount += 1;
+            if (entryCount > MAX_DIRECTORY_ENTRIES) {
+              truncated = true;
+              break;
+            }
+            if (!entry || (entry.type !== 'file' && entry.type !== 'directory')
+              || typeof entry.name !== 'string') {
+              incomplete = true;
+              continue;
+            }
+            let path;
+            try {
+              path = childWorkspacePath(canonicalDirectory, entry.name);
+            } catch {
+              incomplete = true;
+              continue;
+            }
+            if (rootDirectory && path !== rootDirectory && !path.startsWith(rootDirectory + '/')) {
+              incomplete = true;
+              continue;
+            }
+            if (entry.type === 'file') {
+              files.add(path);
+              continue;
+            }
+            if (result.directory.depth >= MAX_DIRECTORY_DEPTH) {
+              truncated = true;
+              continue;
+            }
+            if (!visited.has(path)) {
+              visited.add(path);
+              nextDirectories.push({ path, depth: result.directory.depth + 1 });
+            }
+          }
+          if (entryCount > MAX_DIRECTORY_ENTRIES) break;
+        }
+        queue.push(...nextDirectories);
+        if (entryCount > MAX_DIRECTORY_ENTRIES) break;
+      }
+
+      if (queue.length > 0) truncated = true;
+      return { files: [...files], truncated, incomplete };
     }
 
     async function discoverSkills(remote, sessionId, signal) {
-      const answer = unwrapRemote(await remote.workspaceFiles.search(
-        sessionId, searchRequest('SKILL.md'), signal,
-      ));
-      if (!Array.isArray(answer.matches)) throw new Error('DSH returned an invalid Skill search result');
-      const paths = [...new Set(answer.matches
-        .filter((match) => match && match.type === 'file' && typeof match.path === 'string'
-          && basename(match.path) === 'SKILL.md')
-        .flatMap((match) => {
-          try { return [safeWorkspacePath(match.path)]; } catch { return []; }
-        }))];
+      const walked = await walkFiles(remote, sessionId, '', signal);
+      const paths = walked.files
+        .filter((path) => basename(path).toLowerCase() === 'skill.md')
+        .sort((left, right) => {
+          const a = left.toLowerCase();
+          const b = right.toLowerCase();
+          return a < b ? -1 : a > b ? 1 : left < right ? -1 : left > right ? 1 : 0;
+        });
       const limited = paths.slice(0, MAX_SKILLS);
       const skills = await mapLimit(limited, 4, async (path) => {
         const directory = directoryOf(path);
@@ -187,45 +296,21 @@ window.__ModuleLoader__.load({
       });
       return {
         skills,
-        truncated: answer.truncated === true || paths.length > MAX_SKILLS,
-        incomplete: answer.incomplete === true,
+        truncated: walked.truncated || paths.length > MAX_SKILLS,
+        incomplete: walked.incomplete,
       };
     }
 
     async function listSkillFiles(remote, sessionId, skill, signal) {
       const skillPath = safeWorkspacePath(skill.path);
-      if (basename(skillPath) !== 'SKILL.md' || directoryOf(skillPath) !== skill.directory) {
+      if (basename(skillPath).toLowerCase() !== 'skill.md' || directoryOf(skillPath) !== skill.directory) {
         throw new Error('Invalid Skill identity');
       }
-      const directory = skill.directory;
-      const query = directory ? directory + '/' : '/';
-      const answer = unwrapRemote(await remote.workspaceFiles.search(
-        sessionId, searchRequest(query), signal,
-      ));
-      if (!Array.isArray(answer.matches)) throw new Error('DSH returned an invalid Skill file search result');
-      const paths = new Set([skillPath]);
-      for (const match of answer.matches) {
-        if (!match || match.type !== 'file' || typeof match.path !== 'string') continue;
-        try {
-          const path = safeWorkspacePath(match.path);
-          if (directory ? path.startsWith(directory + '/') : path.includes('/')) paths.add(path);
-        } catch {
-          // Ignore malformed or escaping paths returned by discovery.
-        }
-      }
-      let rootTruncated = false;
-      if (!directory) {
-        const root = unwrapRemote(await remote.workspaceFiles.list(sessionId, '.', signal));
-        rootTruncated = root.truncated === true;
-        for (const entry of root.entries || []) {
-          if (entry && entry.type === 'file' && typeof entry.name === 'string') {
-            try { paths.add(safeWorkspacePath(entry.name)); } catch { /* Skip unsafe names. */ }
-          }
-        }
-      }
+      const walked = await walkFiles(remote, sessionId, skill.directory, signal);
+      const paths = new Set([skillPath, ...walked.files]);
       const files = [...paths].map((path) => ({
         path,
-        relativePath: directory ? path.slice(directory.length + 1) : path,
+        relativePath: skill.directory ? path.slice(skill.directory.length + 1) : path,
       })).sort((left, right) => {
         if (left.path === skillPath) return -1;
         if (right.path === skillPath) return 1;
@@ -234,13 +319,11 @@ window.__ModuleLoader__.load({
         if (leftDepth !== rightDepth) return leftDepth - rightDepth;
         const a = left.relativePath.toLowerCase();
         const b = right.relativePath.toLowerCase();
-        return a < b ? -1 : a > b ? 1 : left.relativePath < right.relativePath ? -1 : left.relativePath > right.relativePath ? 1 : 0;
+        return a < b ? -1 : a > b ? 1
+          : left.relativePath < right.relativePath ? -1
+            : left.relativePath > right.relativePath ? 1 : 0;
       });
-      return {
-        files,
-        truncated: answer.truncated === true || rootTruncated,
-        incomplete: answer.incomplete === true,
-      };
+      return { files, truncated: walked.truncated, incomplete: walked.incomplete };
     }
 
     async function readSkillFile(remote, sessionId, skill, path, signal) {
