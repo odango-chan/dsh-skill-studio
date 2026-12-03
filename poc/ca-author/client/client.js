@@ -504,9 +504,9 @@ window.__ModuleLoader__.load({
     });
 
     function WorkspaceExplorer({
-      sessionId, cwd, discoverSkills, listWorkspaceDirectory, readWorkspaceFile, useSessions, renderFactorySlot,
+      sessionId, cwd, discoverSkills, listWorkspaceDirectory, readWorkspaceFile, renderFactorySlot,
     }) {
-      const currentCwd = useSessions((sessions) => sessions.byId[sessionId]?.cwd);
+      const currentCwd = cwd;
       const [skillsState, setSkillsState] = useState({ status: 'loading' });
       const [entries, setEntries] = useState([]);
       const [expanded, setExpanded] = useState([]);
@@ -688,7 +688,8 @@ window.__ModuleLoader__.load({
             : null,
           packageButtons.length > 0 ? createElement('div', { 'aria-label': 'Package directories', style: { marginTop: '0.55rem' } }, ...packageButtons) : null),
         createElement('div', { style: { minHeight: 0, flex: '1 1 auto', display: 'flex', flexDirection: 'column', padding: '0.85rem 1rem', overflow: 'hidden' } },
-          createElement('h2', { style: { margin: '0 0 0.6rem', fontSize: '1rem' } }, 'Workspace'),
+          createElement('h2', { style: { margin: '0 0 0.25rem', fontSize: '1rem' } }, 'Workspace'),
+          createElement('p', { style: { margin: '0 0 0.6rem', opacity: 0.65, fontSize: '0.75rem', overflowWrap: 'anywhere' } }, currentCwd || 'Working directory unavailable'),
           createElement('div', { style: { minHeight: 0, flex: '1 1 auto', overflow: 'auto' } }, tree))),
       createElement('section', {
         'aria-label': 'Source',
@@ -728,7 +729,6 @@ window.__ModuleLoader__.load({
             discoverSkills,
             listWorkspaceDirectory,
             readWorkspaceFile,
-            useSessions,
             renderFactorySlot,
           })
           : createElement('p', { style: { padding: '1.25rem' } }, 'Open a DSH workspace session to browse its Skills.'),
