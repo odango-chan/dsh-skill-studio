@@ -41,10 +41,9 @@ try {
   // until the dialog has actually released the application root.
   await page.waitForSelector('[class*="frame"]', { timeout: 30000 });
   const welcome = page.getByRole('dialog', { name: 'Preview Notice', exact: true });
-  if (await welcome.count()) {
-    await welcome.getByRole('button', { name: 'Continue', exact: true }).click({ timeout: 30000 });
-    await welcome.waitFor({ state: 'detached', timeout: 30000 });
-  }
+  await welcome.waitFor({ state: 'visible', timeout: 30000 });
+  await welcome.getByRole('button', { name: 'Continue', exact: true }).click({ timeout: 30000 });
+  await welcome.waitFor({ state: 'detached', timeout: 30000 });
   await page.waitForFunction(() => {
     const root = document.getElementById('root');
     return root !== null && !root.inert;
