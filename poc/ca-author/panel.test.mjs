@@ -32,9 +32,10 @@ test('the Client factory registers matching sidebar and main panel ids', async (
   const slots = [];
   const sessionSource = { getSnapshot: () => ({ key: undefined }) };
   const reads = [];
+  let readResult = { ok: true, value: { text: 'sample', lines: 1, eof: true } };
   client.apply({
     uiSession: { adapter: { current: sessionSource } },
-    remote: { workspaceFiles: { read: (...args) => { reads.push(args); return { text: 'sample', lines: 1, eof: true }; } } },
+    remote: { workspaceFiles: { read: (...args) => { reads.push(args); return readResult; } } },
     effect: (register) => { for (const attach of register()) attach(); },
     slots: {
       inject: (name, attach) => () => attach(),
@@ -60,5 +61,15 @@ test('the Client factory registers matching sidebar and main panel ids', async (
   assert.equal(reads.length, 1);
   assert.equal(reads[0][0], 'selected-session');
   assert.equal(reads[0][1], '.agents/skills/ca-author-echo/SKILL.md');
+  assert.equal(reads[0][2].offset, 1);
   assert.equal(reads[0][3], signal);
+
+  readResult = {
+    ok: false,
+    error: { code: 'workspace-file/not-found', message: 'SKILL.md is missing' },
+  };
+  await assert.rejects(
+    props.readSkill('selected-session', signal),
+    /workspace-file\/not-found: SKILL.md is missing/,
+  );
 });
