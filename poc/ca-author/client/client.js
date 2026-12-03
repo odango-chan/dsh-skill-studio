@@ -333,7 +333,7 @@ window.__ModuleLoader__.load({
     async function readSkillFile(remote, sessionId, skill, path, signal) {
       const skillPath = safeWorkspacePath(skill.path);
       const safePath = safeWorkspacePath(path);
-      if (basename(skillPath) !== 'SKILL.md' || directoryOf(skillPath) !== skill.directory
+      if (basename(skillPath).toLowerCase() !== 'skill.md' || directoryOf(skillPath) !== skill.directory
         || (skill.directory && !safePath.startsWith(skill.directory + '/'))) {
         throw new Error('Refusing to read a file outside the selected Skill directory');
       }
@@ -402,7 +402,7 @@ window.__ModuleLoader__.load({
           ? createElement('p', { role: 'status' }, 'The file list is truncated; some files are not shown.')
           : null,
         filesState.status === 'ready' && filesState.value.incomplete
-          ? createElement('p', { role: 'status' }, 'The file listing may be incomplete.')
+          ? createElement('p', { role: 'status' }, 'The file listing may be incomplete because one or more directories could not be read.')
           : null,
         createElement('h3', { 'data-selected-file-path': activeFile }, activeRelativePath),
         sourceState.status === 'loading' ? createElement('p', { role: 'status' }, 'Loading file…') : null,
@@ -467,10 +467,10 @@ window.__ModuleLoader__.load({
           ? createElement('ul', { 'aria-label': 'Skill list', style: { listStyle: 'none', padding: 0 } }, ...skillButtons)
           : null,
         state.status === 'ready' && state.value.truncated
-          ? createElement('p', { role: 'status' }, 'The Skill list reached its result limit; narrow the Workspace to see more.')
+          ? createElement('p', { role: 'status' }, 'Skill discovery reached a safety limit; some Skills may not be shown.')
           : null,
         state.status === 'ready' && state.value.incomplete
-          ? createElement('p', { role: 'status' }, 'Skill discovery may be incomplete because directory traversal reached a limit or a directory could not be read.')
+          ? createElement('p', { role: 'status' }, 'Some Workspace directories could not be read; the Skill list may be incomplete.')
           : null,
         selectedSkill
           ? createElement(SkillDetail, { key: selectedSkill.path, sessionId, skill: selectedSkill, listFiles, readFile })

@@ -45,6 +45,7 @@ test('the Client discovers and browses Skills using native Workspace directory l
   });
   const echoSkillPath = '.agents/skills/ca-author-echo/SKILL.md';
   const transferSkillPath = '.agents/skills/ca-author-transfer/SKILL.md';
+  const lowerSkillPath = '.agents/skills/ca-author-lower/skill.md';
   const echoProcedurePath = '.agents/skills/ca-author-echo/scripts/procedure.py';
   const echoResourcePath = '.agents/skills/ca-author-echo/resources/README.md';
   const transferResourcePath = '.agents/skills/ca-author-transfer/resources/manifest.json';
@@ -65,6 +66,14 @@ test('the Client discovers and browses Skills using native Workspace directory l
     '---',
     '',
     '# Transfer Skill',
+  ].join('\n');
+  const lowerSkill = [
+    '---',
+    'name: zz-lower-case',
+    'description: A lowercase skill.md fixture.',
+    '---',
+    '',
+    '# Lowercase Skill',
   ].join('\n');
 
   const directoryAnswers = {
@@ -90,6 +99,7 @@ test('the Client discovers and browses Skills using native Workspace directory l
       truncated: false,
       entries: [
         { name: 'ca-author-echo', type: 'directory' },
+        { name: 'ca-author-lower', type: 'directory' },
         { name: 'ca-author-transfer', type: 'directory' },
       ],
     },
@@ -111,6 +121,11 @@ test('the Client discovers and browses Skills using native Workspace directory l
       path: '.agents/skills/ca-author-echo/scripts',
       truncated: false,
       entries: [{ name: 'procedure.py', type: 'file' }],
+    },
+    '.agents/skills/ca-author-lower': {
+      path: '.agents/skills/ca-author-lower',
+      truncated: false,
+      entries: [{ name: 'skill.md', type: 'file' }],
     },
     '.agents/skills/ca-author-transfer': {
       path: '.agents/skills/ca-author-transfer',
@@ -135,6 +150,7 @@ test('the Client discovers and browses Skills using native Workspace directory l
   const sourceByPath = new Map([
     [echoSkillPath, echoSkill],
     [transferSkillPath, transferSkill],
+    [lowerSkillPath, lowerSkill],
     [echoProcedurePath, 'line one\nline two\nline three'],
     [echoResourcePath, '# Echo resources\nA related text asset.'],
     [transferResourcePath, '{\n  "mode": "chunked"\n}'],
@@ -218,12 +234,15 @@ test('the Client discovers and browses Skills using native Workspace directory l
     echoSkillPath,
     transferSkillPath,
     'SKILL.md',
+    lowerSkillPath,
   ]));
   assert.equal(discovered.skills[0].name, 'ca-author-echo');
   assert.equal(discovered.skills[0].description, 'A small Python Skill sample for testing Workspace browsing.');
   assert.equal(discovered.skills[1].name, 'ca-author-transfer');
   assert.equal(discovered.skills[1].description, 'A second Skill ignored by .gitignore to test discovery.');
   assert.equal(discovered.skills[2].name, 'root-skill');
+  assert.equal(discovered.skills[3].name, 'zz-lower-case');
+  assert.equal(discovered.skills[3].description, 'A lowercase skill.md fixture.');
   assert.equal(discovered.truncated, false);
   assert.equal(discovered.incomplete, false);
   assert.ok(listCalls.some((call) => call.path === '.agents'));
@@ -252,6 +271,11 @@ test('the Client discovers and browses Skills using native Workspace directory l
     transferSkillPath,
     transferResourcePath,
   ]));
+
+  const lower = discovered.skills[3];
+  const lowerFiles = await props.listSkillFiles('selected-session', lower, signal);
+  assert.equal(lowerFiles.files[0].path, lowerSkillPath);
+  assert.equal(await props.readSkillFile('selected-session', lower, lowerSkillPath, signal), lowerSkill);
 
   const rootSkill = discovered.skills[2];
   const rootFiles = await props.listSkillFiles('selected-session', rootSkill, signal);
