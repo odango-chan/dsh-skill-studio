@@ -1,4 +1,3 @@
-import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
@@ -10,7 +9,7 @@ if (!browserTools || !launchUrl || !bundlePath || !hostLogPath) {
 const { chromium } = createRequire(resolve(browserTools, 'package.json'))('playwright');
 
 function redactSecrets(value) {
-  return value.replace(/([?&]token=)[^&\\s]+/gi, '$1[REDACTED]');
+  return value.replace(/([?&]token=)[^&\s]+/gi, '$1[REDACTED]');
 }
 
 async function waitForLog(fragment, timeoutMs = 30000) {
@@ -21,7 +20,7 @@ async function waitForLog(fragment, timeoutMs = 30000) {
     await new Promise((resolveWait) => setTimeout(resolveWait, 100));
   }
   const log = await readFile(hostLogPath, 'utf8').catch(() => '');
-  throw new Error('Timed out waiting for Host log ' + JSON.stringify(fragment) + '\\n' + redactSecrets(log.slice(-6000)));
+  throw new Error('Timed out waiting for Host log ' + JSON.stringify(fragment) + '\n' + redactSecrets(log.slice(-6000)));
 }
 
 const browser = await chromium.launch();
@@ -32,7 +31,11 @@ try {
     if (message.type() === 'error') console.error('[native-profile console]', message.text().slice(0, 500));
   });
 
-  await page.goto(launchUrl, { waitUntil: 'domcontentloaded' });
+  try {
+    await page.goto(launchUrl, { waitUntil: 'domcontentloaded' });
+  } catch (error) {
+    throw new Error('Failed to open DSH Web launch URL: ' + redactSecrets(error instanceof Error ? error.message : String(error)));
+  }
   const continueButton = page.getByRole('button', { name: 'Continue', exact: true });
   if (await continueButton.count()) await continueButton.click({ timeout: 30000 });
   const panels = page.getByRole('navigation', { name: 'Global panels' });
