@@ -42,6 +42,11 @@ try {
   const transferSkillPath = '.agents/skills/ca-author-transfer/SKILL.md';
   const echoProcedurePath = '.agents/skills/ca-author-echo/scripts/procedure.py';
   const transferManifestPath = '.agents/skills/ca-author-transfer/resources/manifest.json';
+  const workspaceRoot = await page.locator('[data-workspace-explorer]').getAttribute('data-workspace-root');
+  if (!workspaceRoot) throw new Error('SKILL Studio did not expose the active Session Workspace root');
+  const treePath = (relative) => workspaceRoot.endsWith('/') || workspaceRoot.endsWith(String.fromCharCode(92))
+    ? workspaceRoot + relative
+    : workspaceRoot + '/' + relative;
 
   await page.locator('[data-skill-path="' + echoSkillPath + '"]').waitFor({ timeout: 30000 });
   await page.locator('[data-skill-path="' + transferSkillPath + '"]').waitFor({ timeout: 30000 });
@@ -60,13 +65,13 @@ try {
 
   await page.locator('[data-skill-path="' + echoSkillPath + '"]').click();
   await assertDisplayed(echoSkillPath, './sample/.agents/skills/ca-author-echo/SKILL.md');
-  await page.locator('[data-files-path="' + echoProcedurePath + '"] button').click();
-  await assertDisplayed(echoProcedurePath, './sample/.agents/skills/ca-author-echo/scripts/procedure.py');
+  await page.locator('[data-files-path="' + treePath(echoProcedurePath) + '"] button').click();
+  await assertDisplayed(treePath(echoProcedurePath), './sample/.agents/skills/ca-author-echo/scripts/procedure.py');
 
   await page.locator('[data-skill-path="' + transferSkillPath + '"]').click();
   await assertDisplayed(transferSkillPath, './sample/.agents/skills/ca-author-transfer/SKILL.md');
-  await page.locator('[data-files-path="' + transferManifestPath + '"] button').click();
-  await assertDisplayed(transferManifestPath, './sample/.agents/skills/ca-author-transfer/resources/manifest.json');
+  await page.locator('[data-files-path="' + treePath(transferManifestPath) + '"] button').click();
+  await assertDisplayed(treePath(transferManifestPath), './sample/.agents/skills/ca-author-transfer/resources/manifest.json');
 
   console.log('SKILL Studio browsed the Workspace with DSH's native FileTree and displayed SKILL.md, procedure.py and resource files in its Source pane.');
 } finally {
