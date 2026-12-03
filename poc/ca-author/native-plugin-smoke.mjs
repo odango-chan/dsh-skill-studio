@@ -44,6 +44,10 @@ try {
   await welcome.waitFor({ state: 'visible', timeout: 30000 });
   await welcome.getByRole('button', { name: 'Continue', exact: true }).click({ timeout: 30000 });
   await welcome.waitFor({ state: 'detached', timeout: 30000 });
+  await page.getByRole('button', { name: 'Add API Key', exact: true }).click({ timeout: 30000 });
+  const configureLater = page.getByRole('button', { name: 'Configure later', exact: true });
+  await configureLater.waitFor({ timeout: 30000 });
+  await configureLater.click();
   await page.waitForFunction(() => {
     const root = document.getElementById('root');
     return root !== null && !root.inert;
