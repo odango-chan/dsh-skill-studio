@@ -85,9 +85,9 @@ jobs:
           npm install --prefix "$GITHUB_WORKSPACE/poc/ca-author/bundle" --offline --ignore-scripts --no-package-lock --install-links
           tarball="$(npm pack "$GITHUB_WORKSPACE/poc/ca-author/bundle" --offline --silent --pack-destination "$RUNNER_TEMP")"
           test -f "$RUNNER_TEMP/$tarball"
-          export HOME="$RUNNER_TEMP/ca-author-home"
           export DSH_HOME="$RUNNER_TEMP/ca-author-dsh-home"
-          mkdir -p "$HOME" "$DSH_HOME"
+          export DSH_AGENTS_HOME="$RUNNER_TEMP/ca-author-agents-home"
+          mkdir -p "$DSH_HOME" "$DSH_AGENTS_HOME"
           log="$RUNNER_TEMP/ca-author-native-dsh.log"
           tools="$RUNNER_TEMP/ca-author-browser"
           pnpm dsh web --no-open --port 4174 >"$log" 2>&1 &
