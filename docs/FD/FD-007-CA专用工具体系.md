@@ -1,6 +1,6 @@
 # FD-007：CA 专用工具体系
 
-> 版本：0.1.0 · 状态：DRAFT · 日期：2026-12-03  
+> 版本：0.1.1 · 状态：DRAFT · 日期：2026-12-03  
 > 上游：IR-008、IR-001、IR-005 · 关联：SR-010、SR-005、SR-006
 
 ## 1. 目标
@@ -17,7 +17,7 @@
 | File read / write | 读取和修改 SKILL.md、Python、references、tests | 自有文件传输、Patch 和审批 |
 | Terminal / command execution | 在用户批准后运行项目标准检查 | 自建通用 shell 服务 |
 | Skill tools | 使用已安装 Skill 的说明和能力 | 复制 Skill loader |
-| Permission / Approval | 控制写入和执行 | 第二套权限界面 |
+| Permission / Approval | 管理 DSH 原生工具的写入与命令授权 | 第二套权限界面 |
 | Session / Chat / Tool results | 显示上下文和实际结果 | 第二个 Agent Loop |
 
 ### 2.2 CA 语义工具（需要设计和实现）
@@ -98,7 +98,7 @@ Capability 查询必须区分：
 - SBI Schema 查询返回正确版本和原始来源。
 - NAS / NGAP 查询定位 Codec contract。
 - Capability 查询区分标准存在、已实现和可调用。
-- 只读检索不会产生副作用；写入和执行走 DSH 权限。
+- 只读检索无写入或执行副作用。文件写入由 DSH 授权，正式 Runtime 验证另走 SR-006 的 Host 执行入口和门禁。
 - 工具不可用或来源冲突时返回明确状态，不由模型补造结果。
 - 不重复建设 DSH 已有文件、终端、会话和审批能力。
 
@@ -111,3 +111,4 @@ FD-005 公共知识；FD-006 Prompt；FD-008 验证修复。
 | 日期 | 版本 | 修改 | 原因 | 关联 |
 |---|---|---|---|---|
 | 2026-12-03 | 0.1.0 | 建立 CA 语义工具目录、契约、安全和实现优先级 | 让生成行为基于真实数据和权威契约 | IR-008；SR-010 |
+| 2026-12-03 | 0.1.1 | 对齐工具权限与 Runtime 验证门禁 | 保留 SR-005 / SR-006 的职责边界 | PR #6 |
