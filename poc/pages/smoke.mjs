@@ -83,6 +83,16 @@ try {
 
   await page.locator('[data-skill-path="' + echoSkillPath + '"]').click();
   await assertDisplayed(treePath(echoSkillPath), './sample/.agents/skills/ca-author-echo/SKILL.md');
+  const treeDebug = await page.locator('[data-workspace-explorer]').evaluate((root) => ({
+    text: root.innerText.slice(0, 4000),
+    rows: [...root.querySelectorAll('[data-files-path]')].map((row) => ({
+      path: row.getAttribute('data-files-path'),
+      kind: row.getAttribute('data-files-entry'),
+      button: Boolean(row.querySelector('button')),
+    })),
+    fallback: root.innerText.includes('The DSH native Workspace tree is unavailable'),
+  }));
+  console.log('Workspace tree after Skill reveal:', JSON.stringify(treeDebug));
   await page.locator('[data-files-path="' + treePath(echoProcedurePath) + '"] button').click();
   await assertDisplayed(treePath(echoProcedurePath), './sample/.agents/skills/ca-author-echo/scripts/procedure.py');
 
