@@ -167,14 +167,14 @@ window.__ModuleLoader__.load({
 
     function workspaceTreePath(root, relativePath) {
       const parent = treeRootOf(root);
-      const relative = relativePath.replaceAll('\\\\', '/').replace(/^\\/+/, '');
+      const relative = relativePath.replace(/\\\\/g, '/').replace(/^\\/+/, '');
       if (!relative) return parent;
       return parent ? parent + '/' + relative : '/' + relative;
     }
 
     function childTreePath(parent, name) {
       if (typeof name !== 'string' || name.length === 0 || name === '.' || name === '..'
-        || name.includes('/') || name.includes('\\\\') || name.includes('\\0')) {
+        || name.includes('/') || name.includes('\\') || name.includes('\\0')) {
         throw new Error('DSH returned an invalid Workspace directory entry');
       }
       const normalized = parent.replace(/[/\\\\]+$/, '');
@@ -196,10 +196,10 @@ window.__ModuleLoader__.load({
         || !(path.startsWith('/') || /^[a-z]:[/\\\\]/i.test(path) || path.startsWith('\\\\\\\\'))) {
         throw new Error('Refusing a Workspace path that is not absolute');
       }
-      const normalize = (value) => value.replaceAll('\\\\', '/').replace(/\\/+$/, '') || (value.startsWith('/') ? '/' : '');
+      const normalize = (value) => value.replace(/\\\\/g, '/').replace(/\\/+$/, '') || (value.startsWith('/') ? '/' : '');
       const normalizedRoot = normalize(root);
       const normalizedPath = normalize(path);
-      const windows = /^[a-z]:\\//i.test(normalizedRoot) || normalizedRoot.startsWith('//');
+      const windows = /^[a-z]:/i.test(normalizedRoot) || normalizedRoot.startsWith('//');
       const compareRoot = windows ? normalizedRoot.toLowerCase() : normalizedRoot;
       const comparePath = windows ? normalizedPath.toLowerCase() : normalizedPath;
       const prefix = compareRoot.endsWith('/') ? compareRoot : compareRoot + '/';
@@ -242,22 +242,6 @@ window.__ModuleLoader__.load({
       return { path: parent, entries, truncated: listing.truncated };
     }
 
-    async function listWorkspaceDirectory(remote, sessionId, root, path, signal) {
-      const requestedPath = path ? safeWorkspacePath(path) : '.';
-      const listing = await listDirectory(remote, sessionId, requestedPath, signal);
-      const entries = listing.entries.map((entry) => {
-        if (!entry || typeof entry.name !== 'string'
-          || !['file', 'directory', 'other'].includes(entry.type)) {
-          throw new Error('DSH returned an invalid Workspace directory entry in ' + requestedPath);
-        }
-        return {
-          path: childWorkspacePath(listing.path, entry.name),
-          name: entry.name,
-          meta: { kind: entry.type, hidden: entry.name.startsWith('.') },
-        };
-      });
-      return { path: listing.path, entries, truncated: listing.truncated };
-    }
 
     async function walkFiles(remote, sessionId, rootDirectory, signal) {
       const initialPath = rootDirectory || '.';
@@ -630,7 +614,7 @@ window.__ModuleLoader__.load({
           for (const controller of requests.current.values()) controller.abort();
           requests.current.clear();
         };
-      }, [sessionId, currentCwd, cwd, loadDirectory]);
+      }, [sessionId, cwd, loadDirectory]);
 
       useEffect(() => {
         const controller = new AbortController();
@@ -666,7 +650,7 @@ window.__ModuleLoader__.load({
           },
         );
         return () => controller.abort();
-      }, [sessionId, selectedPath, readWorkspaceFile]);
+      }, [sessionId, cwd, selectedPath, readWorkspaceFile]);
 
       const toggleDirectory = useCallback((entry, nextExpanded) => {
         setExpanded((current) => nextExpanded
@@ -807,7 +791,7 @@ window.__ModuleLoader__.load({
         style: { height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' },
       },
         createElement('h1', { style: { padding: '1.25rem 1.25rem 0', margin: 0 } }, 'SKILL Studio'),
-        sessionId
+        sessionId && cwd
           ? createElement(WorkspaceExplorer, {
             key: sessionId,
             sessionId,
@@ -817,7 +801,7 @@ window.__ModuleLoader__.load({
             readWorkspaceFile,
             renderFactorySlot,
           })
-          : createElement('p', { style: { padding: '1.25rem' } }, 'Open a DSH workspace session to browse its packages and files.'),
+          : createElement('p', { style: { padding: '1.25rem' } }, sessionId ? 'This Session has no Workspace directory.' : 'Open a DSH workspace session to browse its packages and files.'),
       );
     }
 
@@ -830,8 +814,8 @@ window.__ModuleLoader__.load({
       const discoverBound = (sessionId, signal) => discoverSkills(remote, sessionId, signal);
       const listBound = (sessionId, skill, signal) => listSkillFiles(remote, sessionId, skill, signal);
       const readBound = (sessionId, skill, path, signal) => readSkillFile(remote, sessionId, skill, path, signal);
-      const listWorkspaceBound = (sessionId, path, signal) => listWorkspaceDirectory(remote, sessionId, path, signal);
-      const readWorkspaceBound = (sessionId, path, signal) => readWorkspaceFile(remote, sessionId, root, path, signal);
+      const listWorkspaceBound = (sessionId, root, path, signal) => listWorkspaceDirectory(remote, sessionId, root, path, signal);
+      const readWorkspaceBound = (sessionId, root, path, signal) => readWorkspaceFile(remote, sessionId, root, path, signal);
 
       ctx.effect(function* () {
         yield ctx.slots.inject('main', () => ctx.slots.register({
