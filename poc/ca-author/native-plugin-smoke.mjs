@@ -9,6 +9,10 @@ if (!browserTools || !launchUrl || !bundlePath || !hostLogPath) {
 }
 const { chromium } = createRequire(resolve(browserTools, 'package.json'))('playwright');
 
+function redactSecrets(value) {
+  return value.replace(/([?&]token=)[^&\\s]+/gi, '$1[REDACTED]');
+}
+
 async function waitForLog(fragment, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -17,7 +21,7 @@ async function waitForLog(fragment, timeoutMs = 30000) {
     await new Promise((resolveWait) => setTimeout(resolveWait, 100));
   }
   const log = await readFile(hostLogPath, 'utf8').catch(() => '');
-  throw new Error('Timed out waiting for Host log ' + JSON.stringify(fragment) + '\\n' + log.slice(-6000));
+  throw new Error('Timed out waiting for Host log ' + JSON.stringify(fragment) + '\\n' + redactSecrets(log.slice(-6000)));
 }
 
 const browser = await chromium.launch();
