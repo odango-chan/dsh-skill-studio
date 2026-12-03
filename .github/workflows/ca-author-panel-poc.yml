@@ -1,4 +1,4 @@
-name: CA Author Pages POC
+name: SKILL Studio Pages POC
 
 on:
   pull_request:
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ca-author-pages-${{ github.ref }}
+  group: skill-studio-pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 35
     env:
       DSH_TELEMETRY_DISABLED: '1'
-      DSH_CLIENT_TITLE: CA Author
+      DSH_CLIENT_TITLE: SKILL Studio
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: '841f76d3c51966375ebed9b25512ebce4ac02079'
+          ref: '9c2670d3bce5275e0d1610272958121af87787bb'
           path: upstream-dsh
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -45,7 +45,7 @@ jobs:
         id: preview-cache
         with:
           path: ${{ runner.temp }}/project-site
-          key: ca-author-preview-841f76d-ubuntu24-${{ hashFiles('poc/ca-author/**', 'poc/pages/pack.mjs', 'poc/pages/sample/**') }}
+          key: skill-studio-preview-9c2670d-ubuntu24-${{ hashFiles('poc/ca-author/**', 'poc/pages/pack.mjs', 'poc/pages/sample/**') }}
       - name: Build the pinned upstream Worker preview
         if: steps.preview-cache.outputs.cache-hit != 'true'
         working-directory: upstream-dsh
@@ -53,7 +53,7 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm run build
           pnpm --filter @deepseek-ai/dsh-web-frontend run build:preview
-      - name: Pack CA Author and the sample workspace
+      - name: Pack SKILL Studio and the sample workspace
         if: steps.preview-cache.outputs.cache-hit != 'true'
         working-directory: upstream-dsh
         run: |
@@ -81,9 +81,32 @@ jobs:
           node "$GITHUB_WORKSPACE/poc/pages/smoke.mjs" "$tools" 'http://127.0.0.1:4173/dsh-skill-studio/?preview-fixture=ca-author'
       - uses: actions/upload-artifact@v4
         with:
-          name: ca-author-pages
+          name: skill-studio-pages
           path: ${{ runner.temp }}/project-site/dsh-skill-studio/
           include-hidden-files: true
+      - name: Install the external SKILL Studio Bundle in a native DSH Web Profile
+        working-directory: upstream-dsh
+        run: |
+          npm install --prefix "$GITHUB_WORKSPACE/poc/ca-author/bundle" --offline --ignore-scripts --no-package-lock --install-links
+          tarball="$(npm pack "$GITHUB_WORKSPACE/poc/ca-author/bundle" --offline --silent --pack-destination "$RUNNER_TEMP")"
+          test -f "$RUNNER_TEMP/$tarball"
+          export DSH_HOME="$RUNNER_TEMP/ca-author-dsh-home"
+          export DSH_AGENTS_HOME="$RUNNER_TEMP/ca-author-agents-home"
+          mkdir -p "$DSH_HOME" "$DSH_AGENTS_HOME"
+          pnpm run build
+          log="$RUNNER_TEMP/ca-author-native-dsh.log"
+          tools="$RUNNER_TEMP/ca-author-browser"
+          pnpm dsh web --patch "$GITHUB_WORKSPACE/upstream-dsh/apps/web/tests/fixtures/onboarding-native/cordis.patch.yml" --no-open --port 4174 >"$log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 90); do
+            if grep -q '^dsh web:' "$log"; then break; fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then sed -E 's/([?&]token=)[^&[:space:]]+/\1[REDACTED]/g' "$log"; exit 1; fi
+            sleep 1
+          done
+          url="$(sed -n 's/^dsh web: //p' "$log" | head -n 1)"
+          if [ -z "$url" ]; then sed -E 's/([?&]token=)[^&[:space:]]+/\1[REDACTED]/g' "$log"; exit 1; fi
+          node "$GITHUB_WORKSPACE/poc/ca-author/native-plugin-smoke.mjs" "$tools" "$url" "$RUNNER_TEMP/$tarball" "$log"
   pages-artifact:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: preview
@@ -91,7 +114,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: ca-author-pages
+          name: skill-studio-pages
           path: site
       - uses: actions/upload-pages-artifact@v3
         with:

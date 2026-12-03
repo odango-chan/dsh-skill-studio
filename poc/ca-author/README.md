@@ -1,8 +1,8 @@
-# CA Author panel POC
+# SKILL Studio + CA Agent Preset POC
 
-This slice of Issue #3 checks external Bundle activation and its main panel. **CA Author** is the candidate display name in DSH Web. The package and repository retain the `dsh-skill-studio` name.
+This slice of Issue #3 keeps **SKILL Studio** as the product and DSH sidebar panel. **CA** is a DSH Agent Preset for AI-assisted Skill authoring; it is not a second panel, a separate Agent runtime, or a replacement for the Studio file browser.
 
-Use DSH `841f76d3c51966375ebed9b25512ebce4ac02079` (`0.2.3-alpha.3`). From `poc/ca-author`, run:
+Use DSH `9c2670d3bce5275e0d1610272958121af87787bb` (`0.2.2-rc.5`). From `poc/ca-author`, run:
 
 ```sh
 node --test panel.test.mjs
@@ -10,6 +10,13 @@ npm install --prefix bundle --offline --ignore-scripts --no-package-lock --insta
 npm pack ./bundle --offline
 ```
 
-In an isolated Web Profile, open **Plugins → Add plugin** and enter the packed `.tgz` file's absolute path. Enable the Bundle and open **CA Author** from the sidebar. Check the heading and the Host startup message. Disable the Bundle and check the sidebar entry disappears and the Host logs its disposal. Restart when the Profile asks. Treat launch URLs as secrets.
+The Bundle contributes:
+- one **SKILL Studio** Client panel and its Host lifecycle package;
+- a **CA 模式** Agent Preset using DSH's native file, terminal, Skill, and permission tools;
+- the bundled `ca-skill-author` Skill, which describes deterministic and dynamic authoring paths and the package's internal layers.
 
-The standalone test checks the factory and matching Slot registrations. The standalone archive can be exercised with a Node-hosted DSH Profile. The [Pages POC](../pages/README.md) uses the same Host and Client packages in a browser Worker. This slice has no Workspace editor, Agent tool, model setup, execution graph or deployment configuration.
+The CA preset is listed by DSH's native Agent Preset registry and appears in Settings → Agent presets. It does not replace Standard or Creator, and it does not add a second Studio panel.
+
+The Studio panel currently demonstrates read-only Skill discovery and source reading through DSH's native `workspaceFiles.list` and `workspaceFiles.read` Remotes. It is not yet the complete Workspace Package Explorer or editable two-pane source workbench. The [Pages POC](../pages/README.md) uses the same Host and Client packages in the browser Worker and remains read-only.
+
+The native smoke test installs the external Bundle in an isolated DSH Web Profile, waits for the first-run notice to close, verifies the Studio panel and CA preset, then uninstalls the Bundle and checks Host disposal. It does not yet prove live model-driven authoring, Workspace edits, editor synchronization, or Runtime execution. Those remain separate acceptance work in Issue #3.

@@ -14,7 +14,7 @@ const { loadOverlayPatches } = await import(
 );
 const {
   configTrees, indexWorkspacePackages, installationManifest, platformHomePatch,
-  previewFixtures, previewProfilePatch, profileRoster,
+  previewFixtures, profileRoster,
 } = await import(pathToFileURL(join(packer, 'src/repository.ts')).href);
 const { collectModuleNames, packVfsImage, packVfsOverlay } = await import(
   pathToFileURL(join(packer, 'src/pack.ts')).href
@@ -29,6 +29,10 @@ for (const role of ['host', 'client']) {
   const manifest = JSON.parse(await readFile(join(sourcePackage, 'package.json'), 'utf8'));
   manifest.exports['.'] = './lib/index.js';
   await cp(join(sourcePackage, 'index.js'), join(packageDir, 'lib/index.js'));
+  if (role === 'host') {
+    manifest.files = ['lib/index.js', 'skills/**'];
+    await cp(join(sourcePackage, 'skills'), join(packageDir, 'skills'), { recursive: true });
+  }
   if (role === 'client') {
     manifest.exports['./client'] = './lib/client.js';
     await cp(join(sourcePackage, 'client.js'), join(packageDir, 'lib/client.js'));
@@ -48,8 +52,7 @@ const packed = packVfsImage({
   workspaces,
   resolveFrom: dsh,
   configTrees: configTrees(dsh),
-  homePatch: platformHomePatch(dsh, profile),
-  profilePatch: [...previewProfilePatch(dsh, profile), ...authorPatch],
+  homePatch: [...platformHomePatch(dsh, profile), ...authorPatch],
 });
 if (packed.missing.length) throw new Error('Incomplete Worker image: ' + packed.missing.join(', '));
 
@@ -70,10 +73,10 @@ const sample = packVfsOverlay([{ mount: 'workspace', directory: join(project, 'p
 await writeFile(join(output, 'fixtures/ca-author.tar.gz'), sample.image);
 fixtures.fixtures.unshift({
   id: 'ca-author',
-  label: 'CA Author sample',
+  label: 'SKILL Studio sample',
   description: 'A sample Python Skill in the browser workspace.',
   overlays: [...base.overlays, 'fixtures/ca-author.tar.gz'],
 });
 fixtures.defaultFixture = 'ca-author';
 await writeFile(fixtureFile, JSON.stringify(fixtures, null, 2) + '\n');
-console.log('Packed CA Author Host, Client, mock profile and sample overlay.');
+console.log('Packed SKILL Studio Host, Client, CA preset, authoring Skill and sample overlay.');

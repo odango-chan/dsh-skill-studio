@@ -6,5 +6,9 @@
   "exports": {
     ".": "./index.js",
     "./package.json": "./package.json"
-  }
+  },
+  "files": [
+    "index.js",
+    "skills/**"
+  ]
 }
