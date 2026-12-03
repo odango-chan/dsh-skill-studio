@@ -164,9 +164,10 @@ test('the Client discovers and browses Skills using native Workspace directory l
     workspaceFiles: {
       list: async (sessionId, path, signal) => {
         listCalls.push({ sessionId, path, signal });
-        if (failRootList && path === '.') return { ok: false, error: listError };
-        if (failDirectory === path) return { ok: false, error: listError };
-        const listing = directoryAnswers[path];
+        const relativePath = path === '/workspace' ? '.' : path.startsWith('/workspace/') ? path.slice('/workspace/'.length) : path;
+        if (failRootList && (relativePath === '.' || relativePath === '/workspace')) return { ok: false, error: listError };
+        if (failDirectory === relativePath) return { ok: false, error: listError };
+        const listing = directoryAnswers[relativePath];
         if (listing === undefined) return { ok: false, error: missingError };
         return { ok: true, value: { ...listing, truncated: listing.truncated || truncatedDirectory === path } };
       },
@@ -188,7 +189,8 @@ test('the Client discovers and browses Skills using native Workspace directory l
         if (path.endsWith('/no-progress.py')) {
           return { ok: true, value: { offset: range.offset, version: 'fixture-v1', text: '', lines: 0, eof: false } };
         }
-        const text = sourceByPath.get(path);
+        const relativePath = path.startsWith('/workspace/') ? path.slice('/workspace/'.length) : path;
+        const text = sourceByPath.get(relativePath);
         if (text === undefined) return { ok: false, error: missingError };
         return {
           ok: true,
@@ -250,20 +252,21 @@ test('the Client discovers and browses Skills using native Workspace directory l
   assert.ok(listCalls.every((call) => call.sessionId === 'selected-session'));
   assert.ok(listCalls.every((call) => call.signal === signal));
 
-  const rootListing = await props.listWorkspaceDirectory('selected-session', '', signal);
-  assert.equal(rootListing.path, '');
+  const rootListing = await props.listWorkspaceDirectory('selected-session', '/workspace', '/workspace', signal);
+  assert.equal(rootListing.path, '/workspace');
   assert.deepEqual(rootListing.entries.map((entry) => [entry.path, entry.meta.kind, entry.meta.hidden]), [
-    ['.agents', 'directory', true],
-    ['.gitignore', 'file', true],
-    ['dangling-link', 'other', false],
-    ['README.md', 'file', false],
-    ['SKILL.md', 'file', false],
-    ['nested', 'directory', false],
+    ['/workspace/.agents', 'directory', true],
+    ['/workspace/.gitignore', 'file', true],
+    ['/workspace/dangling-link', 'other', false],
+    ['/workspace/README.md', 'file', false],
+    ['/workspace/SKILL.md', 'file', false],
+    ['/workspace/nested', 'directory', false],
   ]);
-  const workspaceRead = await props.readWorkspaceFile('selected-session', 'README.md', signal);
+  const workspaceRead = await props.readWorkspaceFile('selected-session', '/workspace', '/workspace/README.md', signal);
   assert.equal(workspaceRead, '# Workspace readme');
-  assert.ok(listCalls.some((call) => call.path === '.' && call.sessionId === 'selected-session'));
-  assert.ok(readCalls.some((call) => call.path === 'README.md' && call.sessionId === 'selected-session'));
+  assert.ok(listCalls.some((call) => call.path === '/workspace' && call.sessionId === 'selected-session'));
+  assert.ok(readCalls.some((call) => call.path === '/workspace/README.md' && call.sessionId === 'selected-session'));
+  await assert.rejects(props.readWorkspaceFile('selected-session', '/workspace', '/outside/secret.txt', signal), /outside the current Session root/);
 
   const echo = discovered.skills[0];
   const echoFiles = await props.listSkillFiles('selected-session', echo, signal);
