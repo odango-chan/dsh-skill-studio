@@ -73,6 +73,16 @@ try {
   await page.getByRole('heading', { name: 'SKILL Studio', exact: true }).waitFor({ timeout: 30000 });
   await page.getByText(/Open a DSH workspace session/).waitFor();
 
+  // The bundle contributes CA as an Agent Preset, not as a second Studio panel.
+  await page.getByRole('button', { name: 'Account menu', exact: true, includeHidden: true }).click();
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await settings.waitFor({ timeout: 30000 });
+  await settings.getByRole('button', { name: 'Agent presets', exact: true }).click();
+  await settings.locator('[data-agent-preset-id="ca"]').waitFor({ timeout: 30000 });
+  await settings.getByText('CA 模式', { exact: true }).waitFor({ timeout: 30000 });
+  await settings.getByRole('button', { name: 'Close', exact: true }).last().click();
+
   await panels.getByRole('button', { name: 'Plugins', exact: true }).click();
   const packageCard = page.locator('[data-plugin-package="@odango-chan/dsh-skill-studio"]');
   await packageCard.waitFor({ timeout: 30000 });
