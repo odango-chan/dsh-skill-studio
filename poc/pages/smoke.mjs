@@ -21,7 +21,14 @@ try {
   const [base, sample] = await Promise.all([checked, page.goto(url)]).then(([responses]) => responses);
   if (!base.ok() || !sample.ok()) throw new Error('The Worker image or sample overlay failed to load');
 
-  await page.getByRole('button', { name: 'Continue', exact: true }).click({ timeout: 45000 });
+  const welcome = page.getByRole('dialog', { name: 'Preview Notice', exact: true });
+  await welcome.waitFor({ state: 'visible', timeout: 45000 });
+  await welcome.getByRole('button', { name: 'Continue', exact: true }).click({ timeout: 30000 });
+  await welcome.waitFor({ state: 'detached', timeout: 30000 });
+  await page.waitForFunction(() => {
+    const root = document.getElementById('root');
+    return root !== null && !root.inert;
+  }, undefined, { timeout: 30000 });
   const showcase = page.locator('[data-row-key="session:preview-showcase"]');
   await showcase.waitFor({ timeout: 45000 });
   await showcase.click();
