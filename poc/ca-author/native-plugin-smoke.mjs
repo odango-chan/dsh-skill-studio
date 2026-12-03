@@ -57,6 +57,9 @@ try {
   const enableNow = page.getByRole('button', { name: 'Enable now', exact: true });
   await enableNow.waitFor({ timeout: 120000 });
   await enableNow.click();
+  // Enabling leaves the install result dialog open; close it before interacting with the panel rail.
+  await page.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Add plugin', exact: true }).waitFor({ timeout: 30000 });
   const authorEntry = panels.getByRole('button', { name: 'CA Author', exact: true });
   await authorEntry.waitFor({ timeout: 60000 });
   await waitForLog('[ca-author-poc] Host loaded');
