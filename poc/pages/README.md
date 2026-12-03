@@ -1,9 +1,11 @@
 # CA Author on GitHub Pages
 
-The preview uses DSH's experimental Web Worker runtime and VFS packer at `841f76d3c51966375ebed9b25512ebce4ac02079`. CI builds the pinned upstream preview, then adds the existing CA Author Cordis rows and packages to the Worker image and adds a sample to the upstream workspace fixture. The upstream repository is used as a build dependency.
+The preview uses DSH's experimental Web Worker runtime and VFS packer at `841f76d3c51966375ebed9b25512ebce4ac02079`. CI builds the pinned upstream preview, then adds the CA Author Cordis rows and packages to the Worker image and overlays a sample Workspace. The upstream repository is used as a build dependency; no DSH source is modified.
 
-CI serves the result as static files under `/dsh-skill-studio/`. Chromium must fetch the Worker image and sample overlay, then select the sample workspace session, open CA Author, and compare the displayed `SKILL.md` with the sample source. The preview uses the upstream keyless mock profile.
+CA Author discovers `SKILL.md` files through DSH `workspaceFiles.search`, including hidden directories and files ignored by `.gitignore`. It reads frontmatter for the Skill list, searches within the selected Skill directory for related files, and reads selected text files through the bounded, paginated Workspace Files Remote. It does not write to the Workspace. The browser acceptance opens the selected native Session, discovers two Skills (one deliberately ignored by `.gitignore`), then compares the displayed `SKILL.md`, `procedure.py`, and resource file with their source files.
+
+CI serves the result as static files under `/dsh-skill-studio/`. The preview uses the upstream keyless mock profile.
 
 The workflow uploads the static directory as the `ca-author-pages` artifact after the browser check. Once the workflow is on `main` and the repository's Pages publishing source is GitHub Actions, a manual run from `main` can deploy the artifact using the `github-pages` environment.
 
-This slice shows one sample `SKILL.md` from the selected session using DSH's read-only Workspace Files interface. Editing, reload persistence, native Agent file changes and real model calls have separate acceptance work in Issue #3.
+This is a read-only Skill discovery and browsing slice. Editing, reload persistence, native Agent file changes and real model calls have separate acceptance work in Issue #3.
