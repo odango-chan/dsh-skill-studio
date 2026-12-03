@@ -224,6 +224,7 @@ test('the Client discovers and browses Skills using native Workspace directory l
   assert.equal(props.hooks.authorSession, sessionSource);
   const blankPanel = main.render({
     useAuthorSession: (select) => select(props.hooks.authorSession.getSnapshot()),
+    useSessions: (select) => select({ byId: {} }),
   });
   assert.equal(blankPanel.children[0].children[0], 'SKILL Studio');
   assert.match(blankPanel.children.at(-1).children[0], /Open a DSH workspace session/);
@@ -248,6 +249,21 @@ test('the Client discovers and browses Skills using native Workspace directory l
   assert.ok(listCalls.some((call) => call.path === '.agents'));
   assert.ok(listCalls.every((call) => call.sessionId === 'selected-session'));
   assert.ok(listCalls.every((call) => call.signal === signal));
+
+  const rootListing = await props.listWorkspaceDirectory('selected-session', '', signal);
+  assert.equal(rootListing.path, '');
+  assert.deepEqual(rootListing.entries.map((entry) => [entry.path, entry.meta.kind, entry.meta.hidden]), [
+    ['.agents', 'directory', true],
+    ['.gitignore', 'file', true],
+    ['dangling-link', 'other', false],
+    ['README.md', 'file', false],
+    ['SKILL.md', 'file', false],
+    ['nested', 'directory', false],
+  ]);
+  const workspaceRead = await props.readWorkspaceFile('selected-session', 'README.md', signal);
+  assert.equal(workspaceRead, '# Workspace readme');
+  assert.ok(listCalls.some((call) => call.path === '.' && call.sessionId === 'selected-session'));
+  assert.ok(readCalls.some((call) => call.path === 'README.md' && call.sessionId === 'selected-session'));
 
   const echo = discovered.skills[0];
   const echoFiles = await props.listSkillFiles('selected-session', echo, signal);
@@ -348,4 +364,8 @@ test('the CA Agent preset exposes the bundled authoring Skill through DSH native
   assert.match(skill, /DSH-native file operations/);
   assert.deepEqual(JSON.parse(hostManifest).files, ['index.js', 'skills/**']);
   assert.match(packer, /join\(sourcePackage, 'skills'\)/);
+  const clientSource = await readFile(new URL('./client/client.js', import.meta.url), 'utf8');
+  assert.match(clientSource, /renderFactorySlot\('sidebar\.files\.tree'/);
+  assert.match(clientSource, /data-workspace-explorer/);
+  assert.match(patch, /applyPatch: false/);
 });
