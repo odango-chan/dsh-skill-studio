@@ -22,7 +22,7 @@ IR 描述要解决的用户问题和预期结果；SR 是实施范围与验收�
 
 - **问题：** 原 YAML/Compiler 工作台不再适合新的 Python-native 作者模型。
 - **意图：** 以 `SKILL.md` 和 `scripts/*.py` 为真实源码，支持 Package 浏览、编辑和保存。
-- **预期结果：** 作者可直接编辑 `when.py`、`contract.py`、`procedure.py` 和必要资源；所有视图都回链源码。
+- **预期结果：** 作者可直接编辑 SKILL.md 和所需 Python 源码；when.py、contract.py、procedure.py 的必需性和加载约定以中央 CA Skill / Runtime 规范为准；所有视图都回链源码。
 - **范围：** Workspace、Package Explorer、编辑器、语言服务。
 - **非目标：** 不提供 CA-SL 1.6.0 YAML 兼容模式；不保留旧 Compiler 面板作为新模型的权威入口。
 - **SR：** SR-002、SR-003。
