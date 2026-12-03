@@ -34,7 +34,7 @@ test('the Client factory registers matching sidebar and main panel ids', async (
   const reads = [];
   client.apply({
     uiSession: { adapter: { current: sessionSource } },
-    remote: { workspaceFiles: { readBytes: (...args) => { reads.push(args); } } },
+    remote: { workspaceFiles: { read: (...args) => { reads.push(args); return { text: 'sample', lines: 1, eof: true }; } } },
     effect: (register) => { for (const attach of register()) attach(); },
     slots: {
       inject: (name, attach) => () => attach(),
@@ -56,7 +56,7 @@ test('the Client factory registers matching sidebar and main panel ids', async (
   assert.equal(blankPanel.children[0].children[0], 'CA Author');
   assert.match(blankPanel.children.at(-1).children[0], /Open a DSH workspace session/);
   const signal = new AbortController().signal;
-  props.readSkill('selected-session', signal);
+  assert.equal(await props.readSkill('selected-session', signal), 'sample');
   assert.equal(reads.length, 1);
   assert.equal(reads[0][0], 'selected-session');
   assert.equal(reads[0][1], '.agents/skills/ca-author-echo/SKILL.md');

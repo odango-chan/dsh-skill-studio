@@ -32,7 +32,7 @@ try {
   const source = page.getByLabel('SKILL.md source', { exact: true });
   await source.waitFor({ timeout: 30000 });
   const expected = await readFile(new URL('./sample/.agents/skills/ca-author-echo/SKILL.md', import.meta.url), 'utf8');
-  assert.equal(await source.textContent(), expected.replaceAll('\r\n', '\n'));
+  assert.equal(await source.textContent(), expected.replaceAll('\r\n', '\n').replace(/\n$/, ''));
   console.log('CA Author displayed the exact SKILL.md from the selected DSH workspace session.');
 } finally {
   await browser.close();

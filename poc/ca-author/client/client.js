@@ -13,13 +13,8 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         const controller = new AbortController();
         readSkill(sessionId, controller.signal).then(
-          ({ data }) => {
-            if (controller.signal.aborted) return;
-            try {
-              setResult({ status: 'ready', text: new TextDecoder('utf-8', { fatal: true }).decode(data) });
-            } catch (error) {
-              setResult({ status: 'error', message: error.message });
-            }
+          (text) => {
+            if (!controller.signal.aborted) setResult({ status: 'ready', text });
           },
           (error) => {
             if (!controller.signal.aborted) {
@@ -54,7 +49,20 @@ window.__ModuleLoader__.load({
     }
 
     function apply(ctx) {
-      const readSkill = (sessionId, signal) => ctx.remote.workspaceFiles.readBytes(sessionId, samplePath, {}, signal);
+      async function readSkill(sessionId, signal) {
+        const pages = [];
+        let offset = 1;
+        for (;;) {
+          const page = await ctx.remote.workspaceFiles.read(sessionId, samplePath, { offset }, signal);
+          if (typeof page.text !== 'string' || !Number.isSafeInteger(page.lines) || page.lines < 0) {
+            throw new Error('DSH returned an invalid text page');
+          }
+          if (page.lines) pages.push(page.text);
+          if (page.eof) return pages.join('\n');
+          if (!page.lines) throw new Error('DSH returned a text page with no progress');
+          offset += page.lines;
+        }
+      }
       ctx.effect(function* () {
         yield ctx.slots.inject('main', () => ctx.slots.register({
           name: 'main',
