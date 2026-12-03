@@ -29,6 +29,9 @@ for (const role of ['host', 'client']) {
   const manifest = JSON.parse(await readFile(join(sourcePackage, 'package.json'), 'utf8'));
   manifest.exports['.'] = './lib/index.js';
   await cp(join(sourcePackage, 'index.js'), join(packageDir, 'lib/index.js'));
+  if (role === 'host') {
+    await cp(join(sourcePackage, 'skills'), join(packageDir, 'skills'), { recursive: true });
+  }
   if (role === 'client') {
     manifest.exports['./client'] = './lib/client.js';
     await cp(join(sourcePackage, 'client.js'), join(packageDir, 'lib/client.js'));
