@@ -586,7 +586,7 @@ window.__ModuleLoader__.load({
           setEntries((current) => {
             const retained = path === cwd
               ? []
-              : current.filter((entry) => entry.path !== path && !isDescendantTreePath(path, entry.path));
+              : current.filter((entry) => !isDescendantTreePath(path, entry.path));
             const byPath = new Map(retained.map((entry) => [entry.path, entry]));
             for (const entry of listing.entries) byPath.set(entry.path, entry);
             return [...byPath.values()];
