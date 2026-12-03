@@ -47,7 +47,10 @@ try {
   await page.getByRole('button', { name: 'Add API Key', exact: true }).click({ timeout: 30000 });
   const configureLater = page.getByRole('button', { name: 'Configure later', exact: true });
   await configureLater.waitFor({ timeout: 30000 });
+  const apiKeyDialog = page.getByRole('dialog');
   await configureLater.click();
+  await apiKeyDialog.waitFor({ state: 'detached', timeout: 30000 });
+  await page.locator('[role="presentation"] > [aria-hidden="true"]').waitFor({ state: 'detached', timeout: 30000 });
   await page.waitForFunction(() => {
     const root = document.getElementById('root');
     return root !== null && !root.inert;
