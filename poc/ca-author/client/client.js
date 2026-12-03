@@ -180,7 +180,11 @@ window.__ModuleLoader__.load({
           };
         }
       }, signal);
-      skills.sort((left, right) => left.name.localeCompare(right.name) || left.path.localeCompare(right.path));
+      skills.sort((left, right) => {
+        const a = left.name.toLowerCase();
+        const b = right.name.toLowerCase();
+        return a < b ? -1 : a > b ? 1 : left.path < right.path ? -1 : left.path > right.path ? 1 : 0;
+      });
       return {
         skills,
         truncated: answer.truncated === true || paths.length > MAX_SKILLS,
@@ -222,7 +226,13 @@ window.__ModuleLoader__.load({
       const files = [...paths].map((path) => ({
         path,
         relativePath: directory ? path.slice(directory.length + 1) : path,
-      })).sort((left, right) => left.path === skillPath ? -1 : right.path === skillPath ? 1 : left.relativePath.localeCompare(right.relativePath));
+      })).sort((left, right) => {
+        if (left.path === skillPath) return -1;
+        if (right.path === skillPath) return 1;
+        const a = left.relativePath.toLowerCase();
+        const b = right.relativePath.toLowerCase();
+        return a < b ? -1 : a > b ? 1 : left.relativePath < right.relativePath ? -1 : left.relativePath > right.relativePath ? 1 : 0;
+      });
       return {
         files,
         truncated: answer.truncated === true || rootTruncated,
