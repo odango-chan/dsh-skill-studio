@@ -36,13 +36,19 @@ try {
   } catch (error) {
     throw new Error('Failed to open DSH Web launch URL: ' + redactSecrets(error instanceof Error ? error.message : String(error)));
   }
-  const continueButton = page.getByRole('button', { name: 'Continue', exact: true });
-  try {
-    await continueButton.waitFor({ timeout: 5000 });
-    await continueButton.click({ timeout: 30000 });
-  } catch {
-    // A valid launch URL can complete the token exchange without a separate Continue action.
+  // A fresh DSH home shows a blocking, versioned Preview Notice. Its click
+  // starts an asynchronous settings write; do not interact with the sidebar
+  // until the dialog has actually released the application root.
+  await page.waitForSelector('[class*="frame"]', { timeout: 30000 });
+  const welcome = page.getByRole('dialog', { name: 'Preview Notice', exact: true });
+  if (await welcome.count()) {
+    await welcome.getByRole('button', { name: 'Continue', exact: true }).click({ timeout: 30000 });
+    await welcome.waitFor({ state: 'detached', timeout: 30000 });
   }
+  await page.waitForFunction(() => {
+    const root = document.getElementById('root');
+    return root !== null && !root.inert;
+  }, null, { timeout: 30000 });
   const panels = page.getByRole('navigation', { name: 'Global panels' });
   await panels.waitFor({ timeout: 60000 });
   await panels.getByRole('button', { name: 'Plugins', exact: true }).click();
