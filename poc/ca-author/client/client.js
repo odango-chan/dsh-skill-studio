@@ -740,6 +740,7 @@ window.__ModuleLoader__.load({
 
       return createElement('div', {
         'data-workspace-explorer': true,
+        'data-workspace-root': cwd,
         style: {
           display: 'grid',
           gridTemplateColumns: 'minmax(230px, 0.36fr) minmax(0, 1fr)',
