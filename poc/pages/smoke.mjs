@@ -64,12 +64,12 @@ try {
   }
 
   await page.locator('[data-skill-path="' + echoSkillPath + '"]').click();
-  await assertDisplayed(echoSkillPath, './sample/.agents/skills/ca-author-echo/SKILL.md');
+  await assertDisplayed(treePath(echoSkillPath), './sample/.agents/skills/ca-author-echo/SKILL.md');
   await page.locator('[data-files-path="' + treePath(echoProcedurePath) + '"] button').click();
   await assertDisplayed(treePath(echoProcedurePath), './sample/.agents/skills/ca-author-echo/scripts/procedure.py');
 
   await page.locator('[data-skill-path="' + transferSkillPath + '"]').click();
-  await assertDisplayed(transferSkillPath, './sample/.agents/skills/ca-author-transfer/SKILL.md');
+  await assertDisplayed(treePath(transferSkillPath), './sample/.agents/skills/ca-author-transfer/SKILL.md');
   await page.locator('[data-files-path="' + treePath(transferManifestPath) + '"] button').click();
   await assertDisplayed(treePath(transferManifestPath), './sample/.agents/skills/ca-author-transfer/resources/manifest.json');
 
