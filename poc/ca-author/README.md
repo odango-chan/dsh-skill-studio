@@ -2,7 +2,7 @@
 
 This slice of Issue #3 keeps **SKILL Studio** as the product and DSH sidebar panel. **CA** is a DSH Agent Preset for AI-assisted Skill authoring; it is not a second panel, a separate Agent runtime, or a replacement for the Studio file browser.
 
-Use DSH `841f76d3c51966375ebed9b25512ebce4ac02079` (`0.2.3-alpha.3`). From `poc/ca-author`, run:
+Use DSH `9c2670d3bce5275e0d1610272958121af87787bb` (`0.2.2-rc.5`). From `poc/ca-author`, run:
 
 ```sh
 node --test panel.test.mjs
