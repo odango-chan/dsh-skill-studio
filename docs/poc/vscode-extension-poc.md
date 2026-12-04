@@ -172,7 +172,7 @@ code --install-extension .\skill-studio-0.1.3.vsix --force
 | 0.1.3 macOS arm64 构建 / Manifest | `npm install && npm run build && npm run check` | PASS（esbuild 0.25.12 使用原生 `darwin-arm64` 二进制；双 bundle 与入口标识齐全） |
 | 0.1.3 macOS arm64 Desktop 自动测试 | `npm run test:desktop`（VS Code 1.149.0 darwin-arm64） | PASS（4/4；修复启动器与 socket 路径后；`desktop-node`、`entryKind=node`、`rendered`、Retry、Show Diagnostics） |
 | 0.1.3 macOS arm64 Web 自动测试 | `npm run test:web`（vscode-test-web + Chromium headless） | PASS（7/7） |
-| 0.1.3 macOS arm64 VSIX | `npm run package:vsix` + `unzip -l` | PASS：含 `dist/node/extension.js`、`dist/web/extension.js`、`resources/skill-studio.svg`；SHA256 `ad4e27d9cb7d5b7e574330e7e1d07923b3d8a9b72aa0efc66078309ce81db8fe` |
+| 0.1.3 macOS arm64 VSIX | `npm run package:vsix` + `unzip -l` | PASS：含 `dist/node/extension.js`、`dist/web/extension.js`、`resources/skill-studio.svg`；最终构建产物 SHA256 `db4f6acf4bbe87907c6fedd8d2a2123927eb1e66a6758cfdc56217f20911a87b`（zip 含文件时间戳，重新打包哈希会变化） |
 | 0.1.3 macOS arm64 真实窗口点击验收 | 隔离实例安装 VSIX，点击 Activity Bar 图标 | PASS：侧栏显示 “Webview rendered successfully.”（截图） |
 | 0.1.3 macOS arm64 命令验收 | 命令面板执行 Check Status / Show Diagnostics / Retry View | PASS：`phase=rendered`；Retry 后重新 `rendered` |
 | Restricted Mode | 未受信任的新窗口 | 0.1.2 起声明 `untrustedWorkspaces`，受限模式可正常加载 |
@@ -233,7 +233,7 @@ checkStatus => {"extensionActivated":true,"providerRegistered":true,"viewResolve
 - Node.js `v26.10.0`、npm `11.19.1`、Git `2.54.0`；
 - 为不影响用户现有配置，验收使用独立实例：`--user-data-dir /tmp/skill-studio-verify/profile`
   `--extensions-dir /tmp/skill-studio-verify/extensions`，VSIX 用 `--install-extension … --force` 安装；
-- 本机 VSIX SHA256：`ad4e27d9cb7d5b7e574330e7e1d07923b3d8a9b72aa0efc66078309ce81db8fe`。
+- 本机 VSIX（最终构建产物）SHA256：`db4f6acf4bbe87907c6fedd8d2a2123927eb1e66a6758cfdc56217f20911a87b`；
 
 验收方式：真实 VS Code Desktop 窗口，通过 VS Code 自身的 Chrome DevTools Protocol 读取实时 DOM 计算 Activity Bar
 图标坐标并派发鼠标事件（等同于真实点击的渲染进程输入），随后用**真实命令面板**执行三条命令，并从 “SKILL Studio”
