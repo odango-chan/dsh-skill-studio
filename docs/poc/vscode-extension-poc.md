@@ -1,6 +1,6 @@
 # SKILL Studio for VS Code — 最小插件 POC
 
-> 状态：增加生命周期诊断、Webview ready 回报和错误页；等待 exact-head CI  
+> 状态：生命周期诊断与 Webview ready 验证已实现；exact-head CI PASS，等待用户本机复验  
 > 分支：`feat/vscode-extension-poc`  
 > 基线：`main@b352080c44defda1576108cd7a5a3fcf7dc0571f`
 
@@ -86,9 +86,9 @@ vscode.dev 的开发 Sideload 不是从本地文件选择 VSIX，而是从一个
 
 | 项目 | 方法 | 通过条件 | 当前状态 |
 |---|---|---|---|
-| Manifest | 静态检查 | `browser` 指向已构建的 Web Worker bundle | 等待 exact-head CI |
-| 构建/打包 | `vscode:prepublish` + `vsce package` | 生成且包含 Web bundle 的 VSIX | 等待 exact-head CI |
-| Web Extension Host | `@vscode/test-web` + Chromium | 激活、Provider 注册、视图 resolve、HTML 注入、页面 ready 回报及失败状态测试 | 等待 exact-head CI |
+| Manifest | 静态检查 | `browser` 指向已构建的 Web Worker bundle | PASS |
+| 构建/打包 | `vscode:prepublish` + `vsce package` | 生成且包含 Web bundle 的 VSIX | PASS |
+| Web Extension Host | `@vscode/test-web` + Chromium | 激活、Provider 注册、视图 resolve、HTML 注入、页面 ready 回报及失败状态测试 | PASS（4/4） |
 | Desktop 安装 | VSIX 安装到桌面 VS Code | Activity Bar 出现 SKILL Studio，侧栏可打开 | 待人工实测 |
 | vscode.dev Sideload | HTTPS 本地目录 | vscode.dev 能加载扩展并打开视图 | 待人工实测 |
 
