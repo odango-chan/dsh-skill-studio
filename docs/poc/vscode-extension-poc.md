@@ -33,7 +33,7 @@
 cd vscode-extension
 npm install
 npm run package:vsix
-code --install-extension .\\skill-studio-0.1.0.vsix
+code --install-extension .\skill-studio-0.1.0.vsix
 ```
 
 重载 VS Code 后，点击 Activity Bar 的 SKILL Studio 图标，或执行命令 **SKILL Studio: Open**。
