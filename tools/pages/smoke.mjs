@@ -16,7 +16,7 @@ try {
     }
   });
   const image = page.waitForResponse((response) => response.url().endsWith('/vfs-image.tar.gz'));
-  const overlay = page.waitForResponse((response) => response.url().endsWith('/fixtures/ca-author.tar.gz'));
+  const overlay = page.waitForResponse((response) => response.url().endsWith('/fixtures/skill-studio.tar.gz'));
   const checked = Promise.all([image, overlay]);
   const [base, sample] = await Promise.all([checked, page.goto(url)]).then(([responses]) => responses);
   if (!base.ok() || !sample.ok()) throw new Error('The Worker image or sample overlay failed to load');
@@ -67,7 +67,7 @@ try {
   await source.waitFor({ timeout: 30000 });
   await page.getByRole('heading', { name: 'CA Author Echo', exact: true }).waitFor({ timeout: 30000 });
   const actual = (await source.textContent())?.trimEnd();
-  const expected = (await readFile(new URL('./sample/.agents/skills/ca-author-echo/SKILL.md', import.meta.url), 'utf8')).trimEnd();
+  const expected = (await readFile(new URL('../../examples/workspace/.agents/skills/ca-author-echo/SKILL.md', import.meta.url), 'utf8')).trimEnd();
   assert.equal(actual, expected, 'Source must show the real current SKILL.md');
   await page.getByRole('link', { name: 'Echo profile', exact: true }).click();
   await page.locator('pre[data-active-file-path="' + profile + '"]').waitFor({ timeout: 30000 });

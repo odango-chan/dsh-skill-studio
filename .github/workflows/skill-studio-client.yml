@@ -49,5 +49,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: skill-studio-bundle
-          path: packages/skill-studio/dist/
+          path: packages/skill-studio/lib/
           if-no-files-found: error

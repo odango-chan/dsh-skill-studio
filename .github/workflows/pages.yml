@@ -1,25 +1,25 @@
-name: SKILL Studio Pages (current client)
+name: SKILL Studio Pages
 
 on:
   push:
     branches: [main]
     paths:
-      - 'poc/ca-author/**'
-      - 'poc/pages/**'
+      - 'tools/pages/**'
+      - 'examples/workspace/**'
       - 'packages/skill-studio/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
-      - '.github/workflows/ca-author-panel-poc.yml'
+      - '.github/workflows/pages.yml'
   pull_request:
     paths:
-      - 'poc/ca-author/**'
-      - 'poc/pages/**'
+      - 'tools/pages/**'
+      - 'examples/workspace/**'
       - 'packages/skill-studio/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
-      - '.github/workflows/ca-author-panel-poc.yml'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
@@ -56,14 +56,14 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm verify
-      - name: Verify the legacy CA author contract
-        run: node --test poc/ca-author/panel.test.mjs
+      - name: Verify unified Bundle and sample layout
+        run: node --test tools/pages/config.test.mjs
       - name: Restore the packed Worker preview
         uses: actions/cache/restore@v4
         id: preview-cache
         with:
           path: ${{ runner.temp }}/project-site
-          key: skill-studio-preview-9c2670d-ts-ubuntu24-${{ hashFiles('poc/ca-author/**', 'poc/pages/**', 'packages/skill-studio/**', 'pnpm-lock.yaml') }}
+          key: skill-studio-preview-9c2670d-unified-ubuntu24-${{ hashFiles('tools/pages/**', 'examples/workspace/**', 'packages/skill-studio/**', 'pnpm-lock.yaml') }}
       - name: Build the pinned upstream Worker preview
         if: steps.preview-cache.outputs.cache-hit != 'true'
         working-directory: upstream-dsh
@@ -75,7 +75,7 @@ jobs:
         if: steps.preview-cache.outputs.cache-hit != 'true'
         working-directory: upstream-dsh
         run: |
-          pnpm exec tsx "$GITHUB_WORKSPACE/poc/pages/pack.mjs" "$PWD" "$RUNNER_TEMP/ca-author-pack"
+          pnpm exec tsx "$GITHUB_WORKSPACE/tools/pages/pack.mjs" "$PWD"
           find apps/web/dist -name '*.map' -delete
           cp apps/web/dist/preview.html apps/web/dist/index.html
           mkdir -p "$RUNNER_TEMP/project-site"
@@ -96,7 +96,7 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid"' EXIT
           curl --fail --silent --retry 5 --retry-connrefused http://127.0.0.1:4173/dsh-skill-studio/ -o /dev/null
-          node "$GITHUB_WORKSPACE/poc/pages/smoke.mjs" "$tools" 'http://127.0.0.1:4173/dsh-skill-studio/?preview-fixture=ca-author'
+          node "$GITHUB_WORKSPACE/tools/pages/smoke.mjs" "$tools" 'http://127.0.0.1:4173/dsh-skill-studio/?preview-fixture=skill-studio'
       - uses: actions/upload-artifact@v4
         with:
           name: skill-studio-pages
@@ -105,8 +105,7 @@ jobs:
       - name: Install the external SKILL Studio Bundle in a native DSH Web Profile
         working-directory: upstream-dsh
         run: |
-          npm install --prefix "$GITHUB_WORKSPACE/poc/ca-author/bundle" --offline --ignore-scripts --no-package-lock --install-links
-          tarball="$(npm pack "$GITHUB_WORKSPACE/poc/ca-author/bundle" --offline --silent --pack-destination "$RUNNER_TEMP")"
+          tarball="$(npm pack "$GITHUB_WORKSPACE/packages/skill-studio" --offline --silent --pack-destination "$RUNNER_TEMP")"
           test -f "$RUNNER_TEMP/$tarball"
           export DSH_HOME="$RUNNER_TEMP/ca-author-dsh-home"
           export DSH_AGENTS_HOME="$RUNNER_TEMP/ca-author-agents-home"
@@ -124,7 +123,7 @@ jobs:
           done
           url="$(sed -n 's/^dsh web: //p' "$log" | head -n 1)"
           if [ -z "$url" ]; then sed -E 's/([?&]token=)[^&[:space:]]+/\1[REDACTED]/g' "$log"; exit 1; fi
-          node "$GITHUB_WORKSPACE/poc/ca-author/native-plugin-smoke.mjs" "$tools" "$url" "$RUNNER_TEMP/$tarball" "$log"
+          node "$GITHUB_WORKSPACE/tools/pages/native-plugin-smoke.mjs" "$tools" "$url" "$RUNNER_TEMP/$tarball" "$log"
   pages-artifact:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: preview

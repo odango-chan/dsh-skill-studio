@@ -72,10 +72,10 @@ try {
   await page.getByRole('button', { name: 'Add plugin', exact: true }).waitFor({ timeout: 30000 });
   const authorEntry = panels.getByRole('button', { name: 'SKILL Studio', exact: true });
   await authorEntry.waitFor({ timeout: 60000 });
-  await waitForLog('[skill-studio-poc] Host loaded');
+  await waitForLog('[skill-studio] Host loaded');
   await authorEntry.click();
   await page.getByRole('heading', { name: 'SKILL Studio', exact: true }).waitFor({ timeout: 30000 });
-  await page.getByText(/Open a DSH workspace session/).waitFor();
+  await page.locator('[data-dsh-skill-studio]').waitFor({ timeout: 30000 });
 
   // The bundle contributes CA as an Agent Preset, not as a second Studio panel.
   await page.getByRole('button', { name: 'Account menu', exact: true, includeHidden: true }).click();
@@ -98,7 +98,7 @@ try {
   await uninstallDialog.getByRole('button', { name: 'Uninstall', exact: true }).click();
   await packageCard.waitFor({ state: 'detached', timeout: 60000 });
   await authorEntry.waitFor({ state: 'detached', timeout: 60000 });
-  await waitForLog('[skill-studio-poc] Host disposed', 60000);
+  await waitForLog('[skill-studio] Host disposed', 60000);
   await page.getByRole('heading', { name: 'SKILL Studio', exact: true }).waitFor({ state: 'detached', timeout: 30000 });
 
   console.log('Native DSH Profile installed the external Bundle through Plugins → Add plugin, loaded the SKILL Studio panel, then uninstalled it and disposed the Host.');

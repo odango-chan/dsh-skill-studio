@@ -32,14 +32,14 @@ Use this when a complete, tested Python procedure already exists.
 
 ### Dynamic mode
 
-Use this when the Skill has no usable procedure, or the existing procedure does not cover the requested behavior.
+Use this when the Skill has no verified persistent procedure for the current request.
 
-- Treat `SKILL.md` as the semantic specification and authoring source.
-- Derive the missing or improved Python procedure from that specification and the user's current request.
-- Write the candidate into the Skill's normal `scripts/procedure.py` location; do not create competing generated copies.
-- Inspect the candidate, run the Skill's tests and applicable static checks, then execute it only through the supported Runtime and DSH permission boundary.
-- Once the procedure is complete and tested, subsequent invocations should use deterministic mode.
-- If requirements, inputs, side effects, or safety constraints are ambiguous, ask the user rather than inventing behavior.
+- Use `SKILL.md` and this request to generate a **temporary** Python candidate for the invocation.
+- Do not create or overwrite persistent `scripts/procedure.py` during dynamic execution.
+- Inspect the candidate and run relevant verification before execution; executing Python requires a supported CA Runtime and DSH permission checks.
+- If Runtime integration is unavailable, say `NOT_RUN`, not PASS.
+- Promote a tested candidate to persistent `scripts/procedure.py` only through an explicit, user-approved authoring step.
+- If requirements or effects are ambiguous, ask before inventing behavior.
 
 Do not claim a Skill is deterministic merely because a Python file exists. The procedure must implement the declared behavior and have relevant verification evidence.
 
@@ -74,7 +74,7 @@ Use this layout as a guide, not a mandatory scaffold:
 
 1. **Discover**: identify the Workspace, existing Skills, target directory, and distribution scope. Read the relevant `SKILL.md`, procedures, tests, and project configuration.
 2. **Specify**: write a clear `SKILL.md` before implementing. State what the Skill does, when it applies, required inputs, outputs, side effects, preconditions, failure behavior, and examples.
-3. **Choose execution mode**: use deterministic mode only when a verified procedure exists; otherwise use dynamic mode to create or optimize it.
+3. **Choose execution mode**: use a verified persistent procedure when available; otherwise generate an ephemeral implementation, promoting only after user approval.
 4. **Implement minimally**: add only the files required by the behavior. Prefer ordinary Python and existing Runtime abstractions over new frameworks or wrappers.
 5. **Verify**: inspect the final files, run `uv`-managed project commands where configured, format/lint with `ruff` where configured, and run `pytest` or `unittest` as the project requires. Do not add dependencies without checking the existing environment first.
 6. **Report**: list changed files, the chosen execution mode, checks actually run, results, and anything not verified.
