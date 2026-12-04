@@ -53,11 +53,11 @@ Markdown 按活动文件所在目录解析相对链接，经 Host 校验后复�
 
 **交给 DSH 的执行任务**
 
-1. 从包含本设计和 SVG 的修订创建实现分支。使用 Bundle 固定的 DSH 0.2.2-rc.5 及 POC 工作流指定的 Node/pnpm 版本，先跑现有面板测试。由 DSH 使用者在可写 Workspace 打开仓库，有权安装这些固定依赖。提交远端 PR 需要对应仓库写权限。
-2. 先接 F00 的 PanelIcon，再改 [Client 的 Panel 与 WorkspaceExplorer](../../poc/ca-author/client/client.js)。保留 main、sidebar.panellist 和已有文件读取逻辑。沿用 DSH 原生文件导航与 sidebar.files.tree，核实树和主区是否选中同一文件；若固定版本缺少跨 Slot 选中事件，使用本插件会话范围内的选择状态连接两处。验收包含渲染位置，主编辑区只含 Source、Preview 两栏。
+1. 从包含本设计和 SVG 的修订创建实现分支。使用 Bundle 固定的 DSH 0.2.2-rc.5 及 正式 Pages 工作流指定的 Node/pnpm 版本，先跑现有面板测试。由 DSH 使用者在可写 Workspace 打开仓库，有权安装这些固定依赖。提交远端 PR 需要对应仓库写权限。
+2. 先接 F00 的 PanelIcon，再改 [Client 的 Panel 与 WorkspaceExplorer](../../packages/skill-studio/src/client/Studio.tsx)。保留 main、sidebar.panellist 和已有文件读取逻辑。沿用 DSH 原生文件导航与 sidebar.files.tree，核实树和主区是否选中同一文件；若固定版本缺少跨 Slot 选中事件，使用本插件会话范围内的选择状态连接两处。验收包含渲染位置，主编辑区只含 Source、Preview 两栏。
 3. 将同一次读取的文件身份、版本和内容交给两栏。确认固定版本能从插件取得的 Markdown 渲染入口，覆盖相对链接和安全渲染；入口不可用时在实现稿记录选用的渲染器及验证。首次打开、切换 Skill、切换 Session 和快速点击两个文件都要验证。查看代码与文档无需启动 Python 或 Runtime。
-4. 保留 [面板契约测试](../../poc/ca-author/panel.test.mjs) 和 [现有浏览器 smoke](../../poc/pages/smoke.mjs) 的发现与读取覆盖；布局改变时按真实无障碍名称定位。增加点击左侧图标→选择 echo 的 SKILL.md→核对源码与预览→切换 transfer 的 manifest.json 的断言。保存明暗两种主题的实机截图，另存窄屏、空态或读取错误截图。
-5. 用 [原生 Profile smoke](../../poc/ca-author/native-plugin-smoke.mjs) 验证安装、打开、卸载。交付实现提交、与该提交一致的可启动预览或运行产物、浏览器截图、检查结果和仍未开放的操作。设计图和现有 Pages 仅供对照；验收查看本次实现产物。
+4. 保留 [面板契约测试](../../packages/skill-studio/tests/workspace.test.ts) 和 [现有浏览器 smoke](../../tools/pages/smoke.mjs) 的发现与读取覆盖；布局改变时按真实无障碍名称定位。增加点击左侧图标→选择 echo 的 SKILL.md→核对源码与预览→切换 transfer 的 manifest.json 的断言。保存明暗两种主题的实机截图，另存窄屏、空态或读取错误截图。
+5. 用 [原生 Profile smoke](../../tools/pages/native-plugin-smoke.mjs) 验证安装、打开、卸载。交付实现提交、与该提交一致的可启动预览或运行产物、浏览器截图、检查结果和仍未开放的操作。设计图和现有 Pages 仅供对照；验收查看本次实现产物。
 
 ## 修订记录
 
