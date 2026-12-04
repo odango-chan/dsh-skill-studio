@@ -18,9 +18,11 @@
   Preview，两栏来自同一次读取与同一版本。
 - 复用 DSH 原生 `sidebar.panellist` / `main` / `sidebar.files.tree` /
   `workspaceFiles.list|read`、主题 token 与生命周期；不修改 Harness Core。
-- Markdown 使用插件内的安全渲染器（不注入 HTML、拒绝不安全协议），相对链接以
-  当前文档目录为基址并做 Workspace 边界校验。固定版本缺少公开 Markdown 渲染
-  入口的缺口记录在 [客户端说明](packages/skill-studio/docs/DETAIL.md)。
+- 当前 Markdown 仍使用插件内的临时安全渲染器（不注入 HTML、拒绝不安全协议），
+  相对链接以当前目录为基址并做 Workspace 边界校验。**待整改：**固定 DSH
+  版本已具备原生右 Sidebar 的 Markdown / Code 文件预览；当前独立 main 面板
+  尚未接入该 Session-scoped 预览，Source 也暂无语法高亮。
+  详见 [客户端说明](packages/skill-studio/docs/DETAIL.md) 和 PR #8 复评。
 - 本版只读：保存、Schema 导入、Python LSP、模型生成、Runtime 与 Procedure
   晋级不在范围内。
 
