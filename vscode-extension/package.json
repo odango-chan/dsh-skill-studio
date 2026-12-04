@@ -68,10 +68,5 @@
   "bugs": {
     "url": "https://github.com/odango-chan/dsh-skill-studio/issues"
   },
-  "homepage": "https://github.com/odango-chan/dsh-skill-studio#readme",
-  "files": [
-    "extension.js",
-    "resources/**",
-    "README.md"
-  ]
+  "homepage": "https://github.com/odango-chan/dsh-skill-studio#readme"
 }
