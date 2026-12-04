@@ -1,0 +1,84 @@
+# SKILL Studio for VS Code — 最小插件 POC
+
+> 状态：实现骨架已提交，等待 CI 与实机验收  
+> 分支：`feat/vscode-extension-poc`  
+> 基线：`main@b352080c44defda1576108cd7a5a3fcf7dc0571f`
+
+## 1. 本轮目标
+
+只回答一个问题：**我们自己的 SKILL Studio 插件能否直接在 VS Code 中安装、激活并打开一个原生侧栏？**
+
+本轮不接 DSH、不加载 CA Mode、不实现 Workspace 文件读写，不迁移旧 Theia Workbench，也不发布 Marketplace。
+
+## 2. 实现选择
+
+采用一个纯 Web Extension：
+
+- 扩展入口：`vscode-extension/extension.js`
+- Manifest 使用 `browser` 入口，不提供 Node `main` 入口。
+- VS Code Desktop 同样支持 Web Extension，因此同一份入口可在 Desktop 和 vscode.dev 使用。
+- 使用 VS Code 原生 Activity Bar Container + Webview View。
+- 视图内容使用 VS Code 主题变量，品牌强调色暂用旧 Studio 绿 `#0C8E7B`。
+- 通过命令面板命令打开侧栏。
+
+这样避免在第一轮引入 Node/Web 双实现。后续需要启动本地 DSH 时，再评估是否增加 Desktop Node Host；浏览器端则连接远程 DSH。
+
+## 3. 安装与测试路径
+
+### 3.1 Desktop VSIX
+
+```sh
+cd vscode-extension
+npm install
+npm run package:vsix
+code --install-extension odango-chan.skill-studio-0.1.0.vsix
+```
+
+重载 VS Code 后，点击 Activity Bar 的 SKILL Studio 图标，或执行命令 **SKILL Studio: Open**。
+
+### 3.2 自动浏览器测试
+
+```sh
+cd vscode-extension
+npm install
+npx playwright install chromium
+npm run test:web
+```
+
+`@vscode/test-web` 会启动本地 VS Code for the Web 并在 Chromium 中加载开发中的扩展，测试激活、命令注册和视图打开。它不是微软托管的 vscode.dev 实测。
+
+### 3.3 实际 vscode.dev Sideload
+
+vscode.dev 的开发 Sideload 不是从本地文件选择 VSIX，而是从一个浏览器可访问的 HTTPS 扩展目录加载：
+
+1. 安装并信任 mkcert。
+2. 执行 `mkcert -install` 与 `mkcert localhost`。
+3. 用 `SKILL_STUDIO_TLS_CERT`、`SKILL_STUDIO_TLS_KEY` 启动 `npm run serve:sideload`。
+4. 在 vscode.dev 执行 **Developer: Install Extension From Location...**，输入 `https://localhost:5000`。
+5. 重载并打开 SKILL Studio 视图。
+
+服务器为资源设置 `Access-Control-Allow-Origin: *` 和 `Cross-Origin-Resource-Policy: cross-origin`。必须在实际浏览器信任本地证书的环境中手工验收。
+
+## 4. 验收矩阵
+
+| 项目 | 方法 | 通过条件 | 当前状态 |
+|---|---|---|---|
+| Manifest | 静态检查 | `browser` 入口与视图声明完整 | 待 CI |
+| 构建/打包 | `vsce package` | 生成 VSIX | 待 CI |
+| Web Extension Host | `@vscode/test-web` + Chromium | 激活成功、命令注册、侧栏命令可执行 | 待 CI |
+| Desktop 安装 | VSIX 安装到桌面 VS Code | Activity Bar 出现 SKILL Studio，侧栏可打开 | 待人工实测 |
+| vscode.dev Sideload | HTTPS 本地目录 | vscode.dev 能加载扩展并打开视图 | 待人工实测 |
+
+构建成功不等于 UI 实机验收通过。CI 的 Chromium 结果不等于 vscode.dev Sideload 结果。
+
+## 5. 后续阶段
+
+只有本 POC 通过后，才进入下一阶段：
+
+1. 迁移旧 `ca-skill-studio-demo/extensions/skill-studio-theme` 的主题和图标资产。
+2. 接入 DSH Web UI 与远程 Workspace。
+3. 为 Desktop 增加本地 DSH Host 管理能力（若用户仍需要本地进程启动）。
+4. 加入 CA Mode 与 `ca-skill-author`。
+5. 验证 Skill 创建、修改、测试与会话移交。
+
+旧 Demo 的 Theia Workbench、旧 Compiler、旧 YAML Procedure Designer 不属于迁移范围。
