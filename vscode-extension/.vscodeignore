@@ -2,7 +2,7 @@
 .vscode/**
 .vscode-test-web/**
 node_modules/**
-dist/**
+dist/web/test/**
 test/**
 scripts/**
 *.vsix
