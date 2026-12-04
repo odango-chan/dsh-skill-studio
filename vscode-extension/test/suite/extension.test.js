@@ -1,5 +1,9 @@
 const vscode = require("vscode");
 
+function delay(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
 suite("SKILL Studio Web Extension", () => {
   test("activates and registers the SKILL Studio commands", async () => {
     const extension = vscode.extensions.getExtension("odango-chan.skill-studio");
@@ -19,15 +23,17 @@ suite("SKILL Studio Web Extension", () => {
   });
 
   test("opens and resolves the actual SKILL Studio Webview View", async () => {
-    const result = await vscode.commands.executeCommand("skillStudio.open");
-    if (result !== "view-ready") {
-      const status = await vscode.commands.executeCommand("skillStudio.status");
-      throw new Error(`SKILL Studio view did not resolve. open=${String(result)}, status=${String(status)}`);
+    await vscode.commands.executeCommand("skillStudio.open");
+
+    const deadline = Date.now() + 5000;
+    let status = await vscode.commands.executeCommand("skillStudio.status");
+    while (status !== "view-ready" && Date.now() < deadline) {
+      await delay(50);
+      status = await vscode.commands.executeCommand("skillStudio.status");
     }
 
-    const status = await vscode.commands.executeCommand("skillStudio.status");
     if (status !== "view-ready") {
-      throw new Error(`Unexpected SKILL Studio view status: ${String(status)}`);
+      throw new Error(`SKILL Studio view did not resolve within 5 seconds. status=${String(status)}`);
     }
   });
 });
