@@ -54,30 +54,32 @@ the page module table and nothing else is external.
 - **Locale** — dictionaries registered under `skillStudio`; English and
   Chinese copy are included.
 
-### Fixed-version gap: Markdown rendering and code display
+### Fixed-version integration gap: native document preview versus a global main panel
 
-DSH `0.2.2-rc.5` does not expose a public Markdown renderer to external
-bundles:
+**Review correction (2026-12-04; NEEDS_REVISION):** DSH `0.2.2-rc.5` already
+provides an official **right Sidebar document preview**, including Markdown,
+code with syntax highlighting, YAML frontmatter, paging, file navigation,
+reload, and linked references:
 
-- Chat renders Markdown through internal `MarkdownDelegateProvider` /
-  `@deepseek-ai/dsh-client-ui-primitives`; external plugins may not import
-  Harness Client packages as modules.
-- The only public fence seat, `conversation.chat.markdown.fence`, wraps code
-  fences inside the Chat flow; it cannot render an arbitrary document body.
-- No Client Service or Factory accepts Markdown for a panel.
+- Upstream [Document Preview](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/packages/client/ui-sidebar-documentpreview/README.md) registers a `dsh-resource://file/**` resource tab through `sidebarRightTabs`.
+- Upstream [Files](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/packages/client/ui-sidebar-files/README.md) provides the Session-scoped `sidebar.files.navigator` and `sidebar.files.navigator.toggle` with the native document preview.
+- These capabilities are **not** public arbitrary React renderers that can be mounted directly in the keyed global `main` slot. The [right Sidebar controller](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/packages/client/ui-sidebar-right/src/client/service.ts) reports no on-screen Session while a global main panel occupies the main column. Therefore simply calling `ctx.sidebarRight.openResource` from the current Studio main page is not a verified integration.
 
-Studio therefore ships `src/shared/markdown.ts`: a dependency-free block and
-inline parser rendered as React elements. It never uses
-`dangerouslySetInnerHTML`, so raw HTML is displayed as text. Supported now:
-ATX headings, paragraphs, ordered/unordered lists (one level plus indented
-continuation), fenced code with a language label, blockquotes, horizontal
-rules, pipe tables, inline code, emphasis/strong/strikethrough, inline links,
-autolinks, and reference-style links. Not supported: nested list trees,
-footnotes, HTML, remote image loading, and heading-anchor scrolling.
+The current implementation uses `src/shared/markdown.ts` and
+`MarkdownPreview.tsx` as a **temporary, limited fallback**, not evidence that
+DSH has no official Markdown preview. It never calls `dangerouslySetInnerHTML`,
+so raw HTML is shown as text. It supports headings, paragraphs, one-level
+lists, fenced code, tables, links and selected inline formatting; it does not
+support nested lists, footnotes, remote images, or heading anchors.
 
-This gap is recorded as the minimum supplement, not as a claim of native
-rendering. A future DSH release that publishes a Markdown renderer can replace
-`MarkdownPreview.tsx` without changing the data flow.
+The current Source body in `Studio.tsx` is plain `<pre>` without syntax
+highlighting, and is **not a code editor**. Before accepting this as the
+Studio UI, the implementation needs an explicit Session/main/Sidebar placement
+decision that retains the two-working-column Source/Preview experience,
+reuses DSH document navigation where feasible, and adopts a real
+syntax-highlighted Source component (Markdown / YAML / Python). No two
+long-lived preview implementations or third Studio column should be introduced.
+The UI redesign and browser acceptance have **not been run** as of this review.
 
 ### Fixed-version gap: cross-slot file selection
 
