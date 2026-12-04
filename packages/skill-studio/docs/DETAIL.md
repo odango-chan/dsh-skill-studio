@@ -69,15 +69,19 @@ Opening a Skill then follows this sequence:
 3. Split the Source pane and create an official `text` Preview in the new pane.
    The Preview is opened with `revealIfOpened: false`; it does not replace or
    adopt an unrelated user text tab.
-4. Record the exact Source and Preview tab IDs. Source and Preview updates use
-   those IDs only.
-5. When Preview navigates through its native file tree or a line reference,
+4. Record the exact Source and Preview tab IDs in a plugin-owned, versioned
+   `localStorage` record keyed by Session. Only tab IDs and pane hints are
+   stored; no file contents or credentials are persisted. On reload, restore
+   only IDs that still exist with the expected Source/`text` kinds.
+5. Source and Preview updates use those IDs only.
+6. When Preview navigates through its native file tree or a line reference,
    follow the content address only if the tab ID equals the recorded
    `previewTab`. If that Preview is closed, clear the tracked ID; do not fall
    back to the last `text` tab in the Session. The next Studio open creates a
    new Preview.
-6. If the recorded Source tab disappears, discard the in-memory layout. A
-   subsequent open creates a fresh pair instead of taking over another tab.
+7. If the recorded Source tab disappears, discard the in-memory layout and
+   its ownership record. A subsequent open creates a fresh pair instead of
+   taking over another tab.
 
 The normal DSH shell remains visible by default. The right Sidebar is narrower
 than the full viewport, so its two panes may be compact. Fullscreen is an
@@ -136,7 +140,9 @@ The remediation adds unit coverage for:
 - following only the recorded Studio Preview when another text tab is newer;
 - refusing to fall back to an ordinary text tab after Studio Preview closes;
 - Source request identity across Sessions, addresses, navigation and reloads;
-- invalidating older request generations.
+- invalidating older request generations;
+- restoring exact Source/Preview occurrence IDs after a page reload, while
+  ignoring a newer ordinary user text tab.
 
 The previous screenshots were captured before this remediation and must not be
 used as proof of the new default fullscreen behavior, single-navigator layout,
