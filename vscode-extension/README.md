@@ -31,7 +31,7 @@ The test starts VS Code for the Web in Chromium and verifies extension activatio
 
 ```sh
 npm run package:vsix
-code --install-extension .\skill-studio-0.1.0.vsix
+code --install-extension .\skill-studio-0.1.1.vsix
 ```
 
 Then reload VS Code and select the SKILL Studio icon in the Activity Bar, or run **SKILL Studio: Open** from the Command Palette. If the view does not render, run **SKILL Studio: Show Diagnostics** to reveal the dedicated Output Channel, inspect the lifecycle snapshot, and run **SKILL Studio: Retry View** after addressing the reported error.
