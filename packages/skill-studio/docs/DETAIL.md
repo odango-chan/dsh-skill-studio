@@ -83,7 +83,9 @@ The normal DSH shell remains visible by default. The right Sidebar is narrower
 than the full viewport, so its two panes may be compact. Fullscreen is an
 optional work mode: the user clicks **Expand Studio** in Source, which focuses
 the editor and calls the native fullscreen API. Opening a Skill never toggles
-fullscreen and no timing delay is used to force a presentation change.
+fullscreen and no timing delay is used to force a presentation change. On a
+narrow viewport, DSH may independently apply its own responsive fullscreen
+policy; Studio does not invoke that transition.
 
 ## Source read lifecycle
 
