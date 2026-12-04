@@ -41,6 +41,10 @@ const newSessionIn = async (workspace) => {
   await page.locator(`[aria-label="New session in ${workspace}"]`).first().click({ force: true });
   await page.waitForTimeout(2200);
 };
+const openSession = async (sessionId) => {
+  await page.locator(`[data-row-key="session:${sessionId}"]`).click({ timeout: 30000 });
+  await page.waitForTimeout(1800);
+};
 
 step('open Studio in a repo Session');
 await newSessionIn('dsh-skill-studio');
@@ -74,8 +78,12 @@ await page.waitForTimeout(2500);
 log('MOUNTED AFTER RELOAD', (await debugState()).mounted);
 log('STUDIO SURFACES AFTER RELOAD', await page.locator('[data-skill-studio-source]').count());
 
+step('return to the original Session after reload and restore its owned tabs');
+await openSession(studioSession);
+log('RESTORED SESSION', (await debugState()).mounted);
+log('RESTORED TABS', (await debugState()).tabs.map((tab) => ({ kind: tab.kind, tabId: tab.tabId })));
+
 step('repeat open keeps one Source and one Preview tab');
-await newSessionIn('dsh-skill-studio');
 await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'SKILL Studio', exact: true }).click();
 await page.locator(`[data-skill-path="${SKILL}"]`).click({ timeout: 30000 });
 await waitSourcePath('SKILL.md');
