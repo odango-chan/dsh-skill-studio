@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { launchReview } from './review-lib.mjs';
 
@@ -49,13 +50,17 @@ await page.locator(`[data-skill-path="${SKILL}"]`).click();
 await waitSourcePath('SKILL.md');
 await page.locator('[data-document-markdown]').waitFor({ timeout: 20000 });
 await page.waitForTimeout(1200);
+const fullscreen = page.locator('[data-sidebar-right-panel="fullscreen"]');
+assert.equal(await fullscreen.count(), 0, 'Opening a Skill must not force fullscreen');
+await page.getByRole('button', { name: 'Expand Studio', exact: true }).click();
+await fullscreen.waitFor({ timeout: 15000 });
+await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).click();
+await page.waitForFunction(() => document.querySelectorAll('[data-sidebar-right-panel="fullscreen"]').length === 0);
 log('STUDIO SESSION', studioSession);
 log('STUDIO TABS', (await debugState()).tabs.map((tab) => tab.kind));
 log('STUDIO PANES', await page.locator('[data-dockkit-pane]').count());
 
 step('switch Session');
-await page.getByRole('button', { name: 'Exit fullscreen' }).click();
-await page.waitForTimeout(900);
 await newSessionIn('Default workspace');
 const otherSession = (await debugState()).mounted;
 log('OTHER SESSION', otherSession);
@@ -83,12 +88,14 @@ await page.locator(`[data-skill-path="${SKILL}"]`).click({ timeout: 30000 });
 await waitSourcePath('SKILL.md');
 await page.waitForTimeout(1600);
 log('TABS BEFORE/AFTER REOPEN', [before, (await debugState()).tabs.length]);
+assert.equal(await page.locator('[data-sidebar-right-panel="fullscreen"]').count(), 0, 'Reopening a Skill must not force fullscreen');
 log('FULLSCREEN AFTER REOPEN', await page.locator('[data-sidebar-right-panel="fullscreen"]').count());
 await page.screenshot({ path: `${outDir}/native-09-reopened.png` });
 console.log('SHOT native-09-reopened');
 
 step('icon sizes the host requests');
-await page.getByRole('button', { name: 'Exit fullscreen' }).click();
+const fullscreenExit = page.getByRole('button', { name: 'Exit fullscreen' });
+if (await fullscreenExit.count()) await fullscreenExit.click();
 await page.waitForTimeout(900);
 log('EXPANDED NAV ICON', await page.locator('[aria-label="SKILL Studio"] svg').first().evaluate((el) => el.getAttribute('width')));
 await page.locator('[data-sidebar-toggle]').click();
