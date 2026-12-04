@@ -1,0 +1,79 @@
+{
+  "name": "skill-studio",
+  "displayName": "SKILL Studio",
+  "description": "A minimal SKILL Studio web extension proof of concept.",
+  "publisher": "odango-chan",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "browser": "./extension.js",
+  "activationEvents": [
+    "onCommand:skillStudio.open",
+    "onView:skillStudio.welcome"
+  ],
+  "main": null,
+  "contributes": {
+    "commands": [
+      {
+        "command": "skillStudio.open",
+        "title": "Open SKILL Studio"
+      },
+      {
+        "command": "skillStudio.status",
+        "title": "SKILL Studio: Check Extension Status"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "skillStudio",
+          "title": "SKILL Studio",
+          "icon": "resources/skill-studio.svg"
+        }
+      ]
+    },
+    "views": {
+      "skillStudio": [
+        {
+          "type": "webview",
+          "id": "skillStudio.welcome",
+          "name": "Welcome"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build:test": "esbuild test/suite/index.js --bundle --platform=browser --format=cjs --external:vscode --outfile=dist/web/test/suite/index.js",
+    "test:web": "npm run build:test && vscode-test-web --browserType=chromium --extensionDevelopmentPath=. --extensionTestsPath=./dist/web/test/suite/index.js --headless",
+    "package:vsix": "vsce package",
+    "serve:sideload": "node scripts/serve-sideload.mjs"
+  },
+  "devDependencies": {
+    "@vscode/test-web": "0.0.81",
+    "@vscode/vsce": "^3.6.0",
+    "esbuild": "^0.25.0",
+    "mocha": "^11.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/odango-chan/dsh-skill-studio.git"
+  },
+  "bugs": {
+    "url": "https://github.com/odango-chan/dsh-skill-studio/issues"
+  },
+  "homepage": "https://github.com/odango-chan/dsh-skill-studio#readme",
+  "files": [
+    "extension.js",
+    "resources/**",
+    "README.md"
+  ]
+}
