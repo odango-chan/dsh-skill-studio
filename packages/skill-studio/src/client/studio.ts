@@ -167,7 +167,10 @@ export class StudioController {
             sourceAddress: existing.contentId,
             syncing: false,
           };
-          const report = this.reports.get(sessionId) ?? await this.waitForSourceReport(sessionId, existing.tabId);
+          const currentReport = this.reports.get(sessionId);
+          const report = currentReport?.tabId === existing.tabId
+            ? currentReport
+            : await this.waitForSourceReport(sessionId, existing.tabId);
           if (report?.tabId === existing.tabId) layout.sourcePane = report.paneId;
           this.layouts.set(sessionId, layout);
         }
@@ -197,7 +200,7 @@ export class StudioController {
   }
 
   /**
-   * Follow one navigation of the Studio's source pane: update both panes.
+   * Move the Studio-owned Source and Preview tabs to one file.
    * @param sessionId - the Session whose workspace the address belongs to.
    * @param address - the `dsh-resource://file/session/鈥 address.
    */
@@ -308,7 +311,8 @@ export class StudioController {
         timer: setTimeout(() => {
           const waiters = this.pendingReports.get(sessionId);
           if (waiters !== undefined) this.pendingReports.set(sessionId, waiters.filter((entry) => entry !== waiter));
-          resolve(this.reports.get(sessionId));
+          const latest = this.reports.get(sessionId);
+          resolve(latest !== undefined && (tabId === undefined || latest.tabId === tabId) ? latest : undefined);
         }, SOURCE_REPORT_TIMEOUT_MS),
       };
       const waiters = this.pendingReports.get(sessionId) ?? [];
@@ -387,7 +391,7 @@ export class StudioController {
     layout.previewTab = created.tabId;
   }
 
-  /** Follow the official preview when it navigates on its own (its navigator, a file link, or a line reference). */
+  /** Follow navigation from the Studio-owned official Preview tab (native file tree or line reference). */
   private syncFromPreview(): void {
     if (this.disposed) return;
     for (const [sessionId, layout] of this.layouts) {
