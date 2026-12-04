@@ -478,8 +478,7 @@ export class StudioController {
       try {
         this.approve(preview.contentId);
         this.ctx.sidebarRight.openResource(preview.contentId, { replaceTab: layout.sourceTab });
-        const source = this.findSourceTab(sessionId);
-        if (source !== undefined) layout.sourceTab = source.tabId;
+        // replaceTab preserves this owned occurrence ID; do not rediscover by tab kind.
         layout.sourceAddress = preview.contentId;
         this.persistLayout(sessionId, layout);
       } catch {
