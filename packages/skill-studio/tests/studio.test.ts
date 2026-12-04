@@ -76,7 +76,7 @@ function tab(tabId: string, kind: string, contentId: string): SidebarRightOpenTa
 }
 
 
-test('restores only the exact Studio Preview occurrence after a page reload', () => {
+test('restores and reuses the exact Studio Preview occurrence after a page reload', async () => {
   const source = tab('studio-source', SOURCE_KIND, SKILL);
   const studioPreview = tab('studio-preview', 'text', SKILL);
   const newerUserTab = tab('user-latest', 'text', README);
@@ -88,12 +88,19 @@ test('restores only the exact Studio Preview occurrence after a page reload', ()
     previewPane: 'studio-preview-pane',
     syncing: false,
   });
+  const h = harness([source, studioPreview, newerUserTab]);
+  const restored = restoreStudioLayout(stored, SESSION, h.tabs());
+  assert.ok(restored);
+  h.internals.layouts.set(SESSION, restored);
 
-  const restored = restoreStudioLayout(stored, SESSION, [source, studioPreview, newerUserTab]);
+  await h.internals.ensurePreview(SESSION, SKILL);
 
-  assert.equal(restored?.sourceTab, source.tabId);
-  assert.equal(restored?.previewTab, studioPreview.tabId);
-  assert.equal(restored?.previewPane, 'studio-preview-pane');
+  assert.equal(h.internals.layouts.get(SESSION)?.sourceTab, source.tabId);
+  assert.equal(h.internals.layouts.get(SESSION)?.previewTab, studioPreview.tabId);
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0]?.options.replaceTab, studioPreview.tabId);
+  assert.equal(h.tabs().length, 3);
+  assert.equal(h.tabs().find((item) => item.tabId === 'user-latest')?.contentId, README);
 });
 
 test('restoring after Preview closes never adopts another Session text tab', () => {
