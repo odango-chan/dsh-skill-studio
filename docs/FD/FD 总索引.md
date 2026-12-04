@@ -16,3 +16,7 @@
 | [F09 Hosted Deployment & Persistence](F09%20Hosted%20Deployment%20%26%20Persistence.md) | SR-007 |
 
 旧版 CA 专题及当时的修订记录见[重排前的设计快照](https://github.com/odango-chan/dsh-skill-studio/tree/c6470171c4e3e2f61072859bf2f35d953408cfb4/docs/FD)。
+
+## UI 设计稿
+
+[工作区双栏与导航](assets/workbench.png) · [Schema 导入与缺失依赖](assets/schema-import.png) · [交付检查与晋级条件](assets/delivery.png)。布局与键盘操作见 F03，MAS 作者流程见 F04。
