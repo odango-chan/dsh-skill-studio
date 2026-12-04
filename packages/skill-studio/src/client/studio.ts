@@ -167,7 +167,7 @@ export class StudioController {
             sourceAddress: existing.contentId,
             syncing: false,
           };
-          const report = this.reports.get(sessionId) ?? await this.waitForSourceReport(sessionId);
+          const report = this.reports.get(sessionId) ?? await this.waitForSourceReport(sessionId, existing.tabId);
           if (report?.tabId === existing.tabId) layout.sourcePane = report.paneId;
           this.layouts.set(sessionId, layout);
         }
@@ -182,7 +182,7 @@ export class StudioController {
       if (created === undefined) throw new Error(this.t('error.sourceTabMissing'));
       const layout: StudioLayout = { sourceTab: created.tabId, sourceAddress: address, syncing: false };
       this.layouts.set(sessionId, layout);
-      const report = await this.waitForSourceReport(sessionId);
+      const report = await this.waitForSourceReport(sessionId, created.tabId);
       if (report !== undefined) {
         layout.sourcePane = report.paneId;
         this.reports.set(sessionId, report);
@@ -215,7 +215,7 @@ export class StudioController {
         if (created === undefined) throw new Error(this.t('error.sourceTabMissing'));
         layout = { sourceTab: created.tabId, sourceAddress: address, syncing: false };
         this.layouts.set(sessionId, layout);
-        const report = await this.waitForSourceReport(sessionId);
+        const report = await this.waitForSourceReport(sessionId, created.tabId);
         if (report !== undefined) layout.sourcePane = report.paneId;
         await this.ensurePreview(sessionId, address);
         return;
@@ -239,7 +239,7 @@ export class StudioController {
           ?? this.findSourceTab(sessionId);
         if (created === undefined) throw new Error(this.t('error.sourceTabMissing'));
         layout.sourceTab = created.tabId;
-        const report = await this.waitForSourceReport(sessionId);
+        const report = await this.waitForSourceReport(sessionId, created.tabId);
         if (report !== undefined) layout.sourcePane = report.paneId;
       } else {
         await this.openWithRetry(address, { replaceTab: layout.sourceTab });
@@ -297,7 +297,11 @@ export class StudioController {
     });
   }
 
-  private waitForSourceReport(sessionId: string): Promise<SourceReport | undefined> {
+  private waitForSourceReport(sessionId: string, tabId?: string): Promise<SourceReport | undefined> {
+    const current = this.reports.get(sessionId);
+    if (current !== undefined && (tabId === undefined || current.tabId === tabId)) {
+      return Promise.resolve(current);
+    }
     return new Promise<SourceReport | undefined>((resolve) => {
       const waiter: Pending<SourceReport | undefined> = {
         resolve,
@@ -442,8 +446,6 @@ export class StudioController {
     return this.openTabs(sessionId).filter((tab) => tab.kind === SOURCE_KIND).at(-1);
   }
 
-  private findTextTab(sessionId: string, address: string): SidebarRightOpenTab | undefined {
-    return this.openTabs(sessionId).find((tab) => tab.kind === TEXT_KIND && tab.contentId === address);
-  }
+
 }
 
