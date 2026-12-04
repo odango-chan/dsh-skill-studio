@@ -3,7 +3,7 @@
   "displayName": "SKILL Studio",
   "description": "A minimal SKILL Studio web extension proof of concept.",
   "publisher": "odango-chan",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "engines": {
     "vscode": "^1.91.0"
   },
