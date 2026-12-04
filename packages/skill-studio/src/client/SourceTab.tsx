@@ -214,7 +214,7 @@ export function SourceTab(props: SourceTabProps): React.ReactElement {
         >
           <RefreshIcon />
         </button>
-        {controller !== undefined && !fullscreen ? (
+        {controller !== undefined && !fullscreen && panel?.isFloating !== true ? (
           <button
             type="button"
             className="dss-button"
