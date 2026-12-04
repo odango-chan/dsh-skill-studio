@@ -2,7 +2,7 @@
   "name": "@odango-chan/dsh-skill-studio",
   "version": "0.2.0",
   "private": true,
-  "description": "SKILL Studio for DeepSeek Harness: a native, read-only Skill source tab beside DSH's Document Preview.",
+  "description": "SKILL Studio for DeepSeek Harness: native read-only Source and official Document Preview tabs in a Session-scoped two-pane workspace.",
   "type": "module",
   "engines": {
     "dsh": "0.2.2-rc.5"
