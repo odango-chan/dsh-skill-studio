@@ -6,6 +6,17 @@
 
 当前证据：已有只读浏览 POC。可编辑 Source 驱动的实时 Preview 待验收。
 
+> 2026-12-04 整改（Bundle 0.2.0）：首版 Preview 已改为 DSH 官方 Document Preview，并删除自制 Markdown 解析器；可编辑缓冲驱动预览仍按后续章节设计。
+
+## F03.00 首版 Preview 选型与双栏宿主（已实现）
+
+- Preview 是 DSH 右侧栏的官方 `text` 类型 Tab（`@deepseek-ai/dsh-client-ui-sidebar-documentpreview`），由 `ctx.sidebarRight.openResource(address, { kind: 'text' })` 打开。Markdown、frontmatter、代码块高亮、相对图片、分页与自动刷新都由该官方组件提供；Studio 不解析 Markdown。
+- 双栏来自原生 Dock 布局：Studio 先打开自己的 Source Tab，再 `ctx.sidebarRight.split(sourcePaneId)` 生成右侧 Pane，并用 `replaceTab` 把该 Pane 的默认 guide Tab 换成官方 Preview。实测两个 Pane 的左右顺序为 Source → Preview。
+- 官方右侧栏正常宽度只有约 45% 视口；Studio 在非窄屏（≥768px）进入时通过已聚焦的 Source Tab 捕获原生 target 并调用 `toggleFullscreen`，让 Dock 布局以全屏呈现，Source/Preview 各占一半（1280×800 为 640+640，900×640 为 450+450）。用户随时可用原生“退出全屏”回到会话与停靠布局。
+- 两个 Pane 用同一 Session 文件地址驱动：Source 导航会先替换 Source Tab、再以 `kind: 'text'` 替换 Preview Tab；官方 Preview 自己导航（原生文件树、行引用）时，Studio 订阅公开的 `ctx.sidebarRight.openTabs` 并让 Source 跟随。防止自触发用同步标志。
+- 所有 Tab 都按 Session 存储：切换 Session 后右侧栏显示该 Session 自己的 Tab，Studio 不跨 Session 共享布局或文件状态。
+- 固定版本限制：官方 Markdown 渲染器只把 HTTP(S) 链接渲染为可点击链接，相对文件链接按纯文本输出（实测 `[data-document-markdown] a` 数量为 0）。因此“在 Preview 内点击相对引用跳转”在本版本不可用，Studio 不另写链接改写器；Workspace 文件切换使用官方文件树，相对引用目标仍可从 Source 原文读取。
+
 ## F03.01 Markdown Preview
 
 选择 Markdown 后，在右栏渲染当前文档；编辑后使用同一缓冲区内容更新预览。测试时核对标题、段落和相对链接。
@@ -41,6 +52,8 @@ Markdown 按活动文件所在目录解析相对链接，经 Host 校验后复�
 
 ## 首版视觉与 DSH 实施交接
 
+> 2026-12-04：本节保留为首版视觉参考；其中“自制主面板 + 自写 Markdown 渲染”的实施描述已被 Bundle 0.2.0 的原生右侧栏方案取代（见 F03.00）。Logo、配色、字体与尺寸约定仍有效。
+
 **首个可运行切片**是 DSH 内的只读工作区。用户从左侧标识打开 Studio，在 DSH 导航选择当前 Workspace 里的 Skill，主区左栏显示真实文件内容，右栏同步预览。先用仓库已有的 ca-author-echo 和 ca-author-transfer 样例验收，MAS 设计图用于后续作者流程。固定样例即可跑完首屏流程，无需模型凭据。Schema 导入、生成、运行和写入晋级分别按 F04/F06 的能力开放。
 
 | 部位 | 首版约定 |
@@ -54,7 +67,7 @@ Markdown 按活动文件所在目录解析相对链接，经 Host 校验后复�
 **交给 DSH 的执行任务**
 
 1. 从包含本设计和 SVG 的修订创建实现分支。使用 Bundle 固定的 DSH 0.2.2-rc.5 及 正式 Pages 工作流指定的 Node/pnpm 版本，先跑现有面板测试。由 DSH 使用者在可写 Workspace 打开仓库，有权安装这些固定依赖。提交远端 PR 需要对应仓库写权限。
-2. 先接 F00 的 PanelIcon，再改 [Client 的 Panel 与 WorkspaceExplorer](../../packages/skill-studio/src/client/Studio.tsx)。保留 main、sidebar.panellist 和已有文件读取逻辑。沿用 DSH 原生文件导航与 sidebar.files.tree，核实树和主区是否选中同一文件；若固定版本缺少跨 Slot 选中事件，使用本插件会话范围内的选择状态连接两处。验收包含渲染位置，主编辑区只含 Source、Preview 两栏。
+2. 先接 F00 的 PanelIcon，再改 [Client 的入口与 Source Tab](../../packages/skill-studio/src/client/SourceTab.tsx)。保留 `sidebar.panellist` 入口和已有文件读取逻辑。文件导航沿用 DSH 原生 `sidebar.files.navigator`，Preview 使用官方 Document Preview；验收包含渲染位置，主编辑区只含 Source、Preview 两栏。
 3. 将同一次读取的文件身份、版本和内容交给两栏。确认固定版本能从插件取得的 Markdown 渲染入口，覆盖相对链接和安全渲染；入口不可用时在实现稿记录选用的渲染器及验证。首次打开、切换 Skill、切换 Session 和快速点击两个文件都要验证。查看代码与文档无需启动 Python 或 Runtime。
 4. 保留 [面板契约测试](../../packages/skill-studio/tests/workspace.test.ts) 和 [现有浏览器 smoke](../../tools/pages/smoke.mjs) 的发现与读取覆盖；布局改变时按真实无障碍名称定位。增加点击左侧图标→选择 echo 的 SKILL.md→核对源码与预览→切换 transfer 的 manifest.json 的断言。保存明暗两种主题的实机截图，另存窄屏、空态或读取错误截图。
 5. 用 [原生 Profile smoke](../../tools/pages/native-plugin-smoke.mjs) 验证安装、打开、卸载。交付实现提交、与该提交一致的可启动预览或运行产物、浏览器截图、检查结果和仍未开放的操作。设计图和现有 Pages 仅供对照；验收查看本次实现产物。
@@ -68,3 +81,5 @@ Markdown 按活动文件所在目录解析相对链接，经 Host 校验后复�
 2026-12-04 · 0.1.2 · 补充实现边界、数据流与验证路径。
 
 2026-12-04 · 0.1.3 · 补齐首版客户端的视觉资产与 DSH 执行约定。
+
+2026-12-04 · 0.2.0 · 首版 Preview 改为官方 Document Preview，记录原生 Dock 双栏、全屏呈现、双向同步与相对链接限制。

@@ -1,31 +1,41 @@
-# SKILL Studio · TypeScript Client
+﻿# SKILL Studio 路 native right-Sidebar client
 
-This directory is the installable DeepSeek Harness Bundle for the first formal
-SKILL Studio client. It is a **read-only browser**: real Workspace source in the
-left column, the same file rendered safely as Markdown (or useful read-only
-information) in the right column, and package-relative reference navigation
-over the native Workspace Files service.
+This directory is the installable DeepSeek Harness Bundle for SKILL Studio. It is
+a **read-only** authoring workspace that reuses DSH's own surfaces instead of
+shipping a second UI:
+
+- **Source** is a native right-Sidebar tab with a read-only **CodeMirror 6**
+  editor (Markdown + YAML frontmatter, YAML, Python highlighting).
+- **Preview** is DSH's official **Document Preview** tab (`kind: 'text'`) in the
+  second pane of the native Dock layout. Studio has no Markdown parser.
+- **File navigation** is the official `sidebar.files.navigator` /
+  `sidebar.files.navigator.toggle` Component Factory rendered inside the Source
+  tab.
+- The left-navigation entry and a small launcher panel bind a Skill to the
+  selected Session's Workspace and open the two native panes.
+
+Everything is Session-scoped and read-only: no save, no model calls, no Python
+LSP, execution, or Runtime in this release.
 
 ## What this version does
 
-- Registers one left-navigation entry (`sidebar.panellist`) and one keyed
-  `main` panel through the public DSH Slot API. Clicking the entry reopens the
-  same panel; uninstall removes both.
-- Binds the panel to the **current Session's Workspace root**. Paths, source,
-  preview, and history are keyed by session + root + relative path + read
-  version, and every read is abortable and token-checked so a late answer can
-  never replace a newer selection.
-- Uses the native `sidebar.files.tree` Component Factory for the Workspace file
-  popover, and the native Workspace Files Remote for listing and paged reads.
-- Renders Markdown with a small dependency-free React renderer: raw HTML is
-  never parsed or injected, unsafe link schemes are refused, and relative
-  links resolve from the current document's directory after Workspace
-  containment checks.
-- Keeps the main editing area to **Source | Preview** only, with a keyboard and
-  pointer adjustable divider.
+- Registers one left-navigation row (`sidebar.panellist`) plus a keyed `main`
+  launcher panel.
+- Registers one right-Sidebar tab type and body for Source, claimed only for
+  addresses Studio itself opens; every other Markdown/JSON/YAML open still goes
+  to DSH's Document Preview.
+- Opens the Session workspace, splits the native pane to the right
+  (`ctx.sidebarRight.split`), replaces the seeded guide tab with the official
+  Preview (`ctx.sidebarRight.openResource(..., { kind: 'text' })`), and presents
+  the panel fullscreen so both panes stay usable at 1280脳800 and 900脳640.
+- Keeps the two panes on the same file: Source navigation drives both; the
+  official Preview's own navigation (native tree, line references) is followed
+  through the public `ctx.sidebarRight.openTabs` observable.
+- Uses DSH theme tokens for chrome and Studio-owned light/dark syntax colors for
+  the editor; the same document mark renders at the sizes the host requests.
 
-The one official Bundle also ships the CA Agent Preset and\n`skills/ca-skill-author/SKILL.md`. Build artifacts use DSH's `lib/`\nconvention for both native installations and the Pages Worker packer.\n\nOut of scope for this version: source editing and saving, schema import,
-Python LSP, model generation, Runtime execution, Procedure promotion.
+Out of scope for this version: source editing and saving, schema import, Python
+LSP, model generation, Runtime execution, Procedure promotion.
 
 ## Build and install
 
@@ -45,18 +55,18 @@ The Bundle is this package directory:
 packages/skill-studio
 ```
 
-Install it in the running DSH profile through **Plugins → Add plugin** with the
-absolute package directory, or through the plugin manager. The profile links
-the checkout, so rebuild and restart/reload DSH after changing the Client
-artifact.
+Install it in a DSH profile through **Plugins 鈫?Add plugin** with the absolute
+package directory, or the plugin manager. The Client artifact is
+`lib/client.js`; rebuild and reload DSH after changing it.
 
-Development requirements: Node 24 (`>=22`), pnpm 11. The Bundle has no runtime
-dependencies; React comes from the DSH page module table.
+Development requirements: Node 24 (`>=22`), pnpm 11. React comes from the DSH
+page module table; CodeMirror 6 is bundled into the Client artifact.
 
 ## Documentation
 
-- [`docs/DETAIL.md`](docs/DETAIL.md) — supported syntax, DSH extension points,
-  the fixed-version boundary between global main panels and native document preview, verification evidence, and
-  limitations.
-- [`../../docs/evidence/README.md`](../../docs/evidence/README.md) — the
-  browser acceptance record and screenshots.
+- [`docs/DETAIL.md`](docs/DETAIL.md) 鈥?entry points, the native host model,
+  extension points, deleted implementation, fixed-version findings, verification
+  results, and limitations.
+- [`../../docs/evidence/README.md`](../../docs/evidence/README.md) 鈥?the browser
+  acceptance record and screenshots.
+
