@@ -74,6 +74,12 @@ try {
   const previewText = (await preview.innerText()).trim();
   assert.ok(previewText.includes('CA Author Echo'), 'Document Preview must render the opened SKILL.md');
   assert.ok(expected.includes('Authoring contract'), 'The sample SKILL.md used by the smoke must carry the fenced examples');
+  assert.equal(await page.locator('[data-dockkit-pane]').count(), 2, 'Studio must keep exactly two native panes');
+  assert.equal(
+    await page.getByRole('button', { name: /^(Show|Hide) file tree$/ }).count(),
+    1,
+    'Only the official Preview pane should expose the Workspace file-tree toggle',
+  );
   const fullscreen = page.locator('[data-sidebar-right-panel="fullscreen"]');
   assert.equal(await fullscreen.count(), 0, 'Opening a Skill must not force the right Sidebar into fullscreen');
   await page.getByRole('button', { name: 'Expand Studio', exact: true }).click();
