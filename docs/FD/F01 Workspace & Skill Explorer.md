@@ -1,6 +1,6 @@
 # F01 Workspace & Skill Explorer
 
-> 版本：0.1.1 · 状态：DRAFT · 日期：2026-12-04
+> 版本：0.1.2 · 状态：DRAFT · 日期：2026-12-04
 
 关联需求见 [SR-002](../SR/SR-002-PythonSkill%E5%B7%A5%E4%BD%9C%E5%8C%BA%E4%B8%8E%E6%BA%90%E7%A0%81%E7%BC%96%E8%BE%91.md)。
 
@@ -26,8 +26,16 @@
 
 DSH Explorer 顶部显示绑定的 Workspace；树的第一层展示发现的 Skill，展开后显示 SKILL.md、references/ 和实际存在的脚本。选择文件后同步更新左栏路径、活动文件和右栏内容。加载下一页时保留当前选中项。空列表显示已扫描的位置；读取失败时在原节点提供重试。Session 切换导致根失效时清空旧树并提示重新绑定。
 
+## 文件选择与读取时序
+
+面板现有 Panel 从 authorSession 取得 sessionId，从会话表取得 cwd，再挂载 WorkspaceExplorer。复用 discoverSkills、listWorkspaceDirectory 与 remote.workspaceFiles.read/list。树只保存规范化的相对路径、展开项和分页状态。编辑器打开身份由 Workspace、Session、相对路径共同确定。切换根时即使 Session 未变也要取消旧请求，清除旧根的目录结果。
+
+readTextAtPath 已逐页检查 offset、eof 与 version，目前返回拼接的显示文本。浏览可继续使用这一返回值。可编辑文档须另外取得完整原文和基准版本。只在 session、根、文件与读取代次仍匹配时提交响应。验收时让 A 文件的读取晚于 B 文件返回，最终两栏均应显示 B。
+
 ## 修订记录
 
 2026-12-03 · 0.1.0 · 依据功能树和关联 SR 整理本功能的子项、行为与验收范围。
 
 2026-12-04 · 0.1.1 · 补充本功能的界面入口、状态反馈与交互。
+
+2026-12-04 · 0.1.2 · 补充实现边界、数据流与验证路径。
