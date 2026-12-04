@@ -1,10 +1,24 @@
-name: SKILL Studio Pages POC
+name: SKILL Studio Pages (current client)
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'poc/ca-author/**'
+      - 'poc/pages/**'
+      - 'packages/skill-studio/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/ca-author-panel-poc.yml'
   pull_request:
     paths:
       - 'poc/ca-author/**'
       - 'poc/pages/**'
+      - 'packages/skill-studio/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
       - '.github/workflows/ca-author-panel-poc.yml'
   workflow_dispatch:
 
@@ -38,14 +52,18 @@ jobs:
       - uses: pnpm/action-setup@v5.0.0
         with:
           version: '11.28.5'
-      - name: Verify the panel contract
+      - name: Build the current TypeScript Studio Bundle
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm verify
+      - name: Verify the legacy CA author contract
         run: node --test poc/ca-author/panel.test.mjs
       - name: Restore the packed Worker preview
         uses: actions/cache/restore@v4
         id: preview-cache
         with:
           path: ${{ runner.temp }}/project-site
-          key: skill-studio-preview-9c2670d-ubuntu24-${{ hashFiles('poc/ca-author/**', 'poc/pages/pack.mjs', 'poc/pages/sample/**') }}
+          key: skill-studio-preview-9c2670d-ts-ubuntu24-${{ hashFiles('poc/ca-author/**', 'poc/pages/**', 'packages/skill-studio/**', 'pnpm-lock.yaml') }}
       - name: Build the pinned upstream Worker preview
         if: steps.preview-cache.outputs.cache-hit != 'true'
         working-directory: upstream-dsh
@@ -108,7 +126,7 @@ jobs:
           if [ -z "$url" ]; then sed -E 's/([?&]token=)[^&[:space:]]+/\1[REDACTED]/g' "$log"; exit 1; fi
           node "$GITHUB_WORKSPACE/poc/ca-author/native-plugin-smoke.mjs" "$tools" "$url" "$RUNNER_TEMP/$tarball" "$log"
   pages-artifact:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: preview
     runs-on: ubuntu-24.04
     steps:
@@ -120,7 +138,7 @@ jobs:
         with:
           path: site
   deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: pages-artifact
     runs-on: ubuntu-24.04
     permissions:
