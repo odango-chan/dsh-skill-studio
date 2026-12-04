@@ -4,8 +4,6 @@
   "description": "A minimal SKILL Studio web extension proof of concept.",
   "publisher": "odango-chan",
   "version": "0.1.0",
-  "license": "MIT",
-  "private": true,
   "engines": {
     "vscode": "^1.91.0"
   },
@@ -20,7 +18,6 @@
     "onCommand:skillStudio.open",
     "onView:skillStudio.welcome"
   ],
-  "main": null,
   "contributes": {
     "commands": [
       {
@@ -53,9 +50,10 @@
   },
   "scripts": {
     "build:test": "esbuild test/suite/index.js --bundle --platform=browser --format=cjs --external:vscode --outfile=dist/web/test/suite/index.js",
-    "test:web": "npm run build:test && vscode-test-web --browserType=chromium --extensionDevelopmentPath=. --extensionTestsPath=./dist/web/test/suite/index.js --headless",
+    "test:web": "npm run check && npm run build:test && vscode-test-web --browserType=chromium --extensionDevelopmentPath=. --extensionTestsPath=./dist/web/test/suite/index.js --headless",
     "package:vsix": "vsce package",
-    "serve:sideload": "node scripts/serve-sideload.mjs"
+    "serve:sideload": "node scripts/serve-sideload.mjs",
+    "check": "node scripts/check-manifest.mjs"
   },
   "devDependencies": {
     "@vscode/test-web": "0.0.81",
