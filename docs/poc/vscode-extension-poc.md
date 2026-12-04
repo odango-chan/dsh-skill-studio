@@ -23,7 +23,7 @@
 - 视图内容使用 VS Code 主题变量，品牌强调色暂用旧 Studio 绿 `#0C8E7B`。
 - 通过命令面板命令打开侧栏。
 
-这样避免在第一轮引入 Node/Web 双实现。后续需要启动本地 DSH 时，再评估是否增加 Desktop Node Host；浏览器端则连接远程 DSH。
+这样避免在第一轮引入 Node/Web 双实现。本 POC 不设计、不迁移 DSH；DSH 后续按独立重建计划处理。
 
 ## 3. 安装与测试路径
 
@@ -49,7 +49,28 @@ npm run test:web
 
 `@vscode/test-web` 会启动本地 VS Code for the Web 并在 Chromium 中加载开发中的扩展，测试激活、命令注册和视图打开。它不是微软托管的 vscode.dev 实测。
 
-### 3.3 实际 vscode.dev Sideload
+### 3.3 诊断命令
+
+在 VS Code 命令面板中提供：
+
+- **SKILL Studio: Check Status**：返回结构化生命周期状态。
+- **SKILL Studio: Show Diagnostics**：直接打开 SKILL Studio Output Channel 并输出状态快照。
+- **SKILL Studio: Retry View**：重新注入 Webview HTML。
+
+生命周期阶段：
+
+| 状态 | 含义 |
+|---|---|
+| `extension-activated` | 扩展 activate 已执行 |
+| `provider-registered` | Webview View Provider 注册成功 |
+| `view-resolved` | VS Code 调用了 resolveWebviewView |
+| `html-assigned` | 扩展已向 Webview 设置 HTML |
+| `rendered` | Webview 页面脚本已运行并主动回报 ready |
+| `error` | 初始化或页面脚本报告错误 |
+
+Output Channel 不再要求用户手动从下拉列表查找；执行 Show Diagnostics 会直接打开。
+
+### 3.4 实际 vscode.dev Sideload
 
 vscode.dev 的开发 Sideload 不是从本地文件选择 VSIX，而是从一个浏览器可访问的 HTTPS 扩展目录加载：
 
