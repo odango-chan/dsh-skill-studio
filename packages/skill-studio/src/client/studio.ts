@@ -93,6 +93,8 @@ function delay(ms: number): Promise<void> {
  * right Sidebar. One instance is created per Client plugin lifetime.
  */
 export class StudioController {
+  private readonly ctx: ClientContext;
+  private readonly t: Translate;
   private readonly statusStore = new StatusStore();
   private readonly layouts = new Map<string, StudioLayout>();
   private readonly approved = new Set<string>();
@@ -100,10 +102,10 @@ export class StudioController {
   private readonly pendingReports = new Map<string, Pending<SourceReport | undefined>[]>();
   private disposed = false;
 
-  constructor(
-    private readonly ctx: ClientContext,
-    private readonly t: Translate,
-  ) {}
+  constructor(ctx: ClientContext, t: Translate) {
+    this.ctx = ctx;
+    this.t = t;
+  }
 
   /** The observable the entry panel renders. */
   readonly status = this.statusStore;
