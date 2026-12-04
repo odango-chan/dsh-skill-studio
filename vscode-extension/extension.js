@@ -5,11 +5,9 @@ const READY_STATUS = "ready";
 
 class SkillStudioViewProvider {
   constructor() {
-    this.isResolved = false;
   }
 
   resolveWebviewView(webviewView) {
-    this.isResolved = true;
     webviewView.webview.options = {
       enableScripts: false,
     };
@@ -92,13 +90,13 @@ function activate(context) {
 
   context.subscriptions.push(
     vscode.commands.registerCommand("skillStudio.open", async () => {
-      await vscode.commands.executeCommand("workbench.action.openView", VIEW_ID);
+      await vscode.commands.executeCommand("workbench.view.extension.skillStudio");
       return READY_STATUS;
     }),
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("skillStudio.status", () => provider.isResolved ? "view-ready" : READY_STATUS),
+    vscode.commands.registerCommand("skillStudio.status", () => READY_STATUS),
   );
 }
 
