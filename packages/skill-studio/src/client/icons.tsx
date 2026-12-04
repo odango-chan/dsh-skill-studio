@@ -1,7 +1,11 @@
-/** Inline SVG glyphs for Studio chrome; DSH owns file/folder glyphs in the tree. */
+/** Inline SVG glyphs for Studio chrome; DSH owns file, folder, and control glyphs. */
 import * as React from 'react';
 
-/** A compact, host-aligned file/code mark (same geometry as icon.svg). */
+/**
+ * The one Studio mark: a source-code sheet. It is drawn with `currentColor`
+ * and a single stroke weight so the left-navigation row, the tab chip, and the
+ * plugin artwork read as one family at 16, 18, 20, and 24 px.
+ */
 export function StudioMark(props: { readonly size?: number; readonly className?: string }): React.ReactElement {
   const size = props.size ?? 20;
   return React.createElement('svg', {
@@ -15,17 +19,19 @@ export function StudioMark(props: { readonly size?: number; readonly className?:
   },
   React.createElement('g', {
     stroke: 'currentColor',
-    strokeWidth: 1.8,
+    strokeWidth: 1.5,
     strokeLinecap: 'round',
     strokeLinejoin: 'round',
   },
-  React.createElement('path', { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z' }),
-  React.createElement('path', { d: 'M14 2v6h6M10 13l-2 2 2 2M14 13l2 2-2 2' })));
+  React.createElement('path', { d: 'M6.25 3.75h7.5l4 4V20.25H6.25z' }),
+  React.createElement('path', { d: 'M13.75 3.75v4h4' }),
+  React.createElement('path', { d: 'M10.25 11.5 8 14l2.25 2.5' }),
+  React.createElement('path', { d: 'M13.75 11.5 16 14l-2.25 2.5' })));
 }
 
-function icon(paths: readonly string[], size = 16): React.ReactElement {
+function glyph(paths: readonly string[], size = 16): React.ReactElement {
   return React.createElement('svg', {
-    className: 'dss-icon',
+    className: 'dss-glyph',
     width: size,
     height: size,
     viewBox: '0 0 24 24',
@@ -35,29 +41,26 @@ function icon(paths: readonly string[], size = 16): React.ReactElement {
   },
   React.createElement('g', {
     stroke: 'currentColor',
-    strokeWidth: 1.8,
+    strokeWidth: 1.6,
     strokeLinecap: 'round',
     strokeLinejoin: 'round',
   }, ...paths.map((d, index) => React.createElement('path', { key: index, d }))));
 }
 
-/** Workspace-files popover trigger. */
-export const FolderIcon = (): React.ReactElement => icon([
-  'M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z',
-]);
-
-/** Return to the previous document. */
-export const BackIcon = (): React.ReactElement => icon([
-  'M14.5 5 7.5 12l7 7',
-]);
-
-/** Dismiss the file popover or a notice. */
-export const CloseIcon = (): React.ReactElement => icon([
-  'M6 6l12 12M18 6 6 18',
-]);
-
-/** Retry a failed read. */
-export const RetryIcon = (): React.ReactElement => icon([
+/** Reload the Source pane. */
+export const RefreshIcon = (): React.ReactElement => glyph([
   'M20 12a8 8 0 1 1-2.34-5.66',
   'M20 4v5h-5',
+]);
+
+/** Re-read a failed Source read. */
+export const RetryIcon = (): React.ReactElement => glyph([
+  'M20 12a8 8 0 1 1-2.34-5.66',
+  'M20 4v5h-5',
+]);
+
+/** Open the entry panel's action. */
+export const OpenIcon = (): React.ReactElement => glyph([
+  'M13.5 5.5H6a2 2 0 0 0-2 2V18a2 2 0 0 0 2 2h10.5a2 2 0 0 0 2-2v-7.5',
+  'M10 14 20 4M14 4h6v6',
 ]);

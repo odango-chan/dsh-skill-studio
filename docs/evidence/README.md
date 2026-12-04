@@ -1,106 +1,91 @@
-# SKILL Studio · Browser Acceptance Evidence
+# SKILL Studio · native browser acceptance evidence
 
-This directory is the running-client evidence for the first TypeScript SKILL
-Studio client. It was produced against an **isolated native DSH Web profile**,
-not the developer Desktop profile, and no model credentials were configured or
-used.
+This directory records the read-only acceptance run for Bundle `0.2.0`, which
+reuses DSH's native right Sidebar instead of a Studio-owned workbench. The
+screenshots replace the previous implementation's evidence; that implementation
+was deleted, not kept as a second entry point.
 
 ## Environment
 
-| Fact | Value |
-|---|---|
-| DSH | `0.2.2-rc.5` (upstream `9c2670d3bce5275e0d1610272958121af87787bb`) |
-| Profile | isolated `DSH_HOME` under `artifacts/review-home`, profile `web` |
-| Bundle | `@odango-chan/dsh-skill-studio@0.1.0`, linked from `packages/skill-studio` |
-| Client artifact | `dist/client.js`, SHA-256 `2BFC2EB11BF58D74F2102D8F163E32357823E1459C5AF0F1AA3333FB6D0835BA` |
-| Host artifact | `dist/host.js`, SHA-256 `AE6EA01238B5FF3A7AADF95610F262CBD3484C71D0721D540BD14FDA77AC5757` |
-| Browser | Playwright 1.56.1, Chromium 141 |
-| Viewports | 1280×800 and 900×640 |
-| Product commit | `c10e2a7b6ce22adce2841fb1ba03d2b3b23aa236` |
-| Design base | `ee656bc5d0bf280e797f8a9f44b21a1a8470a404` (design PR #7 branch) |
+- DSH `0.2.2-rc.5`, upstream `9c2670d3bce5275e0d1610272958121af87787bb`
+- Isolated `DSH_HOME` (`artifacts/review-home`), keyless onboarding patch
+- Profile plugin installed from `packages/skill-studio` (linked checkout, rebuilt)
+- Playwright 1.56.1 / Chromium 141, 1280×800 and 900×640, `en-US`
+- No model credentials are used; every read is the native Workspace Files Remote
 
 ## Commands
 
 ```sh
-pnpm typecheck                          # 0 errors
-pnpm test                               # 16 tests, 16 pass
-pnpm build                              # dist/host.js + dist/client.js
+corepack pnpm install --frozen-lockfile
+corepack pnpm typecheck
+corepack pnpm test
+corepack pnpm build
+node packages/skill-studio/scripts/check-client.mjs
 
-# isolated profile installation
-DSH_HOME=<repo>/artifacts/review-home dsh plugin --profile web add <repo>/packages/skill-studio
-DSH_HOME=<repo>/artifacts/review-home dsh web --patch <keyless onboarding patch> --no-open --port 4175
+# isolated review profile
+DSH_HOME=artifacts/review-home \
+  <dsh-cli> web --patch artifacts/onboarding-native.cordis.patch.yml --no-open --port 4175
 
-node tools/browser/acceptance.mjs <printed URL> docs/evidence
-node tools/browser/race.mjs <printed URL> docs/evidence
-node tools/browser/race-session.mjs <printed URL> docs/evidence
-node tools/browser/lifecycle.mjs <printed URL> packages/skill-studio <web log> docs/evidence
-node tools/browser/visual.mjs <printed URL> docs/evidence
+cd tools/browser
+node native-evidence.mjs  'http://127.0.0.1:4175/?token=…'
+node native-lifecycle.mjs 'http://127.0.0.1:4175/?token=…'
 ```
 
-The keyless onboarding patch only sets
-`ui-settings-models.config.credentialOnboarding: false`; it does not change
-Studio or the Workspace Files service.
+`native-evidence.mjs` writes `native-01…11`; `native-lifecycle.mjs` prints the
+per-Session layout facts and writes `native-09…11`. Both scripts read only
+Studio's diagnostic `window.__dshSkillStudio.controller.debugState()`.
 
-Clean-checkout check (detached worktree at `c10e2a7`):
+## Result
 
-```text
-pnpm install --frozen-lockfile   exit 0
-typecheck                         exit 0
-test                              16 passed
-build                             dist/client.js + dist/host.js
-check-client                      envelope OK, id=@odango-chan/dsh-skill-studio
-client.js SHA-256                 2BFC…D0835BA (identical to the installed build)
-```
-
-## Results
-
-| # | Screenshot | What is proven |
+| Check | Result | Evidence |
 |---|---|---|
-| 01 | `01-studio-empty-light.png` | Left-nav entry opens Studio; Workspace root and empty state are correct |
-| 02 | `02-echo-source-preview-light.png` | `ca-author-echo/SKILL.md`: exact Source and rendered Preview from one read |
-| 03 | `03-reference-profile.png` | Relative `references/profile.md` link opens in both columns |
-| 04 | `04-back-to-skill.png` | Back returns to `SKILL.md` |
-| 05 | `05-missing-reference.png` | Missing target keeps the current document and explains the relative path + Host code |
-| 06 | `06-outside-reference.png` | Link escaping the Workspace root is refused before any read; message is textual |
-| 07 | `07-transfer-manifest.png` | Native tree opens `ca-author-transfer/manifest.json`; JSON preview matches Source |
-| 08 | `08-studio-dark.png` | Dark theme; tokens drive all panel colors |
-| 09 | `09-studio-narrow-dark.png` | 900×640: host sidebar collapses to the rail, two content columns scroll independently |
-| 10 | `10-non-text-file.png` | Non-UTF-8 image file shows the non-text state with the file path |
-| 11 | `11-session-switch-reset.png` | New Session resets Studio to idle; no previous file/read leaks |
-| 12 | `12-race-last-selection-wins.png` | Read A delayed 4 s via HTTP interception; selecting B keeps B after A's late answer |
-| 13 | `13-lifecycle-installed.png` | Bundle row before uninstall |
-| 14 | `14-lifecycle-uninstalled.png` | Uninstall removes the nav entry |
-| 15 | `15-lifecycle-reinstalled.png` | Reinstall restores exactly one entry and reopens `ca-author-echo/SKILL.md` |
-| 16 | `16-native-plugins-light.png` | Native Plugins panel in light theme for density/divider comparison |
-| 17 | `17-native-plugins-dark.png` | Native Plugins panel in dark theme |
-| 18 | `18-studio-focus-and-divider-light.png` | Keyboard focus on the divider; ArrowLeft resizes the columns |
-| 19 | `19-studio-link-focus-light.png` | Keyboard focus ring on a Markdown link |
-| 20 | `20-session-switch-late-read.png` | Session A read delayed 4 s; switching to Session B keeps B idle after A's late answer |
+| Launcher lists Workspace Skills for the selected Session | PASS | `native-01-entry-light` (3 Skills) |
+| Source tab is CodeMirror with Markdown/frontmatter + YAML + Python highlighting | PASS | `native-02`, `native-04`, `native-05`; 4 distinct token colors measured |
+| Preview is DSH's Document Preview (not a Studio renderer) | PASS | `native-02`: 1 frontmatter block, 2 fenced code blocks, Markdown dropdown, native reload |
+| Two native panes, Source left of Preview | PASS | `native-02`: x=0/w=640 and x=640/w=640 |
+| Official Workspace navigator inside the Source tab | PASS | `native-03` (tree, search, hidden-entry eye) |
+| YAML and Python files switch both panes | PASS | `native-04`, `native-05`; preview shows the matching `yaml`/`python` code renderer |
+| Dark theme | PASS | `native-06` (system `prefers-color-scheme: dark`) |
+| 900×640 | PASS | `native-07`: 450/450 panes |
+| Session switch keeps data out of other Sessions | PASS | `native-08`: 0 Studio surfaces after switching; per-Session layouts keep only their own tabs |
+| Reload + reopen same Skill (no duplicate tabs) | PASS | `native-09`: 2 tabs before and after reopen, fullscreen restored |
+| Icon sizes the host requests | PASS | `native-01`/`native-10`/`native-11`: 16 nav row, 18 rail, 16 tab chip, 24 launcher, 36 plugin card |
+| Relative-reference click navigation inside Preview | BLOCKED | Pinned official Markdown renderer renders relative targets as text (`[data-document-markdown] a` = 0); no second renderer is added |
+| Save / model generation / Python execution / Runtime / LSP | NOT_RUN | Out of scope by design |
 
-Host lifecycle lines in the isolated web log:
+### Observed facts
 
-```text
-[skill-studio] Host loaded
-[skill-studio] Host disposed
-[skill-studio] Host loaded
-```
+- Entry: 3 `SKILL.md` entry points found, including hidden `.agents` Skills.
+- Fullscreen presentation: 1 `[data-sidebar-right-panel="fullscreen"]` at
+  1280×800 after opening a Skill.
+- Persisted native layouts after switching Session:
+  - Studio Session: `["skill-studio-source","text"]`, expanded, `push`
+  - other Session: `[]`, collapsed, `push`
+  - after reload the other Session mounted with 0 Studio surfaces.
+- Reopen: tab count 2 → 2; fullscreen 1.
 
-The last `loaded` is the reinstall.
+## Screenshots
 
-Lifecycle checks: after uninstall the nav entry detaches, no `.dss-root`
-remains, and the Host logs `disposed`; after reinstall the nav entry returns
-once, the Host logs `loaded`, and the same `ca-author-echo/SKILL.md` browse
-path opens again.
+| File | What it shows |
+|---|---|
+| `native-01-entry-light.png` | Studio entry panel with Skill cards for the Session Workspace |
+| `native-02-skill-source-preview-light.png` | SKILL.md: CodeMirror Source (left) + official Document Preview (right), fullscreen native Dock |
+| `native-03-file-tree.png` | Official `sidebar.files.navigator` beside the Source tab |
+| `native-04-yaml.png` | YAML file: highlighted Source + official code preview |
+| `native-05-python.png` | Python file through hidden entries: highlighted Source + official code preview |
+| `native-06-dark.png` | Dark theme |
+| `native-07-900x640.png` | 900×640 |
+| `native-08-session-switch.png` | Another Session: no Studio surfaces |
+| `native-09-reopened.png` | Reopened Skill: one Source + one Preview tab, fullscreen |
+| `native-10-rail.png` | Collapsed rail navigation icon (18px) |
+| `native-11-plugin-card.png` | Plugin card using the same Studio mark |
 
-## Not run / not proven
+## Notes
 
-- **Workspace root switch** — only a Session switch was exercised in the
-  browser. The same React key, request token, and abort path covers a root
-  change, but a separate walkthrough that changes the root of the active
-  Session was not constructed. Marked `NOT_RUN`.
-- **16 px / 24 px logo rendering** — the navigation icon is rendered at the
-  host's 20 px size and inspected there; 16/24 px variants were not captured.
-  Marked `NOT_RUN`.
-- **Native sidebar Files-page → Studio selection** — the fixed version exposes
-  no cross-slot file event; Studio deliberately uses the native tree Factory in
-  its own popover plus plugin-local selection, as the brief allows.
+- The earlier `01…20` screenshots and scripts documented the removed custom
+  workbench and its local Markdown renderer. They were deleted because the code
+  they verified no longer ships; this file is the current record.
+- The relative-reference limitation is a property of the pinned renderer: the
+  Source tab still shows the authored link text, and Workspace files open from
+  the native tree. A future DSH release with a public link-navigation hook can
+  close this without adding a Studio parser.

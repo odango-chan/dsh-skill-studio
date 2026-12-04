@@ -1,13 +1,13 @@
 # SKILL Studio Client · Detail
 
-> Version: 0.1.0 · Status: IMPLEMENTED, browser-verified in an isolated native DSH Web profile.
+> Version: 0.2.0 · Status: IMPLEMENTED, read-only, browser-verified in an isolated native DSH Web profile.
 
 ## What this Bundle is
 
-A DeepSeek Harness Bundle that contributes one Client panel. It is the first
-formal TypeScript client for `odango-chan/dsh-skill-studio`, replacing the
-JavaScript POC as the product source. The POC is retained only as a behavior
-reference and as the source of the sample Workspace files.
+A DeepSeek Harness Bundle that contributes one read-only SKILL workspace. It
+replaces the previous self-contained panel (and its local Markdown parser) with
+DSH's native right-Sidebar Dock/Tab surface: a CodeMirror Source tab beside the
+official Document Preview.
 
 Fixed platform:
 
@@ -19,158 +19,145 @@ Fixed platform:
 
 | Part | Path | Role |
 |---|---|---|
-| Bundle manifest | `package.json` | `dsh.bundle.patch` + `dsh.client` (`platform: web`, `immediately`), `./client` export |
+| Bundle manifest | `package.json` | `dsh.bundle.patch` + `dsh.client` (`platform: web`, `immediately`, dependency injection) |
 | Loader row | `cordis.patch.yml` | Inserts the Host row `skill-studio` |
-| Host | `src/host/index.ts` → `dist/host.js` | Effect-scoped lifecycle logging only; no Host handlers in this read-only release |
-| Client | `src/client/index.tsx` → `dist/client.js` | Registers `sidebar.panellist` and keyed `main` via `ctx.slots.inject` / `ctx.slots.register` |
+| Host | `src/host/index.ts` → `dist/host.js` | Effect-scoped lifecycle logging only; no Host handlers |
+| Client | `src/client/index.tsx` → `dist/client.js` | Registers the launcher, the right-Sidebar tab type/body/title, and the official navigator usage |
 
-Both registrations live inside `ctx.effect`, so unloading the Bundle releases
-the navigation entry and the panel. Reinstalling produces exactly one entry.
-The Client artifact is built as a CommonJS bundle wrapped in the DSH
-`window.__ModuleLoader__.load({ id, factory })` envelope; React is taken from
-the page module table and nothing else is external.
+The Client artifact is a CommonJS bundle in the DSH
+`window.__ModuleLoader__.load({ id, factory })` envelope; React comes from the
+page module table and CodeMirror 6 is bundled.
 
-## DSH extension points used
+All registrations live inside `ctx.effect`, so unloading the Bundle releases the
+navigation row, the launcher panel, and the tab type. The right-Sidebar layout
+that referenced a Studio tab is a native per-Session layout; disabling the
+Bundle leaves that layout unrendered rather than mutating it.
 
-- **Navigation and panel** — root-scoped `sidebar.panellist` (id, order, label
-  `SKILL Studio`) and keyed root-scoped `main` (key `dsh-skill-studio`), the
-  same public path used by the shipped Plugins page and the POC.
-- **Session / Workspace** — the standard `ctx.uiSession.adapter.current`
-  observable is injected as the panel's author-session hook; the Session list
-  supplies `cwd`. Every read is scoped to the current Session and Workspace
-  root.
-- **File listing and reading** — native `remote.workspaceFiles.list` and
-  `remote.workspaceFiles.read` (the `@deepseek-ai/dsh-api-workspace-files`
-  namespace). Studio adds validation, paging, version consistency, discovery
-  caps, abort handling, and selection tokens; it never bypasses DSH
-  permissions or containment.
-- **File tree** — the native root-scoped Component Factory
-  `sidebar.files.tree` is rendered with the standard `renderFactorySlot` prop.
-  Studio owns the entries it feeds (its own listing state) and the `onOpen`
-  callback, so the tree's appearance and keyboard behavior stay DSH's.
-- **Theme and UI** — only `--dsw-alias-*` theme tokens plus
-  `--dsh-code-font-size` / `--dsh-font-family-mono`, with the design
-  document's light/dark fallbacks. No Harness Client package is imported.
-- **Locale** — dictionaries registered under `skillStudio`; English and
-  Chinese copy are included.
+## Native extension points used
 
-### Fixed-version integration gap: native document preview versus a global main panel
+| Need | Official surface | Studio's part |
+|---|---|---|
+| Left navigation + entry | `sidebar.panellist` list + keyed root `main` | Panel icon component, launcher panel |
+| Session/Workspace binding | standard `useAuthorSession`/`useSessions` slot hooks; `ctx.layout.selectPanel(null)` | Launcher list of `SKILL.md` entry points |
+| Source tab | `ctx.sidebarRightTabs.register` + keyed `sidebar.right.pane.tab` and `.title` | Tab definition (`canOpen` gate), CodeMirror body, chip title |
+| Pane layout | `ctx.sidebarRight.split`, `openResource`, `openTabs`, `commandTarget`, `toggleFullscreen` | Ordering, the guide-tab replacement, fullscreen presentation, two-pane sync |
+| Preview | official `text` tab type of `ui-sidebar-documentpreview` | Opens it with `kind: 'text'`; never renders Markdown itself |
+| File navigation | `sidebar.files.navigator` + `sidebar.files.navigator.toggle` Component Factories | `onOpen` forwards to Studio's navigation |
+| File reads | `remote.workspaceFiles.read` | Paged, version-checked read; path passed as the Session address path |
+| Theme | `--dsw-alias-*`, `--dsh-code-font-size`, `--dsh-font-family-mono` | Studio-owned light/dark syntax palette |
 
-**Review correction (2026-12-04; NEEDS_REVISION):** DSH `0.2.2-rc.5` already
-provides an official **right Sidebar document preview**, including Markdown,
-code with syntax highlighting, YAML frontmatter, paging, file navigation,
-reload, and linked references:
+Studio does not import Harness Client packages and does not modify upstream
+sources.
 
-- Upstream [Document Preview](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/packages/client/ui-sidebar-documentpreview/README.md) registers a `dsh-resource://file/**` resource tab through `sidebarRightTabs`.
-- Upstream [Files](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/packages/client/ui-sidebar-files/README.md) provides the Session-scoped `sidebar.files.navigator` and `sidebar.files.navigator.toggle` with the native document preview.
-- These capabilities are **not** public arbitrary React renderers that can be mounted directly in the keyed global `main` slot. The [right Sidebar controller](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/packages/client/ui-sidebar-right/src/client/service.ts) reports no on-screen Session while a global main panel occupies the main column. Therefore simply calling `ctx.sidebarRight.openResource` from the current Studio main page is not a verified integration.
+## Host model
 
-The current implementation uses `src/shared/markdown.ts` and
-`MarkdownPreview.tsx` as a **temporary, limited fallback**, not evidence that
-DSH has no official Markdown preview. It never calls `dangerouslySetInnerHTML`,
-so raw HTML is shown as text. It supports headings, paragraphs, one-level
-lists, fenced code, tables, links and selected inline formatting; it does not
-support nested lists, footnotes, remote images, or heading anchors.
+The right Sidebar is Session-scoped: `ctx.sidebarRight.mounted` is the selected
+Session only while the Conversation fills the main column, and is `undefined`
+while a global `main` panel replaces it. A global Studio panel therefore cannot
+host the official preview. The launcher is a global panel; the Studio itself is
+opened after `ctx.layout.selectPanel(null)` returns the Conversation:
 
-The current Source body in `Studio.tsx` is plain `<pre>` without syntax
-highlighting, and is **not a code editor**. Before accepting this as the
-Studio UI, the implementation needs an explicit Session/main/Sidebar placement
-decision that retains the two-working-column Source/Preview experience,
-reuses DSH document navigation where feasible, and adopts a real
-syntax-highlighted Source component (Markdown / YAML / Python). No two
-long-lived preview implementations or third Studio column should be introduced.
-The UI redesign and browser acceptance have **not been run** as of this review.
+1. The launcher resolves the selected Session and its Workspace and approves the
+   `dsh-resource://file/session/<id>/<path>` address for the Source tab type.
+2. Studio opens the Source tab, waits for its body to report its Pane, and, on a
+   non-narrow viewport, captures the native fullscreen target from the focused
+   editor and calls `ctx.sidebarRight.toggleFullscreen`.
+3. It splits the Source Pane to the right, replaces the new Pane's seeded guide
+   tab with the official `text` preview of the same address, and records both
+   tab identities.
+4. Source navigation replaces the Source tab and then the Preview tab in place.
+   When the official Preview navigates on its own, Studio follows the public
+   `ctx.sidebarRight.openTabs` membership: the newest `text` tab's address is
+   opened as the Source, guarded by a sync flag so the two writes cannot loop.
+5. Layouts are keyed by Session. A Session switch hides the other Session's
+   panes (native behaviour) and Studio never shares addresses between Sessions.
 
-### Fixed-version gap: cross-slot file selection
+The docked right column is only about 45% of the viewport, and its two panes are
+too narrow for an editor plus a preview. Fullscreen presentation is what makes
+the target 1280×800 and 900×640 layouts usable: both measured 640/640 and
+450/450 pane pairs with Source first.
 
-The shipped Files page (`ui-sidebar-files`) owns its selection and exposes no
-cross-slot "current file" event. Studio therefore keeps a Session-scoped
-selection state inside the panel and renders the same native tree Factory in
-its Workspace-files popover; `onOpen` updates that state. This is the minimal
-plugin-local state the brief allows when the host has no public transfer
-channel. A future DSH event can replace the popover without changing the
-document loader.
+## What was deleted
 
-## Reading and identity contract
+The previous implementation rendered its own workbench and Markdown:
 
-```text
-identity = sessionId + workspaceRoot + workspaceRelativePath + readVersion
-```
+- `src/client/Studio.tsx` (custom two-column main panel, custom popover tree,
+  split divider, custom preview driving) — replaced by the launcher
+  (`StudioHome.tsx`), the native tab body (`SourceTab.tsx`) and the right-Sidebar
+  orchestration (`studio.ts`).
+- `src/client/MarkdownPreview.tsx` and `src/shared/markdown.ts` (local Markdown
+  parser and renderer) — deleted; official Document Preview renders Markdown.
+- `tests/markdown.test.ts` — deleted with the parser. New tests cover the file
+  address grammar, frontmatter metadata extraction, and the existing path and
+  read invariants.
+- `src/client/styles.ts` — rewritten for the launcher and the Source tab; it no
+  longer describes a workbench layout.
+- `src/client/icons.tsx` — replaced by one size-parametric Studio mark used by
+  the navigation row, the tab chip, the launcher, and the plugin artwork.
 
-- Reads use 1,000-line pages; all pages must report the same `version` or the
-  read fails as "file changed while it was being read".
-- A selection token and an `AbortController` are replaced on every new
-  selection; an answer is applied only when the controller is not aborted and
-  the token is still current and session/root/path match. This is the A/B race
-  guard.
-- Leaving the Session or Workspace unmounts the bound workbench (React key) and
-  aborts pending reads.
-- Files are capped at 20,000 lines, discovery at 2,000 directories / 20,000
-  entries / depth 16 / 200 Skills. Caps are surfaced as truncation notices.
+## Fixed-version findings
 
-Relative references resolve from the current document's directory. `..`
-segments are normalized; a target that would leave the Workspace root, a
-Windows absolute path, a backslash path, a control character, or a non-HTTP
-scheme is refused before any Remote call. A missing target keeps the current
-preview and reports the relative path and code in the page notice; Back
-returns to the previous document.
+- The pinned version already ships `ui-sidebar-documentpreview`; the earlier
+  claim that DSH exposed no Markdown preview was wrong. The real constraint is
+  that the preview is a right-Sidebar tab type, not an embeddable React
+  component, so it is reused as a pane, not imported.
+- External plugin bundles cannot import Client packages such as
+  `ui-primitives`; they interact through slots and services. Studio therefore
+  bundles CodeMirror 6 and draws its own mark.
+- The official Markdown renderer only makes HTTP(S) targets clickable. Relative
+  file links render as text (`[data-document-markdown] a` count is 0), so
+  in-preview relative-reference navigation is a fixed-version limitation; no
+  second Markdown/link layer is added.
+- `ctx.sidebarRight.openResource` is the only navigation entry point, and it
+  throws until the seat has minted the on-screen Session store; Studio retries
+  briefly after selecting the Conversation instead of reading layout state.
+- Splitting seeds the new pane from the guide; Studio replaces that tab with the
+  preview in the same native operation so the pane never shows a stray guide.
 
-## States
+## Verification
 
-Distinct states are rendered for: no Session, no Workspace root, no file
-selected (Skill list + native tree entry), reading, empty Skill discovery,
-non-UTF-8 / non-text file, read failure with Retry, truncated source,
-missing/outside reference, and the native tree's own empty/loading/error lines.
-Source and Preview are driven by one `WorkspaceDocument`, so they cannot
-disagree about file or version.
-
-## Verification (2026-12-04)
-
-Environment: isolated native DSH Web profile (`DSH_HOME` under `artifacts/`),
-bundle installed by `dsh plugin --profile web add <package dir>`, Chromium via
-Playwright 1.56.1 at 1280×800 and 900×640.
-
-Commands:
+Commands (all pass locally and in CI):
 
 ```sh
-pnpm typecheck                 # tsc --noEmit, 0 errors
-pnpm test                      # 16 tests, 16 pass
-pnpm build                     # dist/host.js, dist/client.js
+pnpm typecheck
+pnpm test        # 22 unit tests
+pnpm build
+node packages/skill-studio/scripts/check-client.mjs
 ```
 
-Browser acceptance (script: `tools/browser/acceptance.mjs`, `race.mjs`,
-`lifecycle.mjs`, `visual.mjs`):
+Browser acceptance used an isolated `DSH_HOME`, a keyless onboarding patch, and
+Playwright 1.56.1 / Chromium 141. Evidence and screenshots are in
+[`docs/evidence/README.md`](../../docs/evidence/README.md); the scripts are in
+[`tools/browser`](../../tools/browser/README.md).
 
-- navigation entry opens the panel; branding, workspace and active relative
-  path match the Session;
-- `ca-author-echo/SKILL.md` source matches disk; Preview renders its heading,
-  list, links, and frontmatter card;
-- following `references/profile.md` updates both columns; Back restores the
-  Skill;
-- missing reference explains the target and keeps the current document;
-- a link that escapes the root is refused with a non-color message;
-- the native tree opens `ca-author-transfer/manifest.json`, and its JSON
-  preview matches Source;
-- with the echo read artificially delayed by 4 s, selecting the manifest while
-  A was pending keeps B on screen after A's late response;
-- new Session in the same Workspace resets Studio to idle with no leaked file;
-- light, dark, and 900×640 screenshots, plus native Plugins panel comparisons;
-- keyboard divider focus/arrow resize and link focus screenshots;
-- uninstall removes the nav entry and disposes the Host; reinstall restores one
-  entry and reopens the panel.
+| Check | Result |
+|---|---|
+| Presence of a Studio Bundle and host row | PASS |
+| Source/Preview two panes, correct order | PASS (640+640 at 1280×800; 450+450 at 900×640) |
+| Markdown + YAML + Python syntax highlighting in Source | PASS (4 distinct token colors measured; official preview shows YAML/Python code blocks) |
+| Official Document Preview frontmatter and code fences | PASS (1 frontmatter block, 2 fenced code blocks) |
+| Workspace file switching through the official navigator, hidden entries included | PASS |
+| Relative reference *click* navigation inside Preview | BLOCKED by the pinned Markdown renderer (relative targets render as text) |
+| Session switch isolation | PASS (no Studio surfaces; per-Session layouts keep their own tab kinds) |
+| Reload + reopen | PASS (same two tabs; no duplicates; fullscreen re-entered) |
+| Light/dark themes | PASS (`prefers-color-scheme` controls the system theme) |
+| 1280×800 and 900×640 | PASS |
+| Icon sizes | PASS at the sizes the host requests: 16 nav row, 18 rail, 16 tab chip, 24 launcher, 36 plugin card; the host never requests 20px |
+| Save / model generation / Python execution / Runtime / LSP | NOT_RUN (out of scope, absent by design) |
 
-Screenshots: [`docs/evidence`](../../docs/evidence/README.md).
+`window.__dshSkillStudio.controller.debugState()` is a read-only diagnostic
+(tab kinds, addresses, mounted Session, Studio layouts) used by the acceptance
+scripts. It exposes no write path.
 
-## Limitations
+## Known limitations
 
-- Read-only: no save, schema import, LSP, generation, Runtime, or Procedure
-  view.
-- Markdown subset and security policy described above; no external images.
-- File selection lives in the panel and its native-tree popover; the shipped
-  Files page selection is not observed because the fixed version exposes no
-  cross-slot channel.
-- The native tree currently shows hidden entries without the Files page's eye
-  toggle; Studio passes hidden metadata but does not filter.
-- A Workspace-root change is covered by the same session/root key and abort
-  logic as a Session change, but the browser walkthrough only changed Session.
-- No model credentials are needed or used.
+- Read-only: no save, undo, or external-change conflict resolution; a new file
+  version is re-read, not merged.
+- Fullscreen presentation is chosen automatically for a desktop viewport; users
+  can leave it with the native control. On viewports below 768px the native
+  automatic fullscreen already applies and Studio does not toggle it.
+- The launcher scans the Workspace through the official Remote with safety caps
+  and skips dependency/build directories (`node_modules`, `dist`, caches), but a
+  very large workspace can still be truncated; discovery notes say so.
+- Relative links in Preview and jumping to a reference from Preview are not
+  available in the pinned renderer; files open from the native navigator.
