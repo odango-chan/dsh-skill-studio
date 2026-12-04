@@ -7,6 +7,7 @@
 import * as React from 'react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { fileNameOf, parseSessionFileAddress } from './file-address.ts';
+import { SourceRequestSequence, sourceRequestKey, sourceStateMatchesRequest } from './source-request.ts';
 import { RefreshIcon } from './icons.tsx';
 import { createSourceEditor, type SourceEditor } from './source-editor.ts';
 import { STUDIO_CSS } from './styles.ts';
@@ -80,9 +81,9 @@ export function SourceTab(props: SourceTabProps): React.ReactElement {
   const [reloadToken, setReloadToken] = useState(0);
   const editorHostRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<SourceEditor | null>(null);
-  const requestGeneration = useRef(0);
-  const requestKey = JSON.stringify([sessionId, contentId, revision, reloadToken]);
-  const visibleState: SourceState = state.key === requestKey
+  const requestSequence = useRef(new SourceRequestSequence());
+  const requestKey = sourceRequestKey({ sessionId, contentId, revision, reloadToken });
+  const visibleState: SourceState = sourceStateMatchesRequest(state.key, requestKey)
     ? state
     : { status: 'loading', key: requestKey, path };
 
@@ -107,16 +108,20 @@ export function SourceTab(props: SourceTabProps): React.ReactElement {
   // A late response cannot win even if a Remote implementation ignores abort.
   useEffect(() => {
     const key = requestKey;
-    const generation = ++requestGeneration.current;
+    const generation = requestSequence.current.begin();
     const abort = new AbortController();
-    const isCurrent = (): boolean => !abort.signal.aborted && requestGeneration.current === generation;
+    const isCurrent = (): boolean => !abort.signal.aborted && requestSequence.current.isCurrent(generation);
+    const cancel = (): void => {
+      abort.abort();
+      requestSequence.current.invalidate(generation);
+    };
     if (sessionId === '' || path === '') {
       setState({ status: 'error', key, path, message: t('ui.noAddress') });
-      return () => { abort.abort(); };
+      return cancel;
     }
     if (remote === undefined) {
       setState({ status: 'error', key, path, message: t('ui.readFailure') });
-      return () => { abort.abort(); };
+      return cancel;
     }
     void readSessionTextFile(remote, sessionId, path, abort.signal, MAX_FILE_LINES).then((file) => {
       if (!isCurrent()) return;
@@ -133,10 +138,7 @@ export function SourceTab(props: SourceTabProps): React.ReactElement {
       if (!isCurrent()) return;
       setState({ status: 'error', key, path, message: errorMessage(error) });
     });
-    return () => {
-      abort.abort();
-      if (requestGeneration.current === generation) requestGeneration.current += 1;
-    };
+    return cancel;
   }, [sessionId, path, revision, reloadToken, remote, t, requestKey]);
 
   const statusRef = useRef<SourceState>(visibleState);
