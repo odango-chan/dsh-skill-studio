@@ -13,7 +13,7 @@
 - Preview 是 DSH 右侧栏的官方 `text` 类型 Tab（`@deepseek-ai/dsh-client-ui-sidebar-documentpreview`），由 `ctx.sidebarRight.openResource(address, { kind: 'text' })` 打开。Markdown、frontmatter、代码块高亮、相对图片、分页与自动刷新都由该官方组件提供；Studio 不解析 Markdown。
 - 双栏来自原生 Dock 布局：Studio 先打开自己的 Source Tab，再 `ctx.sidebarRight.split(sourcePaneId)` 生成右侧 Pane，并用 `replaceTab` 把该 Pane 的默认 guide Tab 换成官方 Preview。两个 Pane 的顺序为 Source → Preview。Preview 是唯一提供原生 Workspace 文件树的 Pane，避免 Source 与 Preview 各自出现一套导航入口。
 - 官方右侧栏正常宽度约为视口的 45%，其中两个 Pane 各占一半，窄窗口下可能偏窄。打开 Skill 时保持 DSH 正常布局，不由 Studio 自动全屏，也不使用定时延迟切换。窄视口下 DSH 自身可能按响应式规则自动全屏，这属于宿主行为。需要更宽的双栏工作区时，用户在 Source 工具栏点击“展开 Studio”，由 Source 获得焦点后调用公开的 `commandTarget` / `toggleFullscreen`；退出仍使用 DSH 原生全屏控件。
-- 两个 Pane 用同一 Session 文件地址驱动。Preview 导航（原生文件树、行引用）时，Studio 订阅公开的 `ctx.sidebarRight.openTabs`，仅接受本 Studio 创建并记录的 `previewTab`，再更新本 Studio 的 `sourceTab`。缺少或关闭 Preview 时不回退到 Session 中最后一个 `text` Tab；重建时新建独立 Preview，不替换用户已有文档。防止自触发使用同步标志。
+- 两个 Pane 用同一 Session 文件地址驱动。Preview 导航（原生文件树、行引用）时，Studio 订阅公开的 `ctx.sidebarRight.openTabs`，仅接受本 Studio 创建并记录的 `previewTab`，再更新本 Studio 的 `sourceTab`。两个 Tab ID 与 Pane hint 通过插件自己的版本化 Session 键持久化；重载后只恢复仍存在且 kind 匹配的 Tab。缺少或关闭 Preview 时不回退到 Session 中最后一个 `text` Tab；重建时新建独立 Preview，不替换用户已有文档。防止自触发使用同步标志。
 - 所有 Tab 都按 Session 存储：切换 Session 后右侧栏显示该 Session 自己的 Tab，Studio 不跨 Session 共享布局或文件状态。
 - 固定版本限制：官方 Document Preview 的 MarkdownBody 没有提供 `openFile` delegate，因此本版本的 Preview 不暴露相对文件链接导航；这不代表 DSH 整个 Markdown 渲染体系不支持本地链接。Studio 不另写链接改写器；Workspace 文件切换使用官方 Preview 文件树，相对引用目标仍可从 Source 原文读取。
 
