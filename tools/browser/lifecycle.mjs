@@ -68,7 +68,7 @@ try {
   await page.waitForTimeout(1200);
   await panels.getByRole('button', { name: 'SKILL Studio', exact: true }).click();
   await page.getByRole('heading', { name: 'SKILL Studio', exact: true }).waitFor({ timeout: 30000 });
-  const skill = 'poc/pages/sample/.agents/skills/ca-author-echo/SKILL.md';
+  const skill = 'examples/workspace/.agents/skills/ca-author-echo/SKILL.md';
   await page.locator(`[data-skill-path="${skill}"]`).waitFor({ timeout: 30000 });
   await page.locator(`[data-skill-path="${skill}"]`).click();
   await page.locator(`pre[data-active-file-path="${skill}"]`).waitFor({ timeout: 30000 });

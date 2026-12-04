@@ -28,9 +28,9 @@
 
 ## 插件接入与释放
 
-[Client 注册入口](../../poc/ca-author/client/client.js) 的 apply 已在 main 和 sidebar.panellist 注册同一面板，由 ctx.effect 管理生命周期。沿用 Panel 注入的 authorSession、remote 和 Slot。现有 [Host 入口](../../poc/ca-author/host/index.js) 只注册释放回调。后续的授权保存、导入和运行操作须由 Host 实现并通过 DSH 的受权通道暴露给 Client。卸载时取消文件观察、撤销该实例注册的处理器并释放临时资源。
+[Client 注册入口](../../packages/skill-studio/src/client/index.tsx) 的 apply 已在 main 和 sidebar.panellist 注册同一面板，由 ctx.effect 管理生命周期。沿用 Panel 注入的 authorSession、remote 和 Slot。现有 [Host 入口](../../packages/skill-studio/src/host/index.ts) 只注册释放回调。后续的授权保存、导入和运行操作须由 Host 实现并通过 DSH 的受权通道暴露给 Client。卸载时取消文件观察、撤销该实例注册的处理器并释放临时资源。
 
-现有 [面板测试](../../poc/ca-author/panel.test.mjs) 可验证注册和原生工具的声明。另用原生 Profile 安装后实际调用新入口，验证拒绝授权、卸载后调用失效、再次安装只处理一次请求。
+现有 [面板测试](../../packages/skill-studio/tests/workspace.test.ts) 可验证注册和原生工具的声明。另用原生 Profile 安装后实际调用新入口，验证拒绝授权、卸载后调用失效、再次安装只处理一次请求。
 
 ## 左侧导航标识
 
@@ -38,7 +38,7 @@
 
 使用[单色矢量母版](assets/studio-mark.svg)。圆角外框内左侧是源码输入符号，右侧是预览文本；中间分隔线与产品双栏呼应。左侧全局导航只放图形，悬停、键盘焦点与读屏名称均沿用 SKILL Studio。面板标题旁可以用同一图形配文字。CA 模式保留 DSH Preset 的显示位置。
 
-当前 [PanelIcon](../../poc/ca-author/client/client.js) 返回字母 S。接入时把母版的 viewBox、路径与 currentColor 直接渲染成 React SVG 元素，保持 sidebar.panellist 注册、原按钮的可访问名称和原生命中区域。图形用 20px，验收另查 16px 与 24px。外壳尺寸、焦点环与导航选中态服从 DSH，避免图片路径受 Pages 子路径影响。
+当前 [StudioIcon](../../packages/skill-studio/src/client/index.tsx) 使用统一文件/代码 SVG 图标。接入时把母版的 viewBox、路径与 currentColor 直接渲染成 React SVG 元素，保持 sidebar.panellist 注册、原按钮的可访问名称和原生命中区域。图形用 20px，验收另查 16px 与 24px。外壳尺寸、焦点环与导航选中态服从 DSH，避免图片路径受 Pages 子路径影响。
 
 ## 修订记录
 

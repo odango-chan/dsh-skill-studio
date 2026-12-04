@@ -67,11 +67,11 @@ Python-native convention 与 CA-SL 1.6.0 静态 DAG 是不同作者模型。不�
 - 首期仅单用户/可信用户部署；未完成隔离、认证与授权前，不支持公共匿名、多租户或任意外部用户上传并执行 Python。
 - GitHub Pages 可发布文档、Landing Page 或静态只读样例，不得宣称具备 DSH Agent / Python Runtime 能力。
 
-## 8. 当前实现状态（2026-12-03）
+## 8. 当前实现状态（2026-12-04）
 
-- PR #4 / #5 已合入 main：Bundle、CA Preset、Workspace Skill 发现与只读浏览有 POC 证据。
-- main Pages 静态 DSH Web Worker 预览由 Run #47064108788 部署成功；不是完整 Hosted DSH Web。
-- 当前 POC 没有 Source 编辑、保存、Agent 写入同步、Python Editor LSP、Runtime 或导入导出。
+- PR #4 / #5 的历史 POC 验收保留在 Git 中；正式 Bundle 唯一入口已统一到 `packages/skill-studio/`，CA Preset 与 `ca-skill-author` 随包发布，不保留旧 POC 实现。
+- Pages 使用 `tools/pages/pack.mjs`、`examples/workspace/` 和 `lib/` Bundle；旧 Run #47064108788 是历史 POC 部署证据，不能作为新版 Pages PASS。
+- 当前正式客户端仍只读；未实现 Source 编辑、保存、Agent 写入同步、Python Editor LSP、Runtime 或导入导出。
 - 详细能力边界见 docs/design/00-existing-capability-inventory.md；产品重组见 docs/design/01-product-functional-reorganization.md。
 
 ## 9. 治理要求

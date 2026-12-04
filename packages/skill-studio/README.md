@@ -24,7 +24,7 @@ over the native Workspace Files service.
 - Keeps the main editing area to **Source | Preview** only, with a keyboard and
   pointer adjustable divider.
 
-Out of scope for this version: source editing and saving, schema import,
+The one official Bundle also ships the CA Agent Preset and\n`skills/ca-skill-author/SKILL.md`. Build artifacts use DSH's `lib/`\nconvention for both native installations and the Pages Worker packer.\n\nOut of scope for this version: source editing and saving, schema import,
 Python LSP, model generation, Runtime execution, Procedure promotion.
 
 ## Build and install
@@ -56,7 +56,7 @@ dependencies; React comes from the DSH page module table.
 ## Documentation
 
 - [`docs/DETAIL.md`](docs/DETAIL.md) — supported syntax, DSH extension points,
-  the fixed-version gap for Markdown rendering, verification evidence, and
+  the fixed-version boundary between global main panels and native document preview, verification evidence, and
   limitations.
 - [`../../docs/evidence/README.md`](../../docs/evidence/README.md) — the
   browser acceptance record and screenshots.

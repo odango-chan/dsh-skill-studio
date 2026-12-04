@@ -34,7 +34,7 @@ try {
   await page.getByRole('button', { name: /New session in dsh-skill-studio/ }).first().click();
   await page.waitForTimeout(1000);
   await openStudio(page);
-  await page.locator('[data-skill-path="poc/pages/sample/.agents/skills/ca-author-echo/SKILL.md"]').click();
+  await page.locator('[data-skill-path="examples/workspace/.agents/skills/ca-author-echo/SKILL.md"]').click();
   await page.locator('pre[data-active-file-path]').waitFor({ timeout: 30000 });
 
   const divider = page.getByRole('separator');
