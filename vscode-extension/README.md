@@ -38,12 +38,12 @@ npm run test:desktop
 
 ```sh
 npm run package:vsix
-code --install-extension .\skill-studio-0.1.2.vsix
+code --install-extension .\skill-studio-0.1.3.vsix
 ```
 
-Then reload VS Code and select the SKILL Studio icon in the Activity Bar, or run **SKILL Studio: Open SKILL Studio** from the Command Palette. If the view does not render, run **SKILL Studio: Show Diagnostics** to open the dedicated Output Channel with the lifecycle snapshot, and **SKILL Studio: Retry View** to re-inject the Webview HTML.
+Then reload VS Code and select the SKILL Studio icon in the Activity Bar, or run **SKILL Studio: Open SKILL Studio** from the Command Palette. If the view does not render, run **SKILL Studio: Show Diagnostics** to open the dedicated Output Channel with the lifecycle snapshot, and **SKILL Studio: Retry View** to re-inject the Webview HTML. A view that never reports `rendered` is replaced after 8 seconds by an explicit error page with its own Retry button, so the sidebar never spins forever silently.
 
-The lifecycle status is also available programmatically from **SKILL Studio: Check Status**; it reports `extensionVersion`, `hostKind` (`desktop-node`, `desktop-web-worker` or `web-worker`), `vscodeVersion`, and the current phase (`extension-activated` → `provider-registered` → `view-resolved` → `html-assigned` → `rendered`, or `error`).
+The lifecycle status is also available programmatically from **SKILL Studio: Check Status**; it reports `extensionVersion`, `entryKind` (`node` or `web`, proving which bundle VS Code actually loaded), `hostKind` (`desktop-node`, `desktop-web-worker` or `web-worker`), `vscodeVersion`, and the current phase (`extension-activated` → `provider-registered` → `view-resolved` → `html-assigned` → `rendered`, or `error`).
 
 ## Test in the actual vscode.dev environment
 

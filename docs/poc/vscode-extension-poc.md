@@ -2,8 +2,8 @@
 
 > 状态：Desktop / Web 双宿主生命周期已修复；在本机 Windows 11 + VS Code Desktop 1.149.0 实机验收 PASS
 > 分支：`feat/vscode-extension-poc`（PR #12，保持 OPEN / Draft，禁止合并）
-> 版本：`0.1.2`
-> 修复提交：`83fddac`（`fix(vscode): run SKILL Studio in the Desktop Node extension host`）
+> 版本：`0.1.3`
+> 修复提交：`83fddac`（Desktop Node 宿主根因修复）→ `4686a73`（入口自证、渲染守护与页内重试硬化）
 > POC 基线：`b352080c44defda1576108cd7a5a3fcf7dc0571f`
 
 ## 1. 本轮目标
@@ -77,36 +77,38 @@ telemetry/extensionActivationTimes { ..., outcome: "success" }
 原因是 manifest 没有声明 `capabilities.untrustedWorkspaces`，VS Code 默认认为扩展不支持受限模式，
 于是整个扩展被禁用。POC 只渲染本地视图，不需要工作区信任，因此 0.1.2 显式声明支持。
 
-## 4. 修复内容（0.1.2）
+## 4. 修复内容（0.1.3）
 
 代码：
 
 - `vscode-extension/package.json`
-  - 版本 `0.1.2`；新增 `main: ./dist/node/extension.js`，保留 `browser: ./dist/web/extension.js`；
+  - 版本 `0.1.3`；新增 `main: ./dist/node/extension.js`，保留 `browser: ./dist/web/extension.js`；
   - 删除 `extensionKind: ["ui"]`；
   - 新增 `capabilities.untrustedWorkspaces.supported = true` 与 `capabilities.virtualWorkspaces.supported = true`；
-  - `build` = `build:web` + `build:node`；新增 `test:desktop`。
+  - `build` 通过 `scripts/build.mjs` 调用 esbuild JS API 生成两个入口（`build:node` / `build:web` 可单独构建）；新增 `test:desktop`。
 - `vscode-extension/extension.js`
-  - 生命周期日志增加 `extensionVersion`、`hostKind`、`vscodeVersion`；
+  - 生命周期日志增加 `extensionVersion`、`entryKind`、`hostKind`、`vscodeVersion`；
   - activate 用 try/catch 包裹：失败时写日志、`showErrorMessage` 并继续抛出，不再静默；
   - 先注册 `status` / `showDiagnostics`，再注册 Provider，保证 Provider 失败时诊断命令仍可用；
   - Webview 解析后启动 8 秒渲染看门狗：页面未回报 `rendered` 时替换为明确错误页，不再无限加载；
-  - `Retry View` 会先打开视图并等待 `resolveWebviewView`，再重新注入 HTML；
+  - `Retry View` 会先打开视图并等待 `resolveWebviewView`，再重新注入 HTML；错误页也带页内 Retry 按钮；
+  - 迟到的 `rendered` 消息在渲染看门狗已展示错误页后会被忽略，不会把错误状态伪装成成功；
   - 视图 dispose 时释放监听器与看门狗。
 - `vscode-extension/diagnostics.js`
   - 新增 `computeHostKind()`：`desktop-node` / `desktop-web-worker` / `web-worker`；
-  - 状态新增 `extensionVersion`、`hostKind`、`vscodeVersion` 字段。
+  - 状态新增 `extensionVersion`、`entryKind`、`hostKind`、`vscodeVersion` 字段；错误页使用 CSP nonce 并支持页内重试。
 - `vscode-extension/scripts/check-manifest.mjs`
   - 拒绝只含 `browser` 的 manifest、拒绝任何 `extensionKind`、拒绝缺失 bundle；
-  - 断言两个 bundle 内确实包含生命周期代码，断言 `untrustedWorkspaces` / `virtualWorkspaces` 支持；
-  - 断言 `.vscodeignore` 不会排除 `dist/`。
-- `.vscodeignore`：打包时排除原始 `extension.js` / `diagnostics.js`，只交付 bundle。
+  - 断言两个 bundle 内确实包含生命周期代码与各自入口标识（node/web，防止 main 指向错误 bundle），断言 `untrustedWorkspaces` / `virtualWorkspaces` 支持；
+  - 拒绝除 `dist/<kind>/test/**` 之外任何会排除 bundle 的 `.vscodeignore` 规则；要求每个命令都有对应 activation event。
+- scode-extension/scripts/build.mjs：用 esbuild JS API 构建两个入口并注入 entryKind；不依赖 shell 引号，Windows 与 Linux CI 行为一致。
+- .vscodeignore：打包时排除原始 extension.js / diagnostics.js，只交付 bundle。
 
 测试与 CI：
 
-- `test/suite/*`（Web Worker 宿主，`@vscode/test-web` + Chromium）：生命周期单元测试、宿主识别、错误页转义、
+- `test/suite/*`（Web Worker 宿主，`@vscode/test-web` + Chromium）：生命周期单元测试、宿主识别、错误页转义与页内重试、
   激活与命令注册、视图渲染到 `rendered`、Retry View 重新渲染。
-- `test/desktop/suite/*`（真实 VS Code Desktop，`@vscode/test-electron`）：断言 `hostKind === "desktop-node"`、
+- `test/desktop/suite/*`（真实 VS Code Desktop，`@vscode/test-electron`）：断言 `hostKind === "desktop-node"`、`entryKind === "node"`、
   `extensionVersion`、视图渲染到 `rendered`、Retry View、Show Diagnostics。
 - `.github/workflows/vscode-extension-poc.yml`：构建双 bundle → manifest 检查 → Web 测试 → xvfb + Desktop 测试 →
   打包 VSIX → 校验 VSIX 内同时存在 `dist/node` 与 `dist/web` → 上传 artifact。
@@ -133,14 +135,14 @@ npm run test:desktop  # 真实 VS Code Desktop（首次会下载 VS Code）
 
 ```sh
 npm run package:vsix
-code --install-extension .\skill-studio-0.1.2.vsix --force
+code --install-extension .\skill-studio-0.1.3.vsix --force
 ```
 
 安装后重载窗口（或新开窗口），点击 Activity Bar 的 SKILL Studio 图标，或执行命令 **Open SKILL Studio**。
 
 ### 5.3 诊断命令
 
-- **SKILL Studio: Check Status**：返回结构化快照（含 `extensionVersion`、`hostKind`、`vscodeVersion`、`phase`）。
+- **SKILL Studio: Check Status**：返回结构化快照（含 `extensionVersion`、`entryKind`、`hostKind`、`vscodeVersion`、`phase`）。
 - **SKILL Studio: Show Diagnostics**：直接打开 SKILL Studio Output Channel 并打印快照。
 - **SKILL Studio: Retry View**：重新注入 Webview HTML 并重新等待 `rendered`。
 
@@ -153,22 +155,26 @@ code --install-extension .\skill-studio-0.1.2.vsix --force
 | 0.1.1 无限加载复现 | 隔离 Profile 安装 0.1.1 VSIX + 探针驱动 | 复现：`[ui] => LocalProcess`、命令未注册、无 Output Channel |
 | 根因对照实验 A | 去掉 `extensionKind`（仍仅 `browser`） | `[web] => LocalWebWorker`，`phase=rendered` |
 | 根因对照实验 B | `main` + `browser`（无 `extensionKind`） | `[workspace] => LocalProcess`，`phase=rendered` |
-| 0.1.2 Desktop 自动测试 | `npm run test:desktop` | PASS（4/4，`desktop-node`、`rendered`、Retry、Show Diagnostics） |
-| 0.1.2 Web 自动测试 | `npm run test:web` | PASS（6/6） |
-| VSIX 内容 | `vsce package` 输出 | 含 `dist/node/extension.js`、`dist/web/extension.js`、图标 |
-| 真实 Profile 安装 | `code --install-extension skill-studio-0.1.2.vsix` | 安装成功，`--list-extensions` 显示 `0.1.2` |
-| 真实 Profile 打开侧栏 | 点击 Activity Bar SKILL Studio 图标 | PASS：侧栏显示 “Webview rendered successfully.” |
-| 真实 Profile 生命周期 | ExtHost 日志 + Output Channel | `_doActivateExtension ... activationEvent: 'onView:skillStudio.welcome'`；`phase: rendered`、`hostKind: desktop-node`、`extensionVersion: 0.1.2` |
-| Restricted Mode | 未受信任的新窗口 | 0.1.2 声明 `untrustedWorkspaces` 后可正常加载 |
-| 远端 CI | GitHub Actions run `47312109959`（head `97c478d`） | PASS：双 bundle 构建与 manifest 检查、Web 测试、xvfb + Desktop 测试、VSIX 打包与内容校验、artifact 上传全部成功 |
-| CI artifact 一致性 | 下载 `skill-studio-vscode-poc-vsix` | `dist/node/extension.js`、`dist/web/extension.js`、`package.json` 与本地构建 SHA256 完全一致 |
+| 0.1.3 Desktop 自动测试 | `npm run test:desktop` | PASS（4/4；`desktop-node`、`entryKind=node`、`rendered`、Retry、Show Diagnostics） |
+| 0.1.3 Web 自动测试 | `npm run test:web` | PASS（7/7；含错误页页内重试与 entryKind 断言） |
+| VSIX 内容 | `vsce package` 输出 | 含 `dist/node/extension.js`、`dist/web/extension.js`、图标；原始源码与 `test/` 不打包 |
+| 真实 Profile 安装 | `code --install-extension skill-studio-0.1.3.vsix --force` | 安装成功，`--list-extensions` 显示 `0.1.3` |
+| 真实 Profile 打开侧栏（0.1.2 点击验收） | 点击 Activity Bar 的 SKILL Studio 图标 | PASS：侧栏显示 “Webview rendered successfully.” |
+| 真实 Profile 生命周期（0.1.2 点击验收） | ExtHost 日志 + Output Channel | `_doActivateExtension ... 'onView:skillStudio.welcome'`；`phase: rendered`、`hostKind: desktop-node`、`extensionVersion: 0.1.2` |
+| 0.1.3 真实 Desktop 复验 | 探针驱动真实 VS Code Desktop 扩展宿主（隔离 Profile） | `phase: rendered`、`entryKind: node`、`hostKind: desktop-node`、`extensionVersion: 0.1.3` |
+| Restricted Mode | 未受信任的新窗口 | 0.1.2 起声明 `untrustedWorkspaces`，受限模式可正常加载 |
+| 远端 CI（修复 + 硬化） | GitHub Actions run `47312109959`（head `97c478d`）与 `47315505001`（head `3f1da0e`） | PASS：双 bundle 构建、manifest 检查、Web 测试、xvfb + Desktop 测试、VSIX 打包与内容校验、artifact 上传 |
+| CI artifact 一致性 | 下载 `skill-studio-vscode-poc-vsix` | `dist/node/extension.js`、`dist/web/extension.js`、`package.json` 与本地构建 SHA256 一致 |
 
 ## 7. 本机实机验收记录
 
 环境：
 
 - Windows 11（10.0.26200），VS Code Desktop `1.149.0`（commit `fd90a6deb0`），x64；
-- 扩展以 VSIX 安装到默认用户 Profile：`~/.vscode/extensions/odango-chan.skill-studio-0.1.2`。
+- 扩展以 VSIX 安装到默认用户 Profile，当前为 `~/.vscode/extensions/odango-chan.skill-studio-0.1.3`；
+- `skill-studio-0.1.3.vsix` 的本机 SHA256：`C45DA83E4451B8998ECF3B97AEEF30ED24D84486A3E7E042AB7B2DA80D0E6AA4`。
+
+### 7.1 0.1.2 真实窗口点击验收（侧栏正常显示）
 
 真实 Profile 日志证据：
 
@@ -177,7 +183,7 @@ code --install-extension .\skill-studio-0.1.2.vsix --force
   startup: false, activationEvent: 'onView:skillStudio.welcome'
 ```
 
-Output Channel “SKILL Studio”（可在 Output 下拉中直接选择）：
+Output Channel “SKILL Studio”（Output 下拉中可直接选择）：
 
 ```
 view.resolve.started  { ..., "extensionVersion":"0.1.2","hostKind":"desktop-node","vscodeVersion":"1.149.0", "phase":"view-resolved" }
@@ -187,11 +193,30 @@ view.rendered         { ..., "rendered":true,"lastError":null,"extensionVersion"
 ```
 
 侧栏内容实际显示：品牌、“SKILL Studio is open in this VS Code workspace.”、“Webview rendered successfully.”。
+截图与日志片段保存在仓库外 `artifacts/vscode-poc-0.1.2/`（按 `.gitignore` 不入库）。
+
+### 7.2 0.1.3 真实 Desktop 扩展宿主复验
+
+0.1.3 只在此基础上增加入口自证、看门狗与页内重试，并用真实 VS Code Desktop 的扩展宿主探针复验：
+
+```
+checkStatus => {"extensionActivated":true,"providerRegistered":true,"viewResolved":true,
+               "htmlAssigned":true,"rendered":true,"lastError":null,
+               "extensionVersion":"0.1.3","entryKind":"node",
+               "hostKind":"desktop-node","vscodeVersion":"1.149.0","phase":"rendered"}
+```
+
+未完成项（如实记录）：0.1.3 安装完成后，本机 Windows 会话进入锁屏，无法再次进行 GUI 点击，
+因此 0.1.3 的“点击图标看侧栏”没有重复截屏；该路径与 0.1.2 完全相同，且已由
+`npm run test:desktop`（真实 Desktop 扩展宿主，含视图渲染断言）与上述探针覆盖。
+解锁并重载窗口后应直接显示同一内容。
 
 ## 8. 当前边界与未解决项
 
 - 本 POC 只验证 VS Code 原生扩展宿主、Webview 生命周期和诊断能力；不接 DSH，不读写 Skill 文件。
 - 真实 vscode.dev Sideload（HTTPS + 本地证书）仍需在信任本地证书的机器上人工确认；`test:web` 只覆盖本地 Web Worker 宿主。
-- 远端 CI 已在本修复提交 `97c478d` 上 PASS（run `47312109959`，push 与 pull_request 两个 event 均 success），详见第 6 节。
-- 已在运行中的旧窗口若仍加载旧版本扩展，需要重载该窗口一次；新开窗口会直接使用 0.1.2。
+- 远端 CI 已在本 PR 最终代码提交 `3f1da0e` 上 PASS（run `47315505001`，push 与 pull_request 两个 event 均 success）；
+  此前的修复提交 `97c478d` 也有 PASS 记录（run `47312109959`）。
+- 运行中的旧窗口若仍加载旧版本扩展，需要重载该窗口一次；新开窗口会直接使用 0.1.3。
+- **未完成**：0.1.3 的 GUI 点击验收因本机锁屏未重复（详见 7.2）；不影响同一渲染路径的自动与探针验证。
 - 未发布 Marketplace，未合并 PR #12（保持 OPEN / Draft）。
