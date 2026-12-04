@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { launchReview } from './review-lib.mjs';
 
@@ -60,7 +61,14 @@ log('PANES', await page.locator('[data-dockkit-pane]').evaluateAll((els) => els.
   const rect = el.getBoundingClientRect();
   return { x: Math.round(rect.x), w: Math.round(rect.width) };
 }).sort((a, b) => a.x - b.x)));
-log('FULLSCREEN', await page.locator('[data-sidebar-right-panel="fullscreen"]').count());
+const fullscreen = page.locator('[data-sidebar-right-panel="fullscreen"]');
+assert.equal(await fullscreen.count(), 0, 'Opening a Skill must keep the normal DSH shell visible');
+log('FULLSCREEN ON OPEN', await fullscreen.count());
+await page.getByRole('button', { name: 'Expand Studio', exact: true }).click();
+await fullscreen.waitFor({ timeout: 15000 });
+log('FULLSCREEN AFTER EXPLICIT ACTION', await fullscreen.count());
+await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).click();
+await page.waitForFunction(() => document.querySelectorAll('[data-sidebar-right-panel="fullscreen"]').length === 0);
 log('FRONTMATTER', await page.locator('[data-document-frontmatter]').count(), 'MARKDOWN', await page.locator('[data-document-markdown]').count());
 log('CODE FENCES IN PREVIEW', await page.locator('[data-document-markdown] pre').count());
 log('RELATIVE LINKS IN PREVIEW', await page.evaluate(() => document.querySelectorAll('[data-document-markdown] a').length));
@@ -123,8 +131,6 @@ await page.setViewportSize({ width: 1280, height: 800 });
 await page.waitForTimeout(800);
 
 step('switch Session');
-await page.getByRole('button', { name: 'Exit fullscreen' }).click();
-await page.waitForTimeout(900);
 await page.getByText('Default workspace', { exact: true }).first().hover();
 await page.waitForTimeout(300);
 await page.locator('[aria-label="New session in Default workspace"]').first().click({ force: true });
