@@ -399,7 +399,7 @@ export class StudioController {
 
   /** Enter fullscreen only after the user activates the Source toolbar control. */
   enterFullscreen(sessionId: string): boolean {
-    if (typeof window === 'undefined' || window.innerWidth < 768) return false;
+    if (typeof window === 'undefined') return false;
     if (this.reports.get(sessionId)?.fullscreen === true) return false;
     window.dispatchEvent(new CustomEvent(FOCUS_SOURCE_EVENT, { detail: { sessionId } }));
     const target = this.ctx.sidebarRight.commandTarget(document.activeElement);
