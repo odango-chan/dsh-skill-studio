@@ -1,0 +1,9 @@
+{
+  "name": "dsh-skill-studio-review-tools",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Browser automation used only for SKILL Studio acceptance evidence.",
+  "dependencies": {
+    "playwright": "1.56.1"
+  }
+}

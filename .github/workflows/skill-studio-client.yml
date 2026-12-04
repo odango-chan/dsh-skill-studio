@@ -1,0 +1,53 @@
+name: SKILL Studio TypeScript client
+
+on:
+  pull_request:
+    paths:
+      - 'packages/skill-studio/**'
+      - 'package.json'
+      - 'pnpm-workspace.yaml'
+      - 'pnpm-lock.yaml'
+      - 'tsconfig.base.json'
+      - '.github/workflows/skill-studio-client.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skill-studio-client-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DSH_TELEMETRY_DISABLED: '1'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v5.0.0
+        with:
+          version: '11.28.5'
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Unit tests
+        run: pnpm test
+      - name: Build the installable Bundle
+        run: pnpm build
+      - name: Inspect the Client module envelope
+        run: node packages/skill-studio/scripts/check-client.mjs
+      - name: Upload Bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: skill-studio-bundle
+          path: packages/skill-studio/dist/
+          if-no-files-found: error
