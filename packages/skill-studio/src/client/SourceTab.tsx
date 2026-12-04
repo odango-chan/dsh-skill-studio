@@ -60,7 +60,7 @@ const noResource: UseResource = () => ({ status: 'none' });
 /**
  * The Source tab body.
  * @param props - tab info, the plugin's read face, the controller, and copy.
- * @returns the read-only editor beside the native workspace navigator.
+ * @returns the read-only editor for the current Session file.
  */
 export function SourceTab(props: SourceTabProps): React.ReactElement {
   const t = useMemo(() => bindTranslator(props.t, en), [props.t]);
