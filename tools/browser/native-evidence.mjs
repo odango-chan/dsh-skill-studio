@@ -67,6 +67,7 @@ log('FULLSCREEN ON OPEN', await fullscreen.count());
 await page.getByRole('button', { name: 'Expand Studio', exact: true }).click();
 await fullscreen.waitFor({ timeout: 15000 });
 log('FULLSCREEN AFTER EXPLICIT ACTION', await fullscreen.count());
+await shot('native-12-expanded-studio');
 await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).click();
 await page.waitForFunction(() => document.querySelectorAll('[data-sidebar-right-panel="fullscreen"]').length === 0);
 log('FRONTMATTER', await page.locator('[data-document-frontmatter]').count(), 'MARKDOWN', await page.locator('[data-document-markdown]').count());
