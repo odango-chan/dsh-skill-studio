@@ -45,7 +45,8 @@ pnpm typecheck && pnpm test && pnpm build
 **单一产品源码**：`packages/skill-studio/`。Host、TypeScript Client、CA Mode Agent Preset 和 `ca-skill-author` 已集中在这个 Bundle，构建产物统一为 `lib/`。旧 POC 实现已从工作树清理，历史仍可通过 Git 查询。
 
 - [PR #7](https://github.com/odango-chan/dsh-skill-studio/pull/7)：功能设计已合入。
-- [PR #8](https://github.com/odango-chan/dsh-skill-studio/pull/8)：双栏只读客户端已合入；其原生 Sidebar/Markdown、高亮整改见 [客户端说明](packages/skill-studio/docs/DETAIL.md) 与 [证据](docs/evidence/README.md)。
+- [PR #8](https://github.com/odango-chan/dsh-skill-studio/pull/8)：双栏只读客户端已合入。
+- [PR #11](https://github.com/odango-chan/dsh-skill-studio/pull/11)：在其上完成原生右侧栏整改（CodeMirror Source + 官方 Document Preview + 官方文件导航），见 [客户端说明](packages/skill-studio/docs/DETAIL.md) 与 [证据](docs/evidence/README.md)。
 - [Pages 工作流](.github/workflows/pages.yml) 构建当前正式 Bundle；[预览说明](tools/pages/README.md) 区分静态 Worker 与真正的 Hosted DSH。当前部署状态应以 GitHub Actions 为准，不能沿用旧 POC 的 PASS。
 - [示例 Workspace](examples/README.md) 用于 UI 浏览器验收。
 - Source 编辑保存、CA 模型驱动生成、Python LSP、Runtime、Hosted DSH 等仍未完成。
