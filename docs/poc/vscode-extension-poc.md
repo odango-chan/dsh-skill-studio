@@ -160,6 +160,8 @@ code --install-extension .\skill-studio-0.1.2.vsix --force
 | 真实 Profile 打开侧栏 | 点击 Activity Bar SKILL Studio 图标 | PASS：侧栏显示 “Webview rendered successfully.” |
 | 真实 Profile 生命周期 | ExtHost 日志 + Output Channel | `_doActivateExtension ... activationEvent: 'onView:skillStudio.welcome'`；`phase: rendered`、`hostKind: desktop-node`、`extensionVersion: 0.1.2` |
 | Restricted Mode | 未受信任的新窗口 | 0.1.2 声明 `untrustedWorkspaces` 后可正常加载 |
+| 远端 CI | GitHub Actions run `47312109959`（head `97c478d`） | PASS：双 bundle 构建与 manifest 检查、Web 测试、xvfb + Desktop 测试、VSIX 打包与内容校验、artifact 上传全部成功 |
+| CI artifact 一致性 | 下载 `skill-studio-vscode-poc-vsix` | `dist/node/extension.js`、`dist/web/extension.js`、`package.json` 与本地构建 SHA256 完全一致 |
 
 ## 7. 本机实机验收记录
 
@@ -190,5 +192,6 @@ view.rendered         { ..., "rendered":true,"lastError":null,"extensionVersion"
 
 - 本 POC 只验证 VS Code 原生扩展宿主、Webview 生命周期和诊断能力；不接 DSH，不读写 Skill 文件。
 - 真实 vscode.dev Sideload（HTTPS + 本地证书）仍需在信任本地证书的机器上人工确认；`test:web` 只覆盖本地 Web Worker 宿主。
-- CI 的 Web/Desktop 测试与 VSIX 打包需在本修复提交推送后由 GitHub Actions 重新跑过；本机结果不能替代远端 CI。
+- 远端 CI 已在本修复提交 `97c478d` 上 PASS（run `47312109959`，push 与 pull_request 两个 event 均 success），详见第 6 节。
+- 已在运行中的旧窗口若仍加载旧版本扩展，需要重载该窗口一次；新开窗口会直接使用 0.1.2。
 - 未发布 Marketplace，未合并 PR #12（保持 OPEN / Draft）。
