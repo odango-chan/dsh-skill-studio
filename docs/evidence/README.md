@@ -32,6 +32,7 @@ DSH_HOME=<repo>/artifacts/review-home dsh web --patch <keyless onboarding patch>
 
 node tools/browser/acceptance.mjs <printed URL> docs/evidence
 node tools/browser/race.mjs <printed URL> docs/evidence
+node tools/browser/race-session.mjs <printed URL> docs/evidence
 node tools/browser/lifecycle.mjs <printed URL> packages/skill-studio <web log> docs/evidence
 node tools/browser/visual.mjs <printed URL> docs/evidence
 ```
@@ -74,6 +75,7 @@ client.js SHA-256                 2BFC…D0835BA (identical to the installed bui
 | 17 | `17-native-plugins-dark.png` | Native Plugins panel in dark theme |
 | 18 | `18-studio-focus-and-divider-light.png` | Keyboard focus on the divider; ArrowLeft resizes the columns |
 | 19 | `19-studio-link-focus-light.png` | Keyboard focus ring on a Markdown link |
+| 20 | `20-session-switch-late-read.png` | Session A read delayed 4 s; switching to Session B keeps B idle after A's late answer |
 
 Host lifecycle lines in the isolated web log:
 
@@ -91,10 +93,6 @@ The last `loaded` is the reinstall.
   browser. The same React key, request token, and abort path covers a root
   change, but a separate walkthrough that changes the root of the active
   Session was not constructed. Marked `NOT_RUN`.
-- **Slow-network A/B with a second Session** — the delayed A case was proven
-  within one Session with HTTP interception; switching Sessions while a read is
-  pending relies on the same abort/unmount path and the session-reset test.
-  Marked `NOT_RUN` for a second-session delay.
 - **16 px / 24 px logo rendering** — the navigation icon is rendered at the
   host's 20 px size and inspected there; 16/24 px variants were not captured.
   Marked `NOT_RUN`.

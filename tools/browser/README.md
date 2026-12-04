@@ -12,6 +12,7 @@ npx playwright install chromium
 # from the repository root, after launching an isolated DSH Web instance:
 node tools/browser/acceptance.mjs 'http://127.0.0.1:4175/?token=…' docs/evidence
 node tools/browser/race.mjs      'http://127.0.0.1:4175/?token=…' docs/evidence
+node tools/browser/race-session.mjs 'http://127.0.0.1:4175/?token=…' docs/evidence
 node tools/browser/lifecycle.mjs 'http://127.0.0.1:4175/?token=…' \
   packages/skill-studio <web-log> docs/evidence
 node tools/browser/visual.mjs    'http://127.0.0.1:4175/?token=…' docs/evidence
@@ -20,7 +21,9 @@ node tools/browser/visual.mjs    'http://127.0.0.1:4175/?token=…' docs/evidenc
 `acceptance.mjs` creates a fresh Session in the repository Workspace, walks the
 echo/transfer samples, and captures the light/dark/narrow/error states.
 `race.mjs` delays read A through Playwright's HTTP interception and verifies
-that a later selection B survives A's late answer. `lifecycle.mjs` uninstalls
+that a later selection B survives A's late answer. `race-session.mjs` delays a
+read in Session A, switches to Session B, and verifies B stays idle.
+`lifecycle.mjs` uninstalls
 and reinstalls the Bundle through the Plugins page. `visual.mjs` captures a
 native Plugins panel in both themes plus keyboard focus evidence.
 
