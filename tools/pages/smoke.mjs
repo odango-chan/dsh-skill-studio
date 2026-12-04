@@ -74,7 +74,13 @@ try {
   const previewText = (await preview.innerText()).trim();
   assert.ok(previewText.includes('CA Author Echo'), 'Document Preview must render the opened SKILL.md');
   assert.ok(expected.includes('Authoring contract'), 'The sample SKILL.md used by the smoke must carry the fenced examples');
-  console.log('Current native SKILL Studio Bundle: entry, CodeMirror Source tab and official Document Preview PASS.');
+  const fullscreen = page.locator('[data-sidebar-right-panel="fullscreen"]');
+  assert.equal(await fullscreen.count(), 0, 'Opening a Skill must not force the right Sidebar into fullscreen');
+  await page.getByRole('button', { name: 'Expand Studio', exact: true }).click();
+  await fullscreen.waitFor({ timeout: 15000 });
+  await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-sidebar-right-panel="fullscreen"]').length === 0);
+  console.log('Current native SKILL Studio Bundle: entry, Source, official Preview, default docked mode and explicit fullscreen action PASS.');
 } finally {
   await browser.close();
 }
