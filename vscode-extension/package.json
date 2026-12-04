@@ -66,9 +66,9 @@
 		}
 	},
 	"scripts": {
-		"build:web": "esbuild extension.js --bundle --platform=browser --format=cjs --target=es2022 --external:vscode --define:__SKILL_STUDIO_ENTRY_KIND__='web' --outfile=dist/web/extension.js",
-		"build:node": "esbuild extension.js --bundle --platform=node --format=cjs --target=node20 --external:vscode --define:__SKILL_STUDIO_ENTRY_KIND__='node' --outfile=dist/node/extension.js",
-		"build": "npm run build:web && npm run build:node",
+		"build:web": "node scripts/build.mjs web",
+		"build:node": "node scripts/build.mjs node",
+		"build": "node scripts/build.mjs",
 		"build:test": "esbuild test/suite/index.js --bundle --platform=browser --format=cjs --external:vscode --outfile=dist/web/test/suite/index.js",
 		"check": "node scripts/check-manifest.mjs",
 		"test:web": "npm run build && npm run check && npm run build:test && vscode-test-web --browserType=chromium --extensionDevelopmentPath=. --extensionTestsPath=./dist/web/test/suite/index.js --headless",
