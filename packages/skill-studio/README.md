@@ -18,7 +18,10 @@ The normal DSH shell remains visible when a Skill opens. Fullscreen is optional:
 the Source toolbar's **Expand Studio** action enters the native fullscreen
 presentation only after the user asks for it. Studio owns only the Source and
 Preview tab occurrences it creates; it never replaces an unrelated text tab.
-Both tabs remain Session-scoped and read-only.
+Their occurrence IDs and pane hints are stored in a versioned, per-Session
+plugin key so the exact pair can be restored after a page reload. Only those
+identifiers are stored, never file contents. Both tabs remain Session-scoped
+and read-only.
 
 Everything is read-only in this release: no save, no model calls, no Python LSP,
 execution, or Runtime.
