@@ -1,6 +1,6 @@
 # SKILL Studio for VS Code — 最小插件 POC
 
-> 状态：修复浏览器入口与 VSIX 文件排除问题；等待 exact-head CI 和重新安装验收  
+> 状态：增加生命周期诊断、Webview ready 回报和错误页；等待 exact-head CI  
 > 分支：`feat/vscode-extension-poc`  
 > 基线：`main@b352080c44defda1576108cd7a5a3fcf7dc0571f`
 
@@ -67,7 +67,7 @@ vscode.dev 的开发 Sideload 不是从本地文件选择 VSIX，而是从一个
 |---|---|---|---|
 | Manifest | 静态检查 | `browser` 指向已构建的 Web Worker bundle | 等待 exact-head CI |
 | 构建/打包 | `vscode:prepublish` + `vsce package` | 生成且包含 Web bundle 的 VSIX | 等待 exact-head CI |
-| Web Extension Host | `@vscode/test-web` + Chromium | 激活成功、命令注册、`resolveWebviewView` 实际执行 | 等待 exact-head CI |
+| Web Extension Host | `@vscode/test-web` + Chromium | 激活、Provider 注册、视图 resolve、HTML 注入、页面 ready 回报及失败状态测试 | 等待 exact-head CI |
 | Desktop 安装 | VSIX 安装到桌面 VS Code | Activity Bar 出现 SKILL Studio，侧栏可打开 | 待人工实测 |
 | vscode.dev Sideload | HTTPS 本地目录 | vscode.dev 能加载扩展并打开视图 | 待人工实测 |
 
@@ -85,19 +85,18 @@ vscode.dev 的开发 Sideload 不是从本地文件选择 VSIX，而是从一个
 - 使用 esbuild 的 `--platform=browser --format=cjs --external:vscode` 构建到 `dist/web/extension.js`。
 - 将 `package.json.browser` 指向构建产物。
 - 调整 `.vscodeignore`，明确保留浏览器 bundle。
-- 加入 SKILL Studio Output Channel，记录扩展激活与 `resolveWebviewView` 过程。
-- 自动测试现在要求视图 provider 实际完成 resolve，不再只检查命令是否存在。
+- 加入显式可打开的 SKILL Studio Output Channel，命令为 `SKILL Studio: Show Diagnostics`，不再要求用户在下拉列表中手动寻找。
+- 状态分为 `extension-activated`、`provider-registered`、`view-resolved`、`html-assigned`、`rendered` 和 `error`。
+- Webview 页面在 DOM ready 后主动回报 `rendered`；扩展宿主只有收到回报才标记页面渲染成功。
+- 初始化失败时展示转义后的错误页，不再静默保持加载状态。
+- 增加 `SKILL Studio: Check Status` 和 `SKILL Studio: Retry View` 命令。
+- 自动测试覆盖生命周期状态迁移、错误页转义及实际 Webview ready 回报。
 
 必须重新打包并安装新 VSIX；此前下载的 artifact 不包含这些修复。
 
-## 7. 后续阶段
+## 7. 当前边界
 
-只有本 POC 通过后，才进入下一阶段：
-
-1. 迁移旧 `ca-skill-studio-demo/extensions/skill-studio-theme` 的主题和图标资产。
-2. 接入 DSH Web UI 与远程 Workspace。
-3. 为 Desktop 增加本地 DSH Host 管理能力（若用户仍需要本地进程启动）。
-4. 加入 CA Mode 与 `ca-skill-author`。
-5. 验证 Skill 创建、修改、测试与会话移交。
-
-旧 Demo 的 Theia Workbench、旧 Compiler、旧 YAML Procedure Designer 不属于迁移范围。
+- 本 POC 只验证 VS Code 原生扩展宿主、Webview 生命周期和诊断能力。
+- 不在本阶段设计或迁移 DSH；DSH 后续会独立重建仓库。
+- `ca-skill-studio-demo` 的功能盘点与迁移策略属于后续独立工作，不在本 POC 中提前处理。
+- 旧 Demo 的 Theia Workbench、旧 Compiler、旧 YAML Procedure Designer 不属于本 POC 的实现范围。
