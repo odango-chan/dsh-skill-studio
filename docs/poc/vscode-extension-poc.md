@@ -1,6 +1,6 @@
 # SKILL Studio for VS Code — 最小插件 POC
 
-> 状态：实现骨架已提交，等待 CI 与实机验收  
+> 状态：CI PASS；等待 Desktop VSIX 安装与真实 vscode.dev Sideload 实机验收  
 > 分支：`feat/vscode-extension-poc`  
 > 基线：`main@b352080c44defda1576108cd7a5a3fcf7dc0571f`
 
@@ -63,9 +63,9 @@ vscode.dev 的开发 Sideload 不是从本地文件选择 VSIX，而是从一个
 
 | 项目 | 方法 | 通过条件 | 当前状态 |
 |---|---|---|---|
-| Manifest | 静态检查 | `browser` 入口与视图声明完整 | 待 CI |
-| 构建/打包 | `vsce package` | 生成 VSIX | 待 CI |
-| Web Extension Host | `@vscode/test-web` + Chromium | 激活成功、命令注册、侧栏命令可执行 | 待 CI |
+| Manifest | 静态检查 | `browser` 入口与视图声明完整 | PASS |
+| 构建/打包 | `vsce package` | 生成 VSIX | PASS（5.01 KB） |
+| Web Extension Host | `@vscode/test-web` + Chromium | 激活成功、命令注册、侧栏命令可执行 | PASS（2/2） |
 | Desktop 安装 | VSIX 安装到桌面 VS Code | Activity Bar 出现 SKILL Studio，侧栏可打开 | 待人工实测 |
 | vscode.dev Sideload | HTTPS 本地目录 | vscode.dev 能加载扩展并打开视图 | 待人工实测 |
 
