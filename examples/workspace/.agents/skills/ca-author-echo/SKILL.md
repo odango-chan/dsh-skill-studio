@@ -15,3 +15,22 @@ Open the Python source in this package when exploring how a Skill is authored.
 - [A reference outside the Workspace](../../../../../../../outside.md)
 
 The frontmatter above is shown in the Preview card, and the list is rendered from this same file.
+
+## Authoring contract
+
+```yaml
+name: ca-author-echo
+procedure: scripts/procedure.py
+phases:
+  - preconditions
+  - operation
+  - observation
+  - postconditions
+```
+
+```python
+def when(request: dict) -> bool:
+    """Precondition: the request asks for an echo."""
+    return request.get("intent") == "echo"
+```
+

@@ -1,10 +1,22 @@
 # F02 Source Workbench
 
-> 版本：0.1.2 · 状态：DRAFT · 日期：2026-12-04
+> 版本：0.1.3 · 状态：DRAFT · 日期：2026-12-04
 
 关联需求见 [SR-002](../SR/SR-002-PythonSkill%E5%B7%A5%E4%BD%9C%E5%8C%BA%E4%B8%8E%E6%BA%90%E7%A0%81%E7%BC%96%E8%BE%91.md)。
 
 当前证据：编辑、保存和缓冲区冲突处理待实现和验收。
+
+> 2026-12-04 整改（Bundle 0.2.0）：首版只读 Source 已按原生右侧栏 Tab 实现并通过实机验收，编辑能力仍按本文件后续章节设计。
+
+## F02.00 首版只读 Source 的宿主模型（已实现）
+
+Source 不再是 Studio 自制主面板中的 `<pre>`，也不维护自己的可调分栏：
+
+- 实现为右侧栏 Tab 类型 `@odango-chan/dsh-skill-studio/source`（kind `skill-studio-source`），通过 `ctx.sidebarRightTabs.register` + `sidebar.right.pane.tab` / `sidebar.right.pane.tab.title` 两个原生座位注册。Pane、Tab、分隔条、全屏与关闭全部属于 DSH 的 Dock/Tab 布局。默认不触发全屏；用户可在 Source 工具栏显式点击“展开 Studio”。
+- Tab 内容为只读 CodeMirror 6：Markdown（含 YAML frontmatter）、YAML、Python 语法高亮；颜色读取 DSH 主题 token，浅/深色切换不重挂编辑器。行号、选择与复制可用，不写入文件。
+- 文件的读取复用 `remote.workspaceFiles.read`，按页读取并拒绝跨版本混读；读取版本变化或点击原生刷新时重读。相对路径直接交给 Session 的 Workspace 解析，不再由 Studio 自行拼接绝对路径。
+- 文件导航只保留一份，复用官方 `sidebar.files.navigator` 与 `sidebar.files.navigator.toggle` Component Factory，由官方 Document Preview 所在 Pane 提供。Source 不再重复渲染文件树；用户从 Preview 文件树打开文件后，Controller 只跟随自己创建并记录的 Preview Tab，同步更新 Source。树、搜索、隐藏项与自动定位行为均属 DSH。
+- Source Tab 类型以 `canOpen` 只认领 Studio 自己发起的地址，其他插件或 Chat 打开 Markdown 时仍走官方 Document Preview。
 
 ## F02.01 SKILL.md / Python / 资源文件编辑
 
@@ -47,3 +59,7 @@
 2026-12-04 · 0.1.1 · 补充本功能的界面入口、状态反馈与交互。
 
 2026-12-04 · 0.1.2 · 补充实现边界、数据流与验证路径。
+
+2026-12-04 · 0.2.0 · 首版只读 Source 改为原生右侧栏 Tab + CodeMirror 6，记录宿主模型与官方导航复用。
+
+2026-12-04 · 0.2.1 · Source 移除重复文件树；全屏改为显式操作；切换文件时按 Session/地址/导航代次清空旧文档并拒绝过期响应。

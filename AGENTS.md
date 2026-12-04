@@ -71,7 +71,8 @@ Python-native convention 与 CA-SL 1.6.0 静态 DAG 是不同作者模型。不�
 
 - PR #4 / #5 的历史 POC 验收保留在 Git 中；正式 Bundle 唯一入口已统一到 `packages/skill-studio/`，CA Preset 与 `ca-skill-author` 随包发布，不保留旧 POC 实现。
 - Pages 使用 `tools/pages/pack.mjs`、`examples/workspace/` 和 `lib/` Bundle；旧 Run #47064108788 是历史 POC 部署证据，不能作为新版 Pages PASS。
-- 当前正式客户端仍只读；未实现 Source 编辑、保存、Agent 写入同步、Python Editor LSP、Runtime 或导入导出。
+- 当前正式客户端为原生右侧栏只读 Studio（Bundle 0.2.0）：入口面板绑定当前 Session 的 Workspace；Source 是右侧栏原生 Tab + CodeMirror 6（Markdown/YAML/Python），Preview 是同一 Dock 布局中官方 Document Preview 的 `text` Tab，文件导航复用官方 `sidebar.files.navigator`；不再维护自制 Markdown Parser 或第二套分栏。
+- 该版本仍没有保存、Agent 写入同步、Python Editor LSP、Runtime 或导入导出；固定 `0.2.2-rc.5` 的官方 Markdown 渲染器只把 HTTP(S) 链接渲染为可点击链接，相对引用在 Preview 内不可点击（BLOCKED，未另写解析器）。
 - 详细能力边界见 docs/design/00-existing-capability-inventory.md；产品重组见 docs/design/01-product-functional-reorganization.md。
 
 ## 9. 治理要求
@@ -92,3 +93,4 @@ Python-native convention 与 CA-SL 1.6.0 静态 DAG 是不同作者模型。不�
 | 2026-12-03 | GPT-6.2 | §2–§3 | 明确动态调用、确定性 Procedure 和作者晋级，增加 IR→FD→SR 功能设计链 | 避免混淆动态执行与持久 Procedure 生成 | IR-008；FD-001～FD-009 |
 | 2026-12-02 | Codex | §4–§5 | 对齐 Studio Agent 写入边界与 Execution Explorer 记录 | 首轮评审 | PR #2；SR-004、SR-005 |
 | 2026-12-02 | Codex | §1、§4–§5 | 改用 DSH 原生文件工具，执行图只读 | 用户确认产品边界 | PR #2；SR-004、SR-005 |
+| 2026-12-04 | DeepSeek Harness | §8 | 记录原生 Studio：右侧栏 CodeMirror Source + 官方 Document Preview、官方文件导航与固定版本相对链接限制 | 复用 DSH 原生 UI 的整改 | F02/F03；PR #8 后续 |

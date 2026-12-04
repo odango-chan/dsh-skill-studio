@@ -9,20 +9,23 @@
 - [SR 总索引](docs/SR/SR%20总索引.md)
 - [当前 POC 与验收边界](docs/architecture/DSH-Web-POC.md)
 
-## 首版 TypeScript 客户端（只读）
+## 首版 TypeScript 客户端（只读，原生右侧栏）
 
-正式产品从 `packages/skill-studio` 的 TypeScript 入口开始构建；`poc/` 与旧
-`ca-skill-studio-demo` 不作为产品代码来源，仅作为行为与样例参考。
+正式产品从 `packages/skill-studio` 的 TypeScript 入口开始构建；Host、TypeScript
+Client、CA Mode Agent Preset 与 `ca-skill-author` 统一在这个 Bundle 中。
 
-- 左导航 **SKILL Studio** → 当前 Session 的 Workspace；主区固定左 Source、右
-  Preview，两栏来自同一次读取与同一版本。
-- 复用 DSH 原生 `sidebar.panellist` / `main` / `sidebar.files.tree` /
-  `workspaceFiles.list|read`、主题 token 与生命周期；不修改 Harness Core。
-- 当前 Markdown 仍使用插件内的临时安全渲染器（不注入 HTML、拒绝不安全协议），
-  相对链接以当前目录为基址并做 Workspace 边界校验。**待整改：**固定 DSH
-  版本已具备原生右 Sidebar 的 Markdown / Code 文件预览；当前独立 main 面板
-  尚未接入该 Session-scoped 预览，Source 也暂无语法高亮。
-  详见 [客户端说明](packages/skill-studio/docs/DETAIL.md) 和 PR #8 复评。
+- 左导航 **SKILL Studio** → 当前 Session 的 Workspace：入口面板列出 Skill，进入
+  Session 工作区后在 DSH 原生右侧栏中打开 Studio。
+- **Source** 是右侧栏原生 Tab + 只读 **CodeMirror 6**（Markdown 与 YAML
+  frontmatter、YAML、Python 语法高亮）；Pane、Tab、分隔线与全屏全部来自 DSH 的
+  Dock 布局。**Preview** 是同一 Dock 右侧 Pane 中官方 **Document Preview** 的
+  `text` Tab，不再维护自制 Markdown 渲染器。
+- 文件导航复用官方 `sidebar.files.navigator` / `sidebar.files.navigator.toggle`
+  Component Factory；文件读取使用 `workspaceFiles.read` 并校验版本。
+- 两个 Pane 用同一文件地址同步；官方 Preview 自行导航时通过公开的
+  `ctx.sidebarRight.openTabs` 跟随。固定版本限制：官方 Markdown 渲染器只把
+  HTTP(S) 链接渲染为可点击链接，相对引用在 Preview 内不可点击（BLOCKED，未另写
+  解析器），文件切换使用原生文件树。
 - 本版只读：保存、Schema 导入、Python LSP、模型生成、Runtime 与 Procedure
   晋级不在范围内。
 
@@ -34,14 +37,16 @@ pnpm typecheck && pnpm test && pnpm build
 # DSH → Plugins → Add plugin → 选择 packages/skill-studio 绝对路径
 ```
 
-实机证据：[docs/evidence](docs/evidence/README.md)。
+实机证据：[docs/evidence](docs/evidence/README.md)；实现说明：
+[packages/skill-studio/docs/DETAIL.md](packages/skill-studio/docs/DETAIL.md)。
 
 ## 当前实现状态（2026-12-04）
 
 **单一产品源码**：`packages/skill-studio/`。Host、TypeScript Client、CA Mode Agent Preset 和 `ca-skill-author` 已集中在这个 Bundle，构建产物统一为 `lib/`。旧 POC 实现已从工作树清理，历史仍可通过 Git 查询。
 
 - [PR #7](https://github.com/odango-chan/dsh-skill-studio/pull/7)：功能设计已合入。
-- [PR #8](https://github.com/odango-chan/dsh-skill-studio/pull/8)：双栏只读客户端已合入，但原生 Sidebar/Markdown、高亮仍待整改。
+- [PR #8](https://github.com/odango-chan/dsh-skill-studio/pull/8)：双栏只读客户端已合入。
+- [PR #11](https://github.com/odango-chan/dsh-skill-studio/pull/11)：在其上完成原生右侧栏整改（CodeMirror Source + 官方 Document Preview + 官方文件导航），见 [客户端说明](packages/skill-studio/docs/DETAIL.md) 与 [证据](docs/evidence/README.md)。
 - [Pages 工作流](.github/workflows/pages.yml) 构建当前正式 Bundle；[预览说明](tools/pages/README.md) 区分静态 Worker 与真正的 Hosted DSH。当前部署状态应以 GitHub Actions 为准，不能沿用旧 POC 的 PASS。
 - [示例 Workspace](examples/README.md) 用于 UI 浏览器验收。
 - Source 编辑保存、CA 模型驱动生成、Python LSP、Runtime、Hosted DSH 等仍未完成。

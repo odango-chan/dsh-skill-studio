@@ -14,7 +14,7 @@ import {
   type PreviewKind,
   previewKindOf,
 } from '../shared/paths.ts';
-import { stripFrontmatter, summarize } from '../shared/markdown.ts';
+import { splitFrontmatter, summarize } from '../shared/frontmatter.ts';
 /** One text page returned by `remote.workspaceFiles.read`. */
 export interface WorkspaceFilePage {
   readonly offset: number;
@@ -68,6 +68,14 @@ export interface WorkspaceDocument {
   readonly previewKind: PreviewKind;
 }
 
+/** One consistent read of a file addressed by a Session-relative path. */
+export interface SessionTextFile {
+  readonly text: string;
+  readonly lineCount: number;
+  readonly version: string;
+  readonly truncated: boolean;
+}
+
 /** One Skill entry point found in the Workspace. */
 export interface SkillSummary {
   readonly relativePath: string;
@@ -93,6 +101,16 @@ export const MAX_SKILLS = 200;
 export const MAX_DIRECTORIES = 2_000;
 export const MAX_DIRECTORY_ENTRIES = 20_000;
 export const MAX_DIRECTORY_DEPTH = 16;
+/**
+ * Directories Studio never scans for Skills: dependency, build, cache, and VCS
+ * trees are large, not authoring sources, and would spend the discovery caps.
+ */
+const SKIP_DIRECTORIES = new Set([
+  'node_modules', '.git', '.hg', '.svn', 'dist', 'build', 'coverage', 'out',
+  '__pycache__', '.venv', 'venv', '.tox', '.mypy_cache', '.pytest_cache',
+  '.next', '.nuxt', '.turbo', '.cache', '.pnpm-store', '.npm-cache',
+  '.yarn', '.idea', '.vscode',
+]);
 
 /** A stable code suitable for an error line, without leaking a stack trace. */
 export function errorMessage(error: unknown): string {
@@ -151,17 +169,14 @@ function isListing(value: unknown): value is {
     && (entry.type === 'file' || entry.type === 'directory' || entry.type === 'other'));
 }
 
-/** Read consecutive pages and refuse a mix of versions. */
-export async function readWorkspaceDocument(
+/** Read consecutive pages through one Session path and refuse a mix of versions. */
+async function readPages(
   remote: WorkspaceFilesRemote,
   sessionId: string,
-  root: string,
-  relativePath: string,
+  path: string,
   signal: AbortSignal,
-  maxLines = MAX_FILE_LINES,
-): Promise<WorkspaceDocument> {
-  const relative = normalizeRelativePath(relativePath);
-  const absolutePath = toWorkspaceAbsolutePath(root, relative);
+  maxLines: number,
+): Promise<{ text: string; lineCount: number; version: string; truncated: boolean }> {
   const chunks: string[] = [];
   let offset = 1;
   let lineCount = 0;
@@ -177,7 +192,7 @@ export async function readWorkspaceDocument(
     }
     const limit = Math.min(PAGE_LINES, remaining);
     const page = unwrapRemote(
-      await remote.read(sessionId, absolutePath, { offset, limit }, signal),
+      await remote.read(sessionId, path, { offset, limit }, signal),
       (value): value is WorkspaceFilePage => isPage(value, offset, limit),
       'text page',
     );
@@ -195,16 +210,42 @@ export async function readWorkspaceDocument(
     offset += page.lines;
   }
 
+  return { text: chunks.join('\n'), lineCount, version: version ?? '0', truncated };
+}
+
+/** Read a text file addressed by the Session's file path (relative or absolute). */
+export async function readSessionTextFile(
+  remote: WorkspaceFilesRemote,
+  sessionId: string,
+  path: string,
+  signal: AbortSignal,
+  maxLines = MAX_FILE_LINES,
+): Promise<SessionTextFile> {
+  return readPages(remote, sessionId, path, signal, maxLines);
+}
+
+/** Read one Workspace document into a consistent, preview-classified result. */
+export async function readWorkspaceDocument(
+  remote: WorkspaceFilesRemote,
+  sessionId: string,
+  root: string,
+  relativePath: string,
+  signal: AbortSignal,
+  maxLines = MAX_FILE_LINES,
+): Promise<WorkspaceDocument> {
+  const relative = normalizeRelativePath(relativePath);
+  const absolutePath = toWorkspaceAbsolutePath(root, relative);
+  const page = await readPages(remote, sessionId, absolutePath, signal, maxLines);
   return {
     identity: {
       sessionId,
       root: normalizeWorkspaceRoot(root),
       relativePath: relative,
-      version: version ?? '0',
+      version: page.version,
     },
-    text: chunks.join('\n'),
-    lineCount,
-    truncated,
+    text: page.text,
+    lineCount: page.lineCount,
+    truncated: page.truncated,
     previewKind: previewKindOf(relative),
   };
 }
@@ -280,9 +321,9 @@ export async function readSkillSummary(
       (value): value is WorkspaceFilePage => isPage(value, 1, METADATA_LINES),
       'Skill metadata page',
     );
-    const frontmatter = stripFrontmatter(page.text).frontmatter;
-    const name = frontmatter.name?.trim() || fallbackName;
-    const description = summarize(frontmatter.description ?? '', 220);
+    const metadata = splitFrontmatter(page.text).metadata;
+    const name = metadata.name?.trim() || fallbackName;
+    const description = summarize(metadata.description ?? '', 220);
     return { relativePath: relative, absolutePath, directory, name, description };
   } catch (error) {
     if (signal.aborted) throw error;
@@ -378,6 +419,7 @@ export async function discoverSkills(
           if (entry.name.toLowerCase() === 'skill.md') skillPaths.add(entry.relativePath);
           continue;
         }
+        if (SKIP_DIRECTORIES.has(entry.name.toLowerCase())) continue;
         if (item.depth >= MAX_DIRECTORY_DEPTH) {
           truncated = true;
           continue;
@@ -415,9 +457,4 @@ export async function discoverSkills(
     truncated: truncated || skillPaths.size > MAX_SKILLS,
     incomplete,
   };
-}
-
-/** Parse frontmatter fields for the Preview card. */
-export function skillFrontmatter(text: string): Record<string, string> {
-  return { ...stripFrontmatter(text).frontmatter };
 }
