@@ -1,0 +1,10 @@
+.gitignore
+.vscode/**
+.vscode-test-web/**
+node_modules/**
+dist/**
+test/**
+scripts/**
+*.vsix
+*.pem
+*.key
