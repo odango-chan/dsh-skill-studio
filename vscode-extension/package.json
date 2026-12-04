@@ -1,0 +1,95 @@
+{
+	"name": "skill-studio",
+	"displayName": "SKILL Studio",
+	"description": "A minimal SKILL Studio extension proof of concept for VS Code Desktop and VS Code for the Web.",
+	"publisher": "odango-chan",
+	"version": "0.1.3",
+	"engines": {
+		"vscode": "^1.91.0"
+	},
+	"categories": [
+		"Other"
+	],
+	"capabilities": {
+		"untrustedWorkspaces": {
+			"supported": true
+		},
+		"virtualWorkspaces": {
+			"supported": true
+		}
+	},
+	"main": "./dist/node/extension.js",
+	"browser": "./dist/web/extension.js",
+	"activationEvents": [
+		"onCommand:skillStudio.open",
+		"onCommand:skillStudio.status",
+		"onCommand:skillStudio.showDiagnostics",
+		"onCommand:skillStudio.retryView",
+		"onView:skillStudio.welcome"
+	],
+	"contributes": {
+		"commands": [
+			{
+				"command": "skillStudio.open",
+				"title": "Open SKILL Studio"
+			},
+			{
+				"command": "skillStudio.status",
+				"title": "SKILL Studio: Check Status"
+			},
+			{
+				"command": "skillStudio.showDiagnostics",
+				"title": "SKILL Studio: Show Diagnostics"
+			},
+			{
+				"command": "skillStudio.retryView",
+				"title": "SKILL Studio: Retry View"
+			}
+		],
+		"viewsContainers": {
+			"activitybar": [
+				{
+					"id": "skillStudio",
+					"title": "SKILL Studio",
+					"icon": "resources/skill-studio.svg"
+				}
+			]
+		},
+		"views": {
+			"skillStudio": [
+				{
+					"type": "webview",
+					"id": "skillStudio.welcome",
+					"name": "Welcome"
+				}
+			]
+		}
+	},
+	"scripts": {
+		"build:web": "node scripts/build.mjs web",
+		"build:node": "node scripts/build.mjs node",
+		"build": "node scripts/build.mjs",
+		"build:test": "esbuild test/suite/index.js --bundle --platform=browser --format=cjs --external:vscode --outfile=dist/web/test/suite/index.js",
+		"check": "node scripts/check-manifest.mjs",
+		"test:web": "npm run build && npm run check && npm run build:test && vscode-test-web --browserType=chromium --extensionDevelopmentPath=. --extensionTestsPath=./dist/web/test/suite/index.js --headless",
+		"test:desktop": "npm run build && npm run check && node scripts/run-desktop-tests.mjs",
+		"vscode:prepublish": "npm run build",
+		"package:vsix": "vsce package",
+		"serve:sideload": "node scripts/serve-sideload.mjs"
+	},
+	"devDependencies": {
+		"@vscode/test-electron": "2.5.2",
+		"@vscode/test-web": "0.0.81",
+		"@vscode/vsce": "^3.6.0",
+		"esbuild": "^0.25.0",
+		"mocha": "^11.0.0"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/odango-chan/dsh-skill-studio.git"
+	},
+	"bugs": {
+		"url": "https://github.com/odango-chan/dsh-skill-studio/issues"
+	},
+	"homepage": "https://github.com/odango-chan/dsh-skill-studio#readme"
+}
