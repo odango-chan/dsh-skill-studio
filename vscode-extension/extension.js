@@ -1,36 +1,86 @@
 const vscode = require("vscode");
+const {
+  createDiagnosticsState,
+  updateDiagnostics,
+  getDiagnosticsSnapshot,
+  renderErrorHtml,
+} = require("./diagnostics");
 
 const VIEW_ID = "skillStudio.welcome";
 
+function createNonce() {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  let nonce = "";
+  for (let index = 0; index < 32; index += 1) {
+    nonce += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
+  }
+  return nonce;
+}
+
 class SkillStudioViewProvider {
-  constructor(output) {
-    this.output = output;
-    this.isResolved = false;
+  constructor({ state, log, subscriptions }) {
+    this.state = state;
+    this.log = log;
+    this.subscriptions = subscriptions;
+    this.webview = null;
   }
 
   resolveWebviewView(webviewView) {
-    this.output.appendLine("resolveWebviewView: started");
-    this.isResolved = true;
+    this.webview = webviewView.webview;
+    this.log("view.resolve.started", {
+      viewResolved: true,
+      htmlAssigned: false,
+      rendered: false,
+      lastError: null,
+    });
 
     try {
-      webviewView.webview.options = {
-        enableScripts: false,
-      };
-      webviewView.webview.html = this.render();
-      this.output.appendLine("resolveWebviewView: HTML assigned");
+      this.webview.options = { enableScripts: true };
+
+      this.subscriptions.push(
+        this.webview.onDidReceiveMessage((message) => {
+          if (message?.type === "rendered") {
+            this.log("view.rendered", { rendered: true, lastError: null });
+          } else if (message?.type === "render-error") {
+            this.fail(new Error(message.message || "Unknown Webview script error"));
+          } else if (message?.type === "retry") {
+            this.retry();
+          }
+        }),
+      );
+
+      this.subscriptions.push(
+        webviewView.onDidDispose(() => {
+          this.webview = null;
+          this.log("view.disposed", {
+            viewResolved: false,
+            htmlAssigned: false,
+            rendered: false,
+          });
+        }),
+      );
+
+      this.webview.html = this.render(this.webview);
+      this.log("view.html.assigned", { htmlAssigned: true });
     } catch (error) {
-      this.output.appendLine(`resolveWebviewView failed: ${String(error)}`);
-      webviewView.webview.html = this.renderError(error);
+      this.fail(error);
     }
   }
 
-  render() {
+  render(webview) {
+    const nonce = createNonce();
+    const csp = [
+      "default-src 'none'",
+      "style-src 'unsafe-inline'",
+      `script-src 'nonce-${nonce}'`,
+    ].join("; ");
+
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';">
+  <meta http-equiv="Content-Security-Policy" content="${csp}">
   <title>SKILL Studio</title>
   <style>
     body {
@@ -63,47 +113,127 @@ class SkillStudioViewProvider {
     <div><h2>SKILL Studio</h2><small>VS Code Extension POC</small></div>
   </div>
   <p>SKILL Studio is open in this VS Code workspace.</p>
-  <p>This first proof of concept validates the extension entry point and native VS Code view. DSH and CA Mode are intentionally not connected yet.</p>
-  <div class="status"><span class="dot"></span>Extension host is ready</div>
-  <p>Next: connect the DSH Agent and CA authoring capabilities without rebuilding the IDE.</p>
+  <p>This POC currently validates the native VS Code extension host and Webview lifecycle.</p>
+  <div class="status"><span class="dot"></span><span id="status">Waiting for Webview rendering…</span></div>
+  <p>DSH integration and the future authoring experience are outside this POC.</p>
+  <script nonce="${nonce}">
+    const vscode = acquireVsCodeApi();
+    window.addEventListener("error", (event) => {
+      vscode.postMessage({
+        type: "render-error",
+        message: event.message || "Webview script error"
+      });
+    });
+    window.addEventListener("DOMContentLoaded", () => {
+      document.getElementById("status").textContent = "Webview rendered successfully.";
+      vscode.postMessage({ type: "rendered" });
+    });
+  </script>
 </body>
 </html>`;
   }
 
-  renderError(error) {
-    const message = String(error).replace(/[&<>"']/g, (character) => ({
-      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-    })[character]);
-    return `<!DOCTYPE html><html><body><h3>SKILL Studio failed to render</h3><pre>${message}</pre></body></html>`;
+  fail(error) {
+    const message = error instanceof Error ? error.stack || error.message : String(error);
+    this.log("view.error", { lastError: message, rendered: false });
+
+    if (!this.webview) return;
+
+    try {
+      this.webview.html = renderErrorHtml(message);
+      this.log("view.error-page.assigned", { htmlAssigned: true });
+    } catch (fallbackError) {
+      this.log("view.error-page.failed", {
+        lastError: `${message}\nFallback render failed: ${String(fallbackError)}`,
+      });
+    }
+  }
+
+  retry() {
+    if (!this.webview) {
+      this.log("view.retry.unavailable", {
+        lastError: "The Webview has not been resolved yet. Open the SKILL Studio view first.",
+      });
+      return false;
+    }
+
+    this.log("view.retry.started", {
+      htmlAssigned: false,
+      rendered: false,
+      lastError: null,
+    });
+
+    try {
+      this.webview.html = this.render(this.webview);
+      this.log("view.retry.html-assigned", { htmlAssigned: true });
+      return true;
+    } catch (error) {
+      this.fail(error);
+      return false;
+    }
   }
 }
 
 function activate(context) {
   const output = vscode.window.createOutputChannel("SKILL Studio");
-  const provider = new SkillStudioViewProvider(output);
+  const state = createDiagnosticsState();
   context.subscriptions.push(output);
 
-  output.appendLine("Activating SKILL Studio Web Extension.");
+  const log = (event, patch = {}) => {
+    const snapshot = updateDiagnostics(state, patch);
+    output.appendLine(`[${new Date().toISOString()}] ${event} ${JSON.stringify(snapshot)}`);
+    return snapshot;
+  };
+
+  log("extension.activation.started", { extensionActivated: true });
+  const provider = new SkillStudioViewProvider({
+    state,
+    log,
+    subscriptions: context.subscriptions,
+  });
 
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(VIEW_ID, provider, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
   );
+  log("provider.registered", { providerRegistered: true });
 
   context.subscriptions.push(
     vscode.commands.registerCommand("skillStudio.open", async () => {
       await vscode.commands.executeCommand("workbench.view.extension.skillStudio");
-      return provider.isResolved ? "view-ready" : "container-opened";
+      return getDiagnosticsSnapshot(state);
     }),
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("skillStudio.status", () =>
-      provider.isResolved ? "view-ready" : "extension-ready"),
+    vscode.commands.registerCommand("skillStudio.status", () => {
+      const snapshot = getDiagnosticsSnapshot(state);
+      output.appendLine(`[status] ${JSON.stringify(snapshot, null, 2)}`);
+      return snapshot;
+    }),
   );
 
-  output.appendLine("SKILL Studio Web Extension activated.");
+  context.subscriptions.push(
+    vscode.commands.registerCommand("skillStudio.showDiagnostics", () => {
+      const snapshot = getDiagnosticsSnapshot(state);
+      output.appendLine(`[diagnostics] ${JSON.stringify(snapshot, null, 2)}`);
+      output.show();
+      return snapshot;
+    }),
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand("skillStudio.retryView", async () => {
+      if (!provider.webview) {
+        await vscode.commands.executeCommand("workbench.view.extension.skillStudio");
+      }
+      const retried = provider.retry();
+      return { ...getDiagnosticsSnapshot(state), retryStarted: retried };
+    }),
+  );
+
+  log("extension.activation.completed", { extensionActivated: true });
 }
 
 function deactivate() {}
