@@ -1,0 +1,17 @@
+# Workspace-local tool and runtime caches
+node_modules/
+.pnpm-store/
+.pnpm-cache/
+.npm-cache/
+.npmrc
+
+# Local DSH profile, sessions, logs, and browser-review scratch space
+artifacts/
+*.log
+
+# Build output is produced by `pnpm build` before installing the Bundle
+packages/*/dist/
+
+# OS noise
+.DS_Store
+Thumbs.db

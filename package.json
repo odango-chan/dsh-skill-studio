@@ -1,0 +1,16 @@
+{
+  "name": "dsh-skill-studio-root",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.28.5",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm --filter @odango-chan/dsh-skill-studio build",
+    "typecheck": "pnpm --filter @odango-chan/dsh-skill-studio typecheck",
+    "test": "pnpm --filter @odango-chan/dsh-skill-studio test",
+    "verify": "pnpm typecheck && pnpm test && pnpm build && pnpm --filter @odango-chan/dsh-skill-studio check"
+  }
+}

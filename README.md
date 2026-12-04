@@ -9,12 +9,38 @@
 - [SR 总索引](docs/SR/SR%20总索引.md)
 - [当前 POC 与验收边界](docs/architecture/DSH-Web-POC.md)
 
+## 首版 TypeScript 客户端（只读）
+
+正式产品从 `packages/skill-studio` 的 TypeScript 入口开始构建；`poc/` 与旧
+`ca-skill-studio-demo` 不作为产品代码来源，仅作为行为与样例参考。
+
+- 左导航 **SKILL Studio** → 当前 Session 的 Workspace；主区固定左 Source、右
+  Preview，两栏来自同一次读取与同一版本。
+- 复用 DSH 原生 `sidebar.panellist` / `main` / `sidebar.files.tree` /
+  `workspaceFiles.list|read`、主题 token 与生命周期；不修改 Harness Core。
+- Markdown 使用插件内的安全渲染器（不注入 HTML、拒绝不安全协议），相对链接以
+  当前文档目录为基址并做 Workspace 边界校验。固定版本缺少公开 Markdown 渲染
+  入口的缺口记录在 [客户端说明](packages/skill-studio/docs/DETAIL.md)。
+- 本版只读：保存、Schema 导入、Python LSP、模型生成、Runtime 与 Procedure
+  晋级不在范围内。
+
+构建、安装与验收：
+
+```sh
+pnpm install
+pnpm typecheck && pnpm test && pnpm build
+# DSH → Plugins → Add plugin → 选择 packages/skill-studio 绝对路径
+```
+
+实机证据：[docs/evidence](docs/evidence/README.md)。
+
 ## 当前实现状态（2026-12-03）
 
 **当前 main：** f39f2b749abb28eeb6fb70ff905efec720f8e1ca
 
 | 能力 | 当前状态 | 证据 |
 |---|---|---|
+| 首版只读 TypeScript 客户端 | 实现完成，隔离原生 DSH Web Profile 浏览器验收 | `packages/skill-studio`；[证据](docs/evidence/README.md) |
 | DSH Host / Client / Bundle | POC 已合入 | [PR #4](https://github.com/odango-chan/dsh-skill-studio/pull/4) |
 | CA 模式 Agent Preset | POC 已合入；原生 Profile smoke 验证 Preset 注册 | [PR #5](https://github.com/odango-chan/dsh-skill-studio/pull/5) |
 | Workspace Skill 发现与只读浏览 | POC 已合入；使用 DSH 原生 workspaceFiles.list/read | [PR #5](https://github.com/odango-chan/dsh-skill-studio/pull/5) |
