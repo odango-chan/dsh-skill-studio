@@ -1,13 +1,14 @@
 {
   "meta": {
     "title": "SKILL Studio",
-    "description": "Read a Skill's real source in a native right-Sidebar tab beside DSH's Document Preview.",
+    "description": "Read a Skill's real source beside DSH's official Document Preview in a native two-pane workspace.",
     "detail": "docs/DETAIL.md"
   },
   "ui": {
     "title": "SKILL Studio",
-    "subtitle": "Read-only Skill source beside the native Document Preview",
+    "subtitle": "Read-only Skill source beside DSH's native Document Preview",
     "refresh": "Refresh",
+    "expandStudio": "Expand Studio",
     "session": "Session",
     "workspace": "Workspace",
     "noSession": "Select or create a DSH Session to bind its Workspace.",
@@ -19,7 +20,7 @@
     "skillsTruncated": "Discovery reached a safety limit; some Skills may not be listed.",
     "skillsIncomplete": "Some Workspace folders could not be read, so this list may be incomplete.",
     "selectSession": "Open a Session bound to a Workspace, then reopen SKILL Studio.",
-    "nativeNote": "Opening a Skill switches to the Session workspace: Source is a native right-Sidebar tab, and Preview is DSH's Document Preview in the split pane beside it. Workspace files open from the native file tree.",
+    "nativeNote": "Opening a Skill returns to its Session Conversation and opens Source beside DSH's official Preview in the native right Sidebar. Fullscreen is optional: use Expand Studio when you want the panes to fill the window. Browse Workspace files from the Preview pane's native file tree.",
     "readOnly": "Read-only",
     "lines": "{count} lines",
     "loadingFile": "Reading {path}…",
@@ -36,6 +37,7 @@
   },
   "error": {
     "sessionNotShown": "The Session did not become the on-screen Conversation, so the right Sidebar could not mount.",
-    "sourceTabMissing": "The Source tab did not open in the right Sidebar."
+    "sourceTabMissing": "The Source tab did not open in the right Sidebar.",
+    "previewTabMissing": "The official Preview tab did not open in the right Sidebar."
   }
 }
