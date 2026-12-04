@@ -1,6 +1,6 @@
 # SKILL Studio for VS Code — 最小插件 POC
 
-> 状态：CI PASS；等待 Desktop VSIX 安装与真实 vscode.dev Sideload 实机验收  
+> 状态：修复浏览器入口与 VSIX 文件排除问题；等待 exact-head CI 和重新安装验收  
 > 分支：`feat/vscode-extension-poc`  
 > 基线：`main@b352080c44defda1576108cd7a5a3fcf7dc0571f`
 
@@ -14,8 +14,10 @@
 
 采用一个纯 Web Extension：
 
-- 扩展入口：`vscode-extension/extension.js`
-- Manifest 使用 `browser` 入口，不提供 Node `main` 入口。
+- 源码入口：`vscode-extension/extension.js`（CommonJS 源码）。
+- 构建入口：`npm run build:web`，使用 esbuild 生成 `dist/web/extension.js`。
+- Manifest 的 `browser` 指向打包产物，不提供 Node `main` 入口。
+- VSIX 必须包含 `dist/web/extension.js`；`.vscodeignore` 不得导入会排除 `dist/` 的 `.gitignore`。
 - VS Code Desktop 同样支持 Web Extension，因此同一份入口可在 Desktop 和 vscode.dev 使用。
 - 使用 VS Code 原生 Activity Bar Container + Webview View。
 - 视图内容使用 VS Code 主题变量，品牌强调色暂用旧 Studio 绿 `#0C8E7B`。
@@ -31,7 +33,7 @@
 cd vscode-extension
 npm install
 npm run package:vsix
-code --install-extension odango-chan.skill-studio-0.1.0.vsix
+code --install-extension .\\skill-studio-0.1.0.vsix
 ```
 
 重载 VS Code 后，点击 Activity Bar 的 SKILL Studio 图标，或执行命令 **SKILL Studio: Open**。
@@ -63,15 +65,32 @@ vscode.dev 的开发 Sideload 不是从本地文件选择 VSIX，而是从一个
 
 | 项目 | 方法 | 通过条件 | 当前状态 |
 |---|---|---|---|
-| Manifest | 静态检查 | `browser` 入口与视图声明完整 | PASS |
-| 构建/打包 | `vsce package` | 生成 VSIX | PASS（5.01 KB） |
-| Web Extension Host | `@vscode/test-web` + Chromium | 激活成功、命令注册、侧栏命令可执行 | PASS（2/2） |
+| Manifest | 静态检查 | `browser` 指向已构建的 Web Worker bundle | 等待 exact-head CI |
+| 构建/打包 | `vscode:prepublish` + `vsce package` | 生成且包含 Web bundle 的 VSIX | 等待 exact-head CI |
+| Web Extension Host | `@vscode/test-web` + Chromium | 激活成功、命令注册、`resolveWebviewView` 实际执行 | 等待 exact-head CI |
 | Desktop 安装 | VSIX 安装到桌面 VS Code | Activity Bar 出现 SKILL Studio，侧栏可打开 | 待人工实测 |
 | vscode.dev Sideload | HTTPS 本地目录 | vscode.dev 能加载扩展并打开视图 | 待人工实测 |
 
 构建成功不等于 UI 实机验收通过。CI 的 Chromium 结果不等于 vscode.dev Sideload 结果。
 
-## 5. 后续阶段
+## 5. 本次加载故障与修复
+
+用户实测第一版 VSIX 时，Activity Bar 图标出现，但视图一直处于加载状态。复核发现此前测试覆盖不足，并有两个打包问题：
+
+1. `browser` 曾直接指向 CommonJS 源码 `extension.js`，没有按 VS Code Web Extension 的 Web Worker 目标打包。
+2. `.vscodeignore` 导入 `.gitignore`，而后者排除了整个 `dist/`，会把新生成的 Web bundle 从 VSIX 中排除。
+
+修复措施：
+
+- 使用 esbuild 的 `--platform=browser --format=cjs --external:vscode` 构建到 `dist/web/extension.js`。
+- 将 `package.json.browser` 指向构建产物。
+- 调整 `.vscodeignore`，明确保留浏览器 bundle。
+- 加入 SKILL Studio Output Channel，记录扩展激活与 `resolveWebviewView` 过程。
+- 自动测试现在要求视图 provider 实际完成 resolve，不再只检查命令是否存在。
+
+必须重新打包并安装新 VSIX；此前下载的 artifact 不包含这些修复。
+
+## 7. 后续阶段
 
 只有本 POC 通过后，才进入下一阶段：
 
