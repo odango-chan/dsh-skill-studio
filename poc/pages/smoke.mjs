@@ -48,56 +48,32 @@ try {
     undefined,
     { timeout: 15000 },
   );
+  // Pages must exercise the same TypeScript Bundle as PR #8, not the old POC.
   const panels = page.getByRole('navigation', { name: 'Global panels' });
   await panels.getByRole('button', { name: 'SKILL Studio', exact: true }).click({ timeout: 45000 });
+  const studio = page.locator('[data-dsh-skill-studio]');
+  await studio.waitFor({ timeout: 30000 });
   await page.getByRole('heading', { name: 'SKILL Studio', exact: true }).waitFor();
-  await page.getByRole('heading', { name: 'Packages', exact: true }).waitFor();
-  await page.getByRole('heading', { name: 'Skills', exact: true }).waitFor();
-  await page.getByRole('heading', { name: 'Workspace', exact: true }).waitFor();
-  await page.getByRole('region', { name: 'Source', exact: true }).waitFor();
 
-  const echoSkillPath = '.agents/skills/ca-author-echo/SKILL.md';
-  const transferSkillPath = '.agents/skills/ca-author-transfer/SKILL.md';
-  const echoProcedurePath = '.agents/skills/ca-author-echo/scripts/procedure.py';
-  const transferManifestPath = '.agents/skills/ca-author-transfer/resources/manifest.json';
-  const workspaceRoot = await page.locator('[data-workspace-explorer]').getAttribute('data-workspace-root');
-  if (!workspaceRoot) throw new Error('SKILL Studio did not expose the active Session Workspace root');
-  const treePath = (relative) => workspaceRoot.endsWith('/') || workspaceRoot.endsWith(String.fromCharCode(92))
-    ? workspaceRoot + relative
-    : workspaceRoot + '/' + relative;
+  const echo = '.agents/skills/ca-author-echo/SKILL.md';
+  const profile = '.agents/skills/ca-author-echo/references/profile.md';
+  const transfer = '.agents/skills/ca-author-transfer/SKILL.md';
 
-  await page.locator('[data-skill-path="' + echoSkillPath + '"]').waitFor({ timeout: 30000 });
-  await page.locator('[data-skill-path="' + transferSkillPath + '"]').waitFor({ timeout: 30000 });
-  assert.ok(await page.locator('[data-skill-path]').count() >= 2);
-
-  async function assertDisplayed(path, expectedPath) {
-    await page.waitForFunction(
-      (expected) => document.querySelector('[aria-label="Workspace file source"]')?.getAttribute('data-active-file-path') === expected,
-      path,
-      { timeout: 30000 },
-    );
-    const actual = await page.locator('[aria-label="Workspace file source"]').textContent();
-    const expected = await readFile(new URL(expectedPath, import.meta.url), 'utf8');
-    assert.equal(actual, expected.replaceAll('\r\n', '\n').replace(/\n$/, ''));
-  }
-
-  await page.locator('[data-skill-path="' + echoSkillPath + '"]').click();
-  await assertDisplayed(treePath(echoSkillPath), './sample/.agents/skills/ca-author-echo/SKILL.md');
-  await page.locator('[data-files-path="' + treePath('.agents/skills/ca-author-echo/scripts') + '"] button').click();
-  const echoProcedureRow = page.locator('[data-files-path="' + treePath(echoProcedurePath) + '"] button');
-  await echoProcedureRow.waitFor({ timeout: 30000 });
-  await echoProcedureRow.click();
-  await assertDisplayed(treePath(echoProcedurePath), './sample/.agents/skills/ca-author-echo/scripts/procedure.py');
-
-  await page.locator('[data-skill-path="' + transferSkillPath + '"]').click();
-  await assertDisplayed(treePath(transferSkillPath), './sample/.agents/skills/ca-author-transfer/SKILL.md');
-  await page.locator('[data-files-path="' + treePath('.agents/skills/ca-author-transfer/resources') + '"] button').click();
-  const transferManifestRow = page.locator('[data-files-path="' + treePath(transferManifestPath) + '"] button');
-  await transferManifestRow.waitFor({ timeout: 30000 });
-  await transferManifestRow.click();
-  await assertDisplayed(treePath(transferManifestPath), './sample/.agents/skills/ca-author-transfer/resources/manifest.json');
-
-  console.log("SKILL Studio browsed the Workspace with DSH native FileTree and displayed SKILL.md, procedure.py and resource files in its Source pane.");
+  const skill = page.locator('[data-skill-path="' + echo + '"]');
+  await skill.waitFor({ timeout: 30000 });
+  await page.locator('[data-skill-path="' + transfer + '"]').waitFor({ timeout: 30000 });
+  await skill.click();
+  const source = page.locator('pre[data-active-file-path="' + echo + '"]');
+  await source.waitFor({ timeout: 30000 });
+  await page.getByRole('heading', { name: 'CA Author Echo', exact: true }).waitFor({ timeout: 30000 });
+  const actual = (await source.textContent())?.trimEnd();
+  const expected = (await readFile(new URL('./sample/.agents/skills/ca-author-echo/SKILL.md', import.meta.url), 'utf8')).trimEnd();
+  assert.equal(actual, expected, 'Source must show the real current SKILL.md');
+  await page.getByRole('link', { name: 'Echo profile', exact: true }).click();
+  await page.locator('pre[data-active-file-path="' + profile + '"]').waitFor({ timeout: 30000 });
+  await page.locator('.dss-header-actions').getByRole('button', { name: 'Back', exact: true }).click();
+  await source.waitFor({ timeout: 30000 });
+  console.log('Current TypeScript SKILL Studio Bundle: Source, Markdown Preview and relative reference navigation PASS.');
 } finally {
   await browser.close();
 }

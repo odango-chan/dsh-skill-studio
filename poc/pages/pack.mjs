@@ -22,7 +22,9 @@ const { collectModuleNames, packVfsImage, packVfsOverlay } = await import(
 
 const source = join(project, 'poc/ca-author');
 const workspaces = indexWorkspacePackages(dsh);
-for (const role of ['host', 'client']) {
+// The legacy CA author Host still supplies the bundled authoring Skill.
+// The product Client is packaged separately below; do not load two Studio panels.
+for (const role of ['host']) {
   const sourcePackage = join(source, role);
   const packageDir = join(staging, role);
   await mkdir(join(packageDir, 'lib'), { recursive: true });
@@ -41,10 +43,34 @@ for (const role of ['host', 'client']) {
   workspaces.set(manifest.name, packageDir);
 }
 
+// Pack the installable TypeScript Studio Bundle built by pnpm build.
+// Keep the exact package exports and client module envelope tested in PR #8.
+const studioSource = join(project, 'packages/skill-studio');
+const studioDir = join(staging, 'skill-studio');
+await mkdir(studioDir, { recursive: true });
+for (const item of ['package.json', 'cordis.patch.yml', 'icon.svg']) {
+  await cp(join(studioSource, item), join(studioDir, item));
+}
+for (const item of ['dist', 'locale']) {
+  await cp(join(studioSource, item), join(studioDir, item), { recursive: true });
+}
+const studioManifest = JSON.parse(await readFile(join(studioDir, 'package.json'), 'utf8'));
+const clientBuilt = await readFile(join(studioDir, 'dist/client.js'), 'utf8');
+if (!clientBuilt.includes('window.__ModuleLoader__.load(') ||
+    !clientBuilt.includes(studioManifest.name)) {
+  throw new Error('The built Studio Client bundle is missing or invalid');
+}
+workspaces.set(studioManifest.name, studioDir);
+
 const profile = 'web';
-const authorPatch = loadOverlayPatches('ca-author-pages', join(source, 'bundle/cordis.patch.yml'));
+const authorPatch = loadOverlayPatches('ca-author-pages', join(source, 'bundle/cordis.patch.yml'))
+  .map(patch => 'insert' in patch && Array.isArray(patch.insert)
+    ? { ...patch, insert: patch.insert.filter(entry => entry.id !== 'skill-studio-poc-client') }
+    : patch);
+const studioPatch = loadOverlayPatches('skill-studio-pages', join(studioSource, 'cordis.patch.yml'));
+const combinedPatch = [...authorPatch, ...studioPatch];
 const roster = new Set(profileRoster(dsh, profile).roster);
-collectModuleNames(authorPatch, roster);
+collectModuleNames(combinedPatch, roster);
 const packed = packVfsImage({
   profile,
   roster: [...roster],
@@ -52,7 +78,7 @@ const packed = packVfsImage({
   workspaces,
   resolveFrom: dsh,
   configTrees: configTrees(dsh),
-  homePatch: [...platformHomePatch(dsh, profile), ...authorPatch],
+  homePatch: [...platformHomePatch(dsh, profile), ...combinedPatch],
 });
 if (packed.missing.length) throw new Error('Incomplete Worker image: ' + packed.missing.join(', '));
 
@@ -79,4 +105,4 @@ fixtures.fixtures.unshift({
 });
 fixtures.defaultFixture = 'ca-author';
 await writeFile(fixtureFile, JSON.stringify(fixtures, null, 2) + '\n');
-console.log('Packed SKILL Studio Host, Client, CA preset, authoring Skill and sample overlay.');
+console.log('Packed the current TypeScript SKILL Studio Bundle, CA authoring Host/Skill, preset and sample overlay.');
