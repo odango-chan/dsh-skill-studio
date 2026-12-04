@@ -16,22 +16,18 @@ suite("SKILL Studio Web Extension", () => {
     if (!commands.includes("skillStudio.status")) {
       throw new Error("The skillStudio.status command was not registered.");
     }
-
-    const status = await vscode.commands.executeCommand("skillStudio.status");
-    if (status !== "ready") {
-      throw new Error(`Unexpected extension status: ${String(status)}`);
-    }
   });
 
-  test("opens the SKILL Studio activity bar view", async () => {
+  test("opens and resolves the actual SKILL Studio Webview View", async () => {
     const result = await vscode.commands.executeCommand("skillStudio.open");
-    if (result !== "ready") {
-      throw new Error("SKILL Studio open command did not complete.");
+    if (result !== "view-ready") {
+      const status = await vscode.commands.executeCommand("skillStudio.status");
+      throw new Error(`SKILL Studio view did not resolve. open=${String(result)}, status=${String(status)}`);
     }
 
     const status = await vscode.commands.executeCommand("skillStudio.status");
-    if (status !== "ready") {
-      throw new Error("SKILL Studio extension status is not ready.");
+    if (status !== "view-ready") {
+      throw new Error(`Unexpected SKILL Studio view status: ${String(status)}`);
     }
   });
 });
