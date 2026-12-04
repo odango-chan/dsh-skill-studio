@@ -1,17 +1,27 @@
 const vscode = require("vscode");
 
 const VIEW_ID = "skillStudio.welcome";
-const READY_STATUS = "ready";
 
 class SkillStudioViewProvider {
-  constructor() {
+  constructor(output) {
+    this.output = output;
+    this.isResolved = false;
   }
 
   resolveWebviewView(webviewView) {
-    webviewView.webview.options = {
-      enableScripts: false,
-    };
-    webviewView.webview.html = this.render();
+    this.output.appendLine("resolveWebviewView: started");
+    this.isResolved = true;
+
+    try {
+      webviewView.webview.options = {
+        enableScripts: false,
+      };
+      webviewView.webview.html = this.render();
+      this.output.appendLine("resolveWebviewView: HTML assigned");
+    } catch (error) {
+      this.output.appendLine(`resolveWebviewView failed: ${String(error)}`);
+      webviewView.webview.html = this.renderError(error);
+    }
   }
 
   render() {
@@ -30,39 +40,21 @@ class SkillStudioViewProvider {
       font-family: var(--vscode-font-family);
       font-size: var(--vscode-font-size);
     }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 18px;
-    }
+    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
     .mark {
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
-      display: grid;
-      place-items: center;
-      color: white;
-      background: #0c8e7b;
-      font-weight: 700;
+      width: 28px; height: 28px; border-radius: 8px; display: grid;
+      place-items: center; color: white; background: #0c8e7b; font-weight: 700;
     }
     h2 { margin: 0; font-size: 16px; }
     p { line-height: 1.5; color: var(--vscode-descriptionForeground); }
     .status {
-      margin-top: 18px;
-      padding: 10px;
-      border: 1px solid var(--vscode-panel-border);
+      margin-top: 18px; padding: 10px; border: 1px solid var(--vscode-panel-border);
       border-radius: 6px;
     }
     .dot {
-      display: inline-block;
-      width: 7px;
-      height: 7px;
-      margin-right: 7px;
-      border-radius: 50%;
-      background: #0c8e7b;
+      display: inline-block; width: 7px; height: 7px; margin-right: 7px;
+      border-radius: 50%; background: #0c8e7b;
     }
-    code { color: var(--vscode-textLink-foreground); }
   </style>
 </head>
 <body>
@@ -77,10 +69,21 @@ class SkillStudioViewProvider {
 </body>
 </html>`;
   }
+
+  renderError(error) {
+    const message = String(error).replace(/[&<>"']/g, (character) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    })[character]);
+    return `<!DOCTYPE html><html><body><h3>SKILL Studio failed to render</h3><pre>${message}</pre></body></html>`;
+  }
 }
 
 function activate(context) {
-  const provider = new SkillStudioViewProvider();
+  const output = vscode.window.createOutputChannel("SKILL Studio");
+  const provider = new SkillStudioViewProvider(output);
+  context.subscriptions.push(output);
+
+  output.appendLine("Activating SKILL Studio Web Extension.");
 
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(VIEW_ID, provider, {
@@ -91,13 +94,16 @@ function activate(context) {
   context.subscriptions.push(
     vscode.commands.registerCommand("skillStudio.open", async () => {
       await vscode.commands.executeCommand("workbench.view.extension.skillStudio");
-      return READY_STATUS;
+      return provider.isResolved ? "view-ready" : "container-opened";
     }),
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("skillStudio.status", () => READY_STATUS),
+    vscode.commands.registerCommand("skillStudio.status", () =>
+      provider.isResolved ? "view-ready" : "extension-ready"),
   );
+
+  output.appendLine("SKILL Studio Web Extension activated.");
 }
 
 function deactivate() {}
