@@ -15,19 +15,31 @@ test('Source request identity includes Session, address, navigation and reload g
   assert.notEqual(sourceRequestKey({ ...base, reloadToken: 1 }), key);
 });
 
-test('a late response from an older Source request cannot become current', () => {
+test('a slow response for file A cannot overwrite a later selection of file B', async () => {
   const sequence = new SourceRequestSequence();
-  const first = sequence.begin();
-  assert.equal(sequence.isCurrent(first), true);
+  let resolveA: (value: string) => void = () => {};
+  let resolveB: (value: string) => void = () => {};
+  const responseA = new Promise<string>((resolve) => { resolveA = resolve; });
+  const responseB = new Promise<string>((resolve) => { resolveB = resolve; });
+  let visibleDocument = 'empty';
 
-  const second = sequence.begin();
-  assert.equal(sequence.isCurrent(first), false);
-  assert.equal(sequence.isCurrent(second), true);
+  const requestA = sequence.begin();
+  const pendingA = responseA.then((value) => {
+    if (sequence.isCurrent(requestA)) visibleDocument = value;
+  });
+  const requestB = sequence.begin();
+  const pendingB = responseB.then((value) => {
+    if (sequence.isCurrent(requestB)) visibleDocument = value;
+  });
 
-  sequence.invalidate(first);
-  assert.equal(sequence.isCurrent(second), true);
-  sequence.invalidate(second);
-  assert.equal(sequence.isCurrent(second), false);
+  resolveB('file B');
+  await pendingB;
+  resolveA('file A');
+  await pendingA;
+
+  assert.equal(visibleDocument, 'file B');
+  sequence.invalidate(requestB);
+  assert.equal(sequence.isCurrent(requestB), false);
 });
 
 test('a ready document is visible only for the exact current request key', () => {
