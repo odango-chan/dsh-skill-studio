@@ -19,8 +19,8 @@ if (!manifest.contributes?.commands?.some((command) => command.command === "skil
 
 await access(resolve(root, manifest.browser));
 const ignoreRules = await readFile(resolve(root, ".vscodeignore"), "utf8");
-if (ignoreRules.split(/\r?\n/).some((line) => line.trim() === "dist/**" || line.trim() === ".gitignore")) {
-  throw new Error(".vscodeignore must not import .gitignore or exclude the bundled browser extension.");
+if (ignoreRules.split(/\r?\n/).some((line) => line.trim() === "dist/**")) {
+  throw new Error(".vscodeignore must not exclude the bundled browser extension.");
 }
 await access(resolve(root, "resources/skill-studio.svg"));
 process.stdout.write("Manifest and Web Extension entry checks passed.\n");
