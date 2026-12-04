@@ -16,6 +16,9 @@
   "browser": "./dist/web/extension.js",
   "activationEvents": [
     "onCommand:skillStudio.open",
+    "onCommand:skillStudio.status",
+    "onCommand:skillStudio.showDiagnostics",
+    "onCommand:skillStudio.retryView",
     "onView:skillStudio.welcome"
   ],
   "contributes": {
@@ -26,7 +29,15 @@
       },
       {
         "command": "skillStudio.status",
-        "title": "SKILL Studio: Check Extension Status"
+        "title": "SKILL Studio: Check Status"
+      },
+      {
+        "command": "skillStudio.showDiagnostics",
+        "title": "SKILL Studio: Show Diagnostics"
+      },
+      {
+        "command": "skillStudio.retryView",
+        "title": "SKILL Studio: Retry View"
       }
     ],
     "viewsContainers": {
