@@ -1,13 +1,14 @@
 {
   "meta": {
     "title": "SKILL Studio",
-    "description": "在原生右侧栏标签页中阅读 Skill 真实源码，并与 DSH Document Preview 并排显示。",
+    "description": "在 DSH 原生双栏工作区中阅读 Skill 源码与官方 Document Preview。" ,
     "detail": "docs/DETAIL.md"
   },
   "ui": {
     "title": "SKILL Studio",
-    "subtitle": "原生 Document Preview 旁的只读 Skill 源码",
+    "subtitle": "与 DSH 原生 Document Preview 并排的只读 Skill 源码",
     "refresh": "刷新",
+    "expandStudio": "展开 Studio",
     "session": "Session",
     "workspace": "Workspace",
     "noSession": "请选择或新建一个 DSH Session，以绑定其 Workspace。",
@@ -19,7 +20,7 @@
     "skillsTruncated": "发现过程达到安全上限，部分 Skill 可能未列出。",
     "skillsIncomplete": "部分 Workspace 目录无法读取，列表可能不完整。",
     "selectSession": "请先打开绑定 Workspace 的 Session，然后重新打开 SKILL Studio。",
-    "nativeNote": "打开 Skill 后会进入 Session 工作区：源码是原生右侧栏标签页，预览是并排分栏中的 DSH Document Preview；Workspace 文件从原生文件树打开。",
+    "nativeNote": "打开 Skill 后会返回对应 Session 的 Conversation，并在原生右侧栏中并排显示 Source 与 DSH 官方 Preview。全屏不是默认行为；需要放大双栏时，可在 Source 工具栏点击“展开 Studio”。Workspace 文件统一从 Preview 面板中的原生文件树浏览。",
     "readOnly": "只读",
     "lines": "{count} 行",
     "loadingFile": "正在读取 {path}…",
@@ -36,6 +37,7 @@
   },
   "error": {
     "sessionNotShown": "Session 未能成为屏幕上的 Conversation，右侧栏无法挂载。",
-    "sourceTabMissing": "Source 标签页未能在右侧栏打开。"
+    "sourceTabMissing": "Source 标签页未能在右侧栏打开。",
+    "previewTabMissing": "DSH 官方 Preview 标签页未能在右侧栏打开。"
   }
 }
