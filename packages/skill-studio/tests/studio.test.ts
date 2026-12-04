@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { StudioController, SOURCE_KIND } from '../src/client/studio.ts';
+import {
+  StudioController,
+  SOURCE_KIND,
+  restoreStudioLayout,
+  serializeStudioLayout,
+} from '../src/client/studio.ts';
 import type { ClientContext, SidebarRightOpenTab, TabRecord } from '../src/client/dsh-types.ts';
 
 const SESSION = 'session-1';
@@ -69,6 +74,46 @@ function harness(initial: SidebarRightOpenTab[]) {
 function tab(tabId: string, kind: string, contentId: string): SidebarRightOpenTab {
   return { sessionId: SESSION, tabId, kind, contentId };
 }
+
+
+test('restores only the exact Studio Preview occurrence after a page reload', () => {
+  const source = tab('studio-source', SOURCE_KIND, SKILL);
+  const studioPreview = tab('studio-preview', 'text', SKILL);
+  const newerUserTab = tab('user-latest', 'text', README);
+  const stored = serializeStudioLayout({
+    sourceTab: source.tabId,
+    sourceAddress: SKILL,
+    sourcePane: 'studio-source-pane',
+    previewTab: studioPreview.tabId,
+    previewPane: 'studio-preview-pane',
+    syncing: false,
+  });
+
+  const restored = restoreStudioLayout(stored, SESSION, [source, studioPreview, newerUserTab]);
+
+  assert.equal(restored?.sourceTab, source.tabId);
+  assert.equal(restored?.previewTab, studioPreview.tabId);
+  assert.equal(restored?.previewPane, 'studio-preview-pane');
+});
+
+test('restoring after Preview closes never adopts another Session text tab', () => {
+  const source = tab('studio-source', SOURCE_KIND, SKILL);
+  const userTab = tab('user-latest', 'text', README);
+  const stored = serializeStudioLayout({
+    sourceTab: source.tabId,
+    sourceAddress: SKILL,
+    sourcePane: 'studio-source-pane',
+    previewTab: 'closed-preview',
+    previewPane: 'closed-preview-pane',
+    syncing: false,
+  });
+
+  const restored = restoreStudioLayout(stored, SESSION, [source, userTab]);
+
+  assert.equal(restored?.sourceTab, source.tabId);
+  assert.equal(restored?.previewTab, undefined);
+  assert.equal(restored?.previewPane, 'closed-preview-pane');
+});
 
 test('creating Studio Preview never replaces an unrelated user text tab', async () => {
   const source = tab('studio-source', SOURCE_KIND, SKILL);
