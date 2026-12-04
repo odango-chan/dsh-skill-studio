@@ -6,7 +6,7 @@ This is a deliberately small VS Code **web extension**. The same browser entry r
 - VS Code for the Web, including vscode.dev and github.dev
 - The local browser test host provided by `@vscode/test-web`
 
-The POC contributes a SKILL Studio Activity Bar container, a native Webview view, and two commands. It does not connect to DSH or CA Mode yet.
+The POC contributes a SKILL Studio Activity Bar container, a native Webview view, and two commands. The `browser` entry is bundled to `dist/web/extension.js` for the VS Code Web Worker host; the raw CommonJS source is not used as the browser entry. It does not connect to DSH or CA Mode yet.
 
 ## Requirements
 
@@ -21,6 +21,7 @@ From this directory:
 ```sh
 npm install
 npx playwright install chromium
+npm run build:web
 npm run test:web
 ```
 
@@ -30,7 +31,7 @@ The test starts VS Code for the Web in Chromium and verifies extension activatio
 
 ```sh
 npm run package:vsix
-code --install-extension skill-studio-0.1.0.vsix
+code --install-extension .\\skill-studio-0.1.0.vsix
 ```
 
 Then reload VS Code and select the SKILL Studio icon in the Activity Bar, or run **SKILL Studio: Open** from the Command Palette.
