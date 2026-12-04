@@ -1,6 +1,6 @@
 # F03 Preview & Inspector
 
-> 版本：0.1.3 · 状态：DRAFT · 日期：2026-12-04
+> 版本：0.1.4 · 状态：DRAFT · 日期：2026-12-04
 
 关联需求见 [SR-002](../SR/SR-002-PythonSkill%E5%B7%A5%E4%BD%9C%E5%8C%BA%E4%B8%8E%E6%BA%90%E7%A0%81%E7%BC%96%E8%BE%91.md)。
 
@@ -11,11 +11,11 @@
 ## F03.00 首版 Preview 选型与双栏宿主（已实现）
 
 - Preview 是 DSH 右侧栏的官方 `text` 类型 Tab（`@deepseek-ai/dsh-client-ui-sidebar-documentpreview`），由 `ctx.sidebarRight.openResource(address, { kind: 'text' })` 打开。Markdown、frontmatter、代码块高亮、相对图片、分页与自动刷新都由该官方组件提供；Studio 不解析 Markdown。
-- 双栏来自原生 Dock 布局：Studio 先打开自己的 Source Tab，再 `ctx.sidebarRight.split(sourcePaneId)` 生成右侧 Pane，并用 `replaceTab` 把该 Pane 的默认 guide Tab 换成官方 Preview。实测两个 Pane 的左右顺序为 Source → Preview。
-- 官方右侧栏正常宽度只有约 45% 视口；Studio 在非窄屏（≥768px）进入时通过已聚焦的 Source Tab 捕获原生 target 并调用 `toggleFullscreen`，让 Dock 布局以全屏呈现，Source/Preview 各占一半（1280×800 为 640+640，900×640 为 450+450）。用户随时可用原生“退出全屏”回到会话与停靠布局。
-- 两个 Pane 用同一 Session 文件地址驱动：Source 导航会先替换 Source Tab、再以 `kind: 'text'` 替换 Preview Tab；官方 Preview 自己导航（原生文件树、行引用）时，Studio 订阅公开的 `ctx.sidebarRight.openTabs` 并让 Source 跟随。防止自触发用同步标志。
+- 双栏来自原生 Dock 布局：Studio 先打开自己的 Source Tab，再 `ctx.sidebarRight.split(sourcePaneId)` 生成右侧 Pane，并用 `replaceTab` 把该 Pane 的默认 guide Tab 换成官方 Preview。两个 Pane 的顺序为 Source → Preview。Preview 是唯一提供原生 Workspace 文件树的 Pane，避免 Source 与 Preview 各自出现一套导航入口。
+- 官方右侧栏正常宽度约为视口的 45%，其中两个 Pane 各占一半，窄窗口下可能偏窄。打开 Skill 时保持 DSH 正常布局，不自动全屏、不使用定时延迟切换。需要更宽的双栏工作区时，用户在 Source 工具栏点击“展开 Studio”，由 Source 获得焦点后调用公开的 `commandTarget` / `toggleFullscreen`；退出仍使用 DSH 原生全屏控件。
+- 两个 Pane 用同一 Session 文件地址驱动。Preview 导航（原生文件树、行引用）时，Studio 订阅公开的 `ctx.sidebarRight.openTabs`，仅接受本 Studio 创建并记录的 `previewTab`，再更新本 Studio 的 `sourceTab`。缺少或关闭 Preview 时不回退到 Session 中最后一个 `text` Tab；重建时新建独立 Preview，不替换用户已有文档。防止自触发使用同步标志。
 - 所有 Tab 都按 Session 存储：切换 Session 后右侧栏显示该 Session 自己的 Tab，Studio 不跨 Session 共享布局或文件状态。
-- 固定版本限制：官方 Markdown 渲染器只把 HTTP(S) 链接渲染为可点击链接，相对文件链接按纯文本输出（实测 `[data-document-markdown] a` 数量为 0）。因此“在 Preview 内点击相对引用跳转”在本版本不可用，Studio 不另写链接改写器；Workspace 文件切换使用官方文件树，相对引用目标仍可从 Source 原文读取。
+- 固定版本限制：官方 Document Preview 的 MarkdownBody 没有提供 `openFile` delegate，因此本版本的 Preview 不暴露相对文件链接导航；这不代表 DSH 整个 Markdown 渲染体系不支持本地链接。Studio 不另写链接改写器；Workspace 文件切换使用官方 Preview 文件树，相对引用目标仍可从 Source 原文读取。
 
 ## F03.01 Markdown Preview
 
@@ -83,3 +83,5 @@ Markdown 按活动文件所在目录解析相对链接，经 Host 校验后复�
 2026-12-04 · 0.1.3 · 补齐首版客户端的视觉资产与 DSH 执行约定。
 
 2026-12-04 · 0.2.0 · 首版 Preview 改为官方 Document Preview，记录原生 Dock 双栏、全屏呈现、双向同步与相对链接限制。
+
+2026-12-04 · 0.2.1 · 全屏改为用户显式操作；Preview 成为唯一文件树入口；补充 Tab 所有权与用户普通文档保护规则。
