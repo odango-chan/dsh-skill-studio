@@ -93,6 +93,7 @@ function activate(context) {
   context.subscriptions.push(
     vscode.commands.registerCommand("skillStudio.open", async () => {
       await vscode.commands.executeCommand("workbench.view.extension.skillStudio");
+      await vscode.commands.executeCommand("workbench.action.focusView", VIEW_ID);
       return READY_STATUS;
     }),
   );
