@@ -1,5 +1,7 @@
 const vscode = require("vscode");
+const packageJson = require("../../package.json");
 const {
+  computeHostKind,
   createDiagnosticsState,
   updateDiagnostics,
   getDiagnosticsSnapshot,
@@ -8,6 +10,16 @@ const {
 
 function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+async function waitForPhase(predicate, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  let snapshot = await vscode.commands.executeCommand("skillStudio.status");
+  while (!predicate(snapshot) && Date.now() < deadline) {
+    await delay(50);
+    snapshot = await vscode.commands.executeCommand("skillStudio.status");
+  }
+  return snapshot;
 }
 
 suite("SKILL Studio diagnostics", () => {
@@ -43,6 +55,18 @@ suite("SKILL Studio diagnostics", () => {
     }
   });
 
+  test("detects the extension host that is actually running", () => {
+    if (computeHostKind({ uiKind: "desktop", hasNodeRuntime: true }) !== "desktop-node") {
+      throw new Error("A Desktop extension host with a Node runtime must be reported as desktop-node.");
+    }
+    if (computeHostKind({ uiKind: "desktop", hasNodeRuntime: false }) !== "desktop-web-worker") {
+      throw new Error("A Desktop web worker host must be reported as desktop-web-worker.");
+    }
+    if (computeHostKind({ uiKind: "web", hasNodeRuntime: false }) !== "web-worker") {
+      throw new Error("vscode.dev must be reported as web-worker.");
+    }
+  });
+
   test("reports errors and escapes error content in the fallback page", () => {
     const state = createDiagnosticsState();
     updateDiagnostics(state, { extensionActivated: true, lastError: "<script>alert(1)</script>" });
@@ -65,7 +89,10 @@ suite("SKILL Studio Web Extension", () => {
       throw new Error("SKILL Studio extension was not found in the web extension host.");
     }
 
-    await extension.activate();
+    const api = await extension.activate();
+    if (!api || typeof api.status !== "function") {
+      throw new Error("activate() must expose the diagnostics status API.");
+    }
 
     const commands = await vscode.commands.getCommands(true);
     for (const command of [
@@ -83,24 +110,33 @@ suite("SKILL Studio Web Extension", () => {
     if (status.phase !== "provider-registered" || !status.extensionActivated) {
       throw new Error(`Unexpected initial lifecycle status: ${JSON.stringify(status)}`);
     }
+    if (status.hostKind !== "web-worker" || status.extensionVersion !== packageJson.version) {
+      throw new Error(`Unexpected host/version diagnostics: ${JSON.stringify(status)}`);
+    }
   });
 
   test("opens the view and waits for the Webview page to report rendered", async () => {
     await vscode.commands.executeCommand("skillStudio.open");
 
-    const deadline = Date.now() + 10000;
-    let status = await vscode.commands.executeCommand("skillStudio.status");
-    while (status.phase !== "rendered" && status.phase !== "error" && Date.now() < deadline) {
-      await delay(50);
-      status = await vscode.commands.executeCommand("skillStudio.status");
-    }
-
+    const status = await waitForPhase((snapshot) => snapshot.phase === "rendered" || snapshot.phase === "error");
     if (status.phase !== "rendered") {
       throw new Error(`SKILL Studio Webview did not render. Final status: ${JSON.stringify(status)}`);
     }
 
     if (!status.providerRegistered || !status.viewResolved || !status.htmlAssigned || !status.rendered) {
       throw new Error(`The lifecycle is incomplete: ${JSON.stringify(status)}`);
+    }
+  });
+
+  test("retry view re-initializes the Webview", async () => {
+    const retried = await vscode.commands.executeCommand("skillStudio.retryView");
+    if (retried.retryStarted !== true) {
+      throw new Error(`Retry did not start: ${JSON.stringify(retried)}`);
+    }
+
+    const status = await waitForPhase((snapshot) => snapshot.phase === "rendered" || snapshot.phase === "error");
+    if (status.phase !== "rendered") {
+      throw new Error(`The Webview did not render again after retry: ${JSON.stringify(status)}`);
     }
   });
 });

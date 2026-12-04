@@ -1,12 +1,13 @@
 # SKILL Studio for VS Code — POC
 
-This is a deliberately small VS Code **web extension**. The same browser entry runs in:
+This is a deliberately small VS Code extension that ships **two bundled entries**:
 
-- VS Code Desktop (through its web extension host)
-- VS Code for the Web, including vscode.dev and github.dev
-- The local browser test host provided by `@vscode/test-web`
+- `dist/node/extension.js` — the Node entry (`main`), used by VS Code Desktop's local extension host.
+- `dist/web/extension.js` — the Web Worker entry (`browser`), used by VS Code for the Web (vscode.dev, github.dev) and by `@vscode/test-web`.
 
-The POC contributes a SKILL Studio Activity Bar container, a native Webview view, and commands to open the view, inspect lifecycle status, show diagnostics, and retry view initialization. The `browser` entry is bundled to `dist/web/extension.js` for the VS Code Web Worker host; the raw CommonJS source is not used as the browser entry. It does not connect to DSH or CA Mode yet.
+Both bundles are built from the same `extension.js` + `diagnostics.js` source with esbuild. The POC contributes a SKILL Studio Activity Bar container, a native Webview view, and commands to open the view, inspect lifecycle status, show diagnostics, and retry view initialization. It does not connect to DSH or CA Mode yet.
+
+> **Why two entries?** Version 0.1.1 shipped only a `browser` entry *and* pinned `extensionKind: ["ui"]`. VS Code Desktop then places the extension in the local **Node** extension host (`pickRunningLocation ... [ui] => LocalProcess`), which has no `main` to load. `activate()` resolves without running any code: no Output Channel, no commands, no Webview view provider, and the sidebar spins forever. Shipping a real Node entry removed that failure mode; the Web entry is still required for vscode.dev.
 
 ## Requirements
 
@@ -14,27 +15,35 @@ The POC contributes a SKILL Studio Activity Bar container, a native Webview view
 - npm
 - VS Code 1.91 or newer
 
-## Install dependencies and run the browser test
+## Install dependencies and run the automated tests
 
 From this directory:
 
 ```sh
 npm install
+npm run build
+npm run check
+
+# Web host: @vscode/test-web in Chromium
 npx playwright install chromium
-npm run build:web
 npm run test:web
+
+# Desktop host: downloads a VS Code Desktop build and runs the real extension host
+npm run test:desktop
 ```
 
-The test starts VS Code for the Web in Chromium and verifies extension activation, provider registration, Webview resolution, HTML assignment, and the Webview's own rendered-ready message. It also tests lifecycle phase transitions and safe error-page escaping. This is a local browser-host test, not a test against Microsoft's hosted vscode.dev service.
+`test:web` verifies extension activation, provider registration, Webview resolution, HTML assignment and the Webview's own `rendered` message in the VS Code Web Worker host. `test:desktop` does the same in a real VS Code Desktop window (Node extension host), and additionally asserts `hostKind === "desktop-node"`, `extensionVersion`, Retry View, and Show Diagnostics. The desktop test is the one that catches the "wrong extension host" class of bug.
 
 ## Package and install in VS Code Desktop
 
 ```sh
 npm run package:vsix
-code --install-extension .\skill-studio-0.1.1.vsix
+code --install-extension .\skill-studio-0.1.2.vsix
 ```
 
-Then reload VS Code and select the SKILL Studio icon in the Activity Bar, or run **SKILL Studio: Open** from the Command Palette. If the view does not render, run **SKILL Studio: Show Diagnostics** to reveal the dedicated Output Channel, inspect the lifecycle snapshot, and run **SKILL Studio: Retry View** after addressing the reported error.
+Then reload VS Code and select the SKILL Studio icon in the Activity Bar, or run **SKILL Studio: Open SKILL Studio** from the Command Palette. If the view does not render, run **SKILL Studio: Show Diagnostics** to open the dedicated Output Channel with the lifecycle snapshot, and **SKILL Studio: Retry View** to re-inject the Webview HTML.
+
+The lifecycle status is also available programmatically from **SKILL Studio: Check Status**; it reports `extensionVersion`, `hostKind` (`desktop-node`, `desktop-web-worker` or `web-worker`), `vscodeVersion`, and the current phase (`extension-activated` → `provider-registered` → `view-resolved` → `html-assigned` → `rendered`, or `error`).
 
 ## Test in the actual vscode.dev environment
 
@@ -64,6 +73,6 @@ The HTTPS server sets CORS and Cross-Origin-Resource-Policy headers required for
 ## Scope and known limitations
 
 - No DSH process management, DSH Web embedding, Profile selection, Workspace binding, CA Mode, or Skill file operations.
-- No desktop-specific Node entry. This first slice is intentionally a pure web extension so the same extension can run on Desktop and Web.
 - No Marketplace publication.
 - The actual vscode.dev sideload still needs a manual test on a machine with a trusted local HTTPS certificate.
+- The Node and Web bundles share one source file; they are only verified through the two automated host tests above.

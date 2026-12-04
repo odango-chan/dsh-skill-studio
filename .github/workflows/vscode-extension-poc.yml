@@ -25,7 +25,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: vscode-extension
@@ -38,15 +38,32 @@ jobs:
           node-version: '22'
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Build Desktop and Web bundles and verify the manifest
+        run: npm run build && npm run check
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Browser extension host tests
+      - name: Web extension host tests (vscode-test-web + Chromium)
         run: npm run test:web
+      - name: Install xvfb
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+      - name: Desktop extension host tests (vscode-test-electron)
+        run: xvfb-run -a npm run test:desktop
       - name: Package VSIX
         run: npm run package:vsix
+      - name: Verify the VSIX ships both the Node and Web entries
+        run: |
+          set -e
+          vsix=$(ls skill-studio-*.vsix | head -n 1)
+          unzip -l "$vsix" > vsix-contents.txt
+          cat vsix-contents.txt
+          grep -q 'extension/dist/node/extension.js' vsix-contents.txt || { echo 'Missing Node main entry in VSIX'; exit 1; }
+          grep -q 'extension/dist/web/extension.js' vsix-contents.txt || { echo 'Missing Web browser entry in VSIX'; exit 1; }
+          grep -q 'extension/resources/skill-studio.svg' vsix-contents.txt || { echo 'Missing Activity Bar icon in VSIX'; exit 1; }
       - name: Upload VSIX
         uses: actions/upload-artifact@v4
         with:
           name: skill-studio-vscode-poc-vsix
-          path: vscode-extension/*.vsix
+          path: |
+            vscode-extension/*.vsix
+            vscode-extension/vsix-contents.txt
           if-no-files-found: error

@@ -8,6 +8,19 @@ const PHASES = Object.freeze({
   ERROR: "error",
 });
 
+/**
+ * A browser-only extension whose manifest declares `extensionKind: ["ui"]` is
+ * assigned to the local *Node* extension host by VS Code Desktop. That host has
+ * no `main` entry to load, so `activate()` "succeeds" without executing any of
+ * our code: no output channel, no commands, no view provider, and the view spins
+ * forever. The manifest therefore ships both a Node `main` and a Web `browser`
+ * entry, and this helper records which host is actually running.
+ */
+function computeHostKind({ uiKind, hasNodeRuntime }) {
+  if (uiKind === "web") return "web-worker";
+  return hasNodeRuntime ? "desktop-node" : "desktop-web-worker";
+}
+
 function createDiagnosticsState() {
   return {
     extensionActivated: false,
@@ -16,6 +29,9 @@ function createDiagnosticsState() {
     htmlAssigned: false,
     rendered: false,
     lastError: null,
+    extensionVersion: null,
+    hostKind: null,
+    vscodeVersion: null,
     updatedAt: null,
   };
 }
@@ -78,6 +94,7 @@ function renderErrorHtml(message) {
 
 module.exports = {
   PHASES,
+  computeHostKind,
   createDiagnosticsState,
   getPhase,
   updateDiagnostics,

@@ -4,3 +4,4 @@ dist/
 *.vsix
 *.pem
 *.key
+.vscode-test/

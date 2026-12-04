@@ -1,5 +1,6 @@
 const vscode = require("vscode");
 const {
+  computeHostKind,
   createDiagnosticsState,
   updateDiagnostics,
   getDiagnosticsSnapshot,
@@ -7,6 +8,8 @@ const {
 } = require("./diagnostics");
 
 const VIEW_ID = "skillStudio.welcome";
+const VIEW_CONTAINER_COMMAND = "workbench.view.extension.skillStudio";
+const RENDER_TIMEOUT_MS = 8000;
 
 function createNonce() {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -17,16 +20,31 @@ function createNonce() {
   return nonce;
 }
 
+function detectHostKind() {
+  const uiKind = vscode.env.uiKind === vscode.UIKind.Web ? "web" : "desktop";
+  const hasNodeRuntime = typeof process !== "undefined" && Boolean(process.versions && process.versions.node);
+  return computeHostKind({ uiKind, hasNodeRuntime });
+}
+
+function errorMessage(error) {
+  return error instanceof Error ? error.stack || error.message : String(error);
+}
+
 class SkillStudioViewProvider {
   constructor({ state, log, subscriptions }) {
     this.state = state;
     this.log = log;
     this.subscriptions = subscriptions;
     this.webview = null;
+    this.view = null;
+    this.viewDisposables = [];
+    this.renderWatchdog = null;
   }
 
   resolveWebviewView(webviewView) {
+    this.view = webviewView;
     this.webview = webviewView.webview;
+    this.clearRenderWatchdog();
     this.log("view.resolve.started", {
       viewResolved: true,
       htmlAssigned: false,
@@ -37,37 +55,63 @@ class SkillStudioViewProvider {
     try {
       this.webview.options = { enableScripts: true };
 
-      this.subscriptions.push(
-        this.webview.onDidReceiveMessage((message) => {
-          if (message?.type === "rendered") {
-            this.log("view.rendered", { rendered: true, lastError: null });
-          } else if (message?.type === "render-error") {
-            this.fail(new Error(message.message || "Unknown Webview script error"));
-          } else if (message?.type === "retry") {
-            this.retry();
-          }
-        }),
+      this.viewDisposables.push(
+        this.webview.onDidReceiveMessage((message) => this.handleMessage(message)),
       );
+      this.viewDisposables.push(webviewView.onDidDispose(() => this.handleDispose()));
 
-      this.subscriptions.push(
-        webviewView.onDidDispose(() => {
-          this.webview = null;
-          this.log("view.disposed", {
-            viewResolved: false,
-            htmlAssigned: false,
-            rendered: false,
-          });
-        }),
-      );
-
-      this.webview.html = this.render(this.webview);
-      this.log("view.html.assigned", { htmlAssigned: true });
+      this.assignHtml("view.html.assigned");
     } catch (error) {
       this.fail(error);
+      return;
+    }
+
+    this.startRenderWatchdog();
+  }
+
+  handleMessage(message) {
+    if (!message || typeof message.type !== "string") return;
+
+    if (message.type === "rendered") {
+      this.clearRenderWatchdog();
+      this.log("view.rendered", { rendered: true, lastError: null });
+    } else if (message.type === "render-error") {
+      this.fail(new Error(message.message || "Unknown Webview script error"));
+    } else if (message.type === "retry") {
+      void this.retry();
     }
   }
 
-  render(webview) {
+  handleDispose() {
+    this.clearRenderWatchdog();
+    this.disposeViewListeners();
+    this.webview = null;
+    this.view = null;
+    this.log("view.disposed", {
+      viewResolved: false,
+      htmlAssigned: false,
+      rendered: false,
+    });
+  }
+
+  disposeViewListeners() {
+    const disposables = this.viewDisposables;
+    this.viewDisposables = [];
+    for (const disposable of disposables) {
+      try {
+        disposable.dispose();
+      } catch {
+        // Listener disposal must never break the view lifecycle.
+      }
+    }
+  }
+
+  assignHtml(event) {
+    this.webview.html = this.render();
+    this.log(event, { htmlAssigned: true, rendered: false });
+  }
+
+  render() {
     const nonce = createNonce();
     const csp = [
       "default-src 'none'",
@@ -133,8 +177,29 @@ class SkillStudioViewProvider {
 </html>`;
   }
 
+  startRenderWatchdog() {
+    this.clearRenderWatchdog();
+    this.renderWatchdog = setTimeout(() => {
+      if (!this.webview || this.state.rendered) return;
+      this.fail(
+        new Error(
+          `The Webview page did not report "rendered" within ${RENDER_TIMEOUT_MS} ms. ` +
+            "Check the Webview developer tools for a Content-Security-Policy or script error.",
+        ),
+      );
+    }, RENDER_TIMEOUT_MS);
+  }
+
+  clearRenderWatchdog() {
+    if (this.renderWatchdog) {
+      clearTimeout(this.renderWatchdog);
+      this.renderWatchdog = null;
+    }
+  }
+
   fail(error) {
-    const message = error instanceof Error ? error.stack || error.message : String(error);
+    this.clearRenderWatchdog();
+    const message = errorMessage(error);
     this.log("view.error", { lastError: message, rendered: false });
 
     if (!this.webview) return;
@@ -144,12 +209,12 @@ class SkillStudioViewProvider {
       this.log("view.error-page.assigned", { htmlAssigned: true });
     } catch (fallbackError) {
       this.log("view.error-page.failed", {
-        lastError: `${message}\nFallback render failed: ${String(fallbackError)}`,
+        lastError: `${message}\nFallback render failed: ${errorMessage(fallbackError)}`,
       });
     }
   }
 
-  retry() {
+  async retry() {
     if (!this.webview) {
       this.log("view.retry.unavailable", {
         lastError: "The Webview has not been resolved yet. Open the SKILL Studio view first.",
@@ -157,6 +222,7 @@ class SkillStudioViewProvider {
       return false;
     }
 
+    this.clearRenderWatchdog();
     this.log("view.retry.started", {
       htmlAssigned: false,
       rendered: false,
@@ -164,19 +230,37 @@ class SkillStudioViewProvider {
     });
 
     try {
-      this.webview.html = this.render(this.webview);
-      this.log("view.retry.html-assigned", { htmlAssigned: true });
+      this.assignHtml("view.retry.html-assigned");
+      this.startRenderWatchdog();
       return true;
     } catch (error) {
       this.fail(error);
       return false;
     }
   }
+
+  async waitForView(timeoutMs) {
+    const deadline = Date.now() + timeoutMs;
+    while (!this.webview && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    return Boolean(this.webview);
+  }
+
+  dispose() {
+    this.clearRenderWatchdog();
+    this.disposeViewListeners();
+    this.webview = null;
+    this.view = null;
+  }
 }
 
 function activate(context) {
   const output = vscode.window.createOutputChannel("SKILL Studio");
   const state = createDiagnosticsState();
+  const extensionVersion = (context.extension && context.extension.packageJSON && context.extension.packageJSON.version) || null;
+  const hostKind = detectHostKind();
+
   context.subscriptions.push(output);
 
   const log = (event, patch = {}) => {
@@ -185,57 +269,83 @@ function activate(context) {
     return snapshot;
   };
 
-  log("extension.activation.started", { extensionActivated: true });
+  log("extension.activation.started", {
+    extensionActivated: true,
+    extensionVersion,
+    hostKind,
+    vscodeVersion: vscode.version,
+  });
+
   const provider = new SkillStudioViewProvider({
     state,
     log,
     subscriptions: context.subscriptions,
   });
+  context.subscriptions.push({ dispose: () => provider.dispose() });
 
-  context.subscriptions.push(
-    vscode.window.registerWebviewViewProvider(VIEW_ID, provider, {
-      webviewOptions: { retainContextWhenHidden: true },
-    }),
-  );
-  log("provider.registered", { providerRegistered: true });
+  try {
+    // Register the diagnostics commands first so they stay available even if
+    // provider registration fails below.
+    context.subscriptions.push(
+      vscode.commands.registerCommand("skillStudio.status", () => {
+        const snapshot = getDiagnosticsSnapshot(state);
+        output.appendLine(`[status] ${JSON.stringify(snapshot)}`);
+        return snapshot;
+      }),
+    );
 
-  context.subscriptions.push(
-    vscode.commands.registerCommand("skillStudio.open", async () => {
-      await vscode.commands.executeCommand("workbench.view.extension.skillStudio");
-      return getDiagnosticsSnapshot(state);
-    }),
-  );
+    context.subscriptions.push(
+      vscode.commands.registerCommand("skillStudio.showDiagnostics", () => {
+        const snapshot = getDiagnosticsSnapshot(state);
+        output.appendLine(`[diagnostics] ${JSON.stringify(snapshot, null, 2)}`);
+        output.show();
+        return snapshot;
+      }),
+    );
 
-  context.subscriptions.push(
-    vscode.commands.registerCommand("skillStudio.status", () => {
-      const snapshot = getDiagnosticsSnapshot(state);
-      output.appendLine(`[status] ${JSON.stringify(snapshot, null, 2)}`);
-      return snapshot;
-    }),
-  );
+    context.subscriptions.push(
+      vscode.window.registerWebviewViewProvider(VIEW_ID, provider, {
+        webviewOptions: { retainContextWhenHidden: true },
+      }),
+    );
+    log("provider.registered", { providerRegistered: true });
 
-  context.subscriptions.push(
-    vscode.commands.registerCommand("skillStudio.showDiagnostics", () => {
-      const snapshot = getDiagnosticsSnapshot(state);
-      output.appendLine(`[diagnostics] ${JSON.stringify(snapshot, null, 2)}`);
-      output.show();
-      return snapshot;
-    }),
-  );
+    context.subscriptions.push(
+      vscode.commands.registerCommand("skillStudio.open", async () => {
+        await vscode.commands.executeCommand(VIEW_CONTAINER_COMMAND);
+        await provider.waitForView(3000);
+        return getDiagnosticsSnapshot(state);
+      }),
+    );
 
-  context.subscriptions.push(
-    vscode.commands.registerCommand("skillStudio.retryView", async () => {
-      if (!provider.webview) {
-        await vscode.commands.executeCommand("workbench.view.extension.skillStudio");
-      }
-      const retried = provider.retry();
-      return { ...getDiagnosticsSnapshot(state), retryStarted: retried };
-    }),
-  );
+    context.subscriptions.push(
+      vscode.commands.registerCommand("skillStudio.retryView", async () => {
+        if (!provider.webview) {
+          await vscode.commands.executeCommand(VIEW_CONTAINER_COMMAND);
+          await provider.waitForView(3000);
+        }
+        const retryStarted = await provider.retry();
+        return {
+          ...getDiagnosticsSnapshot(state),
+          retryStarted,
+          viewAvailable: Boolean(provider.webview),
+        };
+      }),
+    );
 
-  log("extension.activation.completed", { extensionActivated: true });
+    log("extension.activation.completed", { extensionActivated: true });
+  } catch (error) {
+    const message = errorMessage(error);
+    log("extension.activation.failed", { lastError: message });
+    vscode.window.showErrorMessage(`SKILL Studio failed to activate: ${message}`);
+    throw error;
+  }
+
+  return {
+    status: () => getDiagnosticsSnapshot(state),
+  };
 }
 
 function deactivate() {}
 
-module.exports = { activate, deactivate };
+module.exports = { activate, deactivate, detectHostKind };

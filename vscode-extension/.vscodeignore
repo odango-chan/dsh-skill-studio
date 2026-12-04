@@ -1,9 +1,13 @@
 .vscode/**
+.vscode-test/**
 .vscode-test-web/**
 node_modules/**
 dist/web/test/**
+dist/node/test/**
 test/**
 scripts/**
+extension.js
+diagnostics.js
 *.vsix
 *.pem
 *.key
