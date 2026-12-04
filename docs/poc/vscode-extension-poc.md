@@ -1,6 +1,6 @@
 # SKILL Studio for VS Code — 最小插件 POC
 
-> 状态：Desktop / Web 双宿主生命周期已修复；在本机 Windows 11 + VS Code Desktop 1.149.0 实机验收 PASS
+> 状态：Desktop / Web 双宿主生命周期已修复；Windows 11 x64 与 macOS arm64 + VS Code Desktop 实机验收均 PASS
 > 分支：`feat/vscode-extension-poc`（PR #12，保持 OPEN / Draft，禁止合并）
 > 版本：`0.1.3`
 > 修复提交：`83fddac`（Desktop Node 宿主根因修复）→ `4686a73`（入口自证、渲染守护与页内重试硬化）
@@ -131,6 +131,13 @@ npm run test:desktop  # 真实 VS Code Desktop（首次会下载 VS Code）
 `test:desktop` 需要真实窗口，Linux 上要用 `xvfb-run -a npm run test:desktop`；Windows/macOS 直接运行即可。
 如果命令行环境里存在 `ELECTRON_RUN_AS_NODE=1`（部分 agent/CI shell 会设置），测试脚本会自动移除，否则 Electron 会以 Node 方式启动并拒绝 VS Code 参数。
 
+macOS 上 `test:desktop` 还会修正两处本机差异，Linux/Windows CI 行为不变：
+
+- `@vscode/test-electron` 2.5.x 把 macOS 启动器解析为 `Contents/MacOS/Electron`，而当前 VS Code 实际提供
+  `Contents/MacOS/Code`，直接启动会 `spawn ... ENOENT`；脚本会解析真实存在的同级启动器。
+- 默认测试 Profile 位于 `<cwd>/.vscode-test` 时，实例 IPC socket 路径可能超过 macOS 的 103 字符 Unix socket 上限，
+  VS Code 在跑测试前就报 `listen EINVAL ...-main.sock`；脚本在 macOS 上改用短路径临时 Profile。
+
 ### 5.2 安装 VSIX 到 VS Code Desktop
 
 ```sh
@@ -162,6 +169,12 @@ code --install-extension .\skill-studio-0.1.3.vsix --force
 | 真实 Profile 打开侧栏（0.1.2 点击验收） | 点击 Activity Bar 的 SKILL Studio 图标 | PASS：侧栏显示 “Webview rendered successfully.” |
 | 真实 Profile 生命周期（0.1.2 点击验收） | ExtHost 日志 + Output Channel | `_doActivateExtension ... 'onView:skillStudio.welcome'`；`phase: rendered`、`hostKind: desktop-node`、`extensionVersion: 0.1.2` |
 | 0.1.3 真实 Desktop 复验 | 探针驱动真实 VS Code Desktop 扩展宿主（隔离 Profile） | `phase: rendered`、`entryKind: node`、`hostKind: desktop-node`、`extensionVersion: 0.1.3` |
+| 0.1.3 macOS arm64 构建 / Manifest | `npm install && npm run build && npm run check` | PASS（esbuild 0.25.12 使用原生 `darwin-arm64` 二进制；双 bundle 与入口标识齐全） |
+| 0.1.3 macOS arm64 Desktop 自动测试 | `npm run test:desktop`（VS Code 1.149.0 darwin-arm64） | PASS（4/4；修复启动器与 socket 路径后；`desktop-node`、`entryKind=node`、`rendered`、Retry、Show Diagnostics） |
+| 0.1.3 macOS arm64 Web 自动测试 | `npm run test:web`（vscode-test-web + Chromium headless） | PASS（7/7） |
+| 0.1.3 macOS arm64 VSIX | `npm run package:vsix` + `unzip -l` | PASS：含 `dist/node/extension.js`、`dist/web/extension.js`、`resources/skill-studio.svg`；SHA256 `ad4e27d9cb7d5b7e574330e7e1d07923b3d8a9b72aa0efc66078309ce81db8fe` |
+| 0.1.3 macOS arm64 真实窗口点击验收 | 隔离实例安装 VSIX，点击 Activity Bar 图标 | PASS：侧栏显示 “Webview rendered successfully.”（截图） |
+| 0.1.3 macOS arm64 命令验收 | 命令面板执行 Check Status / Show Diagnostics / Retry View | PASS：`phase=rendered`；Retry 后重新 `rendered` |
 | Restricted Mode | 未受信任的新窗口 | 0.1.2 起声明 `untrustedWorkspaces`，受限模式可正常加载 |
 | 远端 CI（修复 + 硬化） | GitHub Actions run `47312109959`（head `97c478d`）与 `47315505001`（head `3f1da0e`） | PASS：双 bundle 构建、manifest 检查、Web 测试、xvfb + Desktop 测试、VSIX 打包与内容校验、artifact 上传 |
 | CI artifact 一致性 | 下载 `skill-studio-vscode-poc-vsix` | `dist/node/extension.js`、`dist/web/extension.js`、`package.json` 与本地构建 SHA256 一致 |
@@ -211,12 +224,56 @@ checkStatus => {"extensionActivated":true,"providerRegistered":true,"viewResolve
 `npm run test:desktop`（真实 Desktop 扩展宿主，含视图渲染断言）与上述探针覆盖。
 解锁并重载窗口后应直接显示同一内容。
 
+### 7.3 0.1.3 macOS arm64 实机验收（本轮新增）
+
+环境：
+
+- macOS `27.2.1`（build `26B131`），Apple M1 Pro，`arm64`；
+- VS Code Desktop `1.146.0`（commit `69047191fc`），安装于 `/Applications/Visual Studio Code.app`；
+- Node.js `v26.10.0`、npm `11.19.1`、Git `2.54.0`；
+- 为不影响用户现有配置，验收使用独立实例：`--user-data-dir /tmp/skill-studio-verify/profile`
+  `--extensions-dir /tmp/skill-studio-verify/extensions`，VSIX 用 `--install-extension … --force` 安装；
+- 本机 VSIX SHA256：`ad4e27d9cb7d5b7e574330e7e1d07923b3d8a9b72aa0efc66078309ce81db8fe`。
+
+验收方式：真实 VS Code Desktop 窗口，通过 VS Code 自身的 Chrome DevTools Protocol 读取实时 DOM 计算 Activity Bar
+图标坐标并派发鼠标事件（等同于真实点击的渲染进程输入），随后用**真实命令面板**执行三条命令，并从 “SKILL Studio”
+Output Channel 复制完整生命周期日志；截图取自真实渲染像素。
+
+```
+点击 Activity Bar 的 SKILL Studio 图标
+=> 侧栏标题 "SKILL Studio: Welcome"
+=> Webview iframe 被解析：vscode-webview://…&purpose=webviewView
+=> 画面显示 "Webview rendered successfully."
+
+[status] {"extensionActivated":true,"providerRegistered":true,"viewResolved":true,
+          "htmlAssigned":true,"rendered":true,"lastError":null,
+          "extensionVersion":"0.1.3","entryKind":"node","hostKind":"desktop-node",
+          "vscodeVersion":"1.146.0","phase":"rendered"}
+
+[diagnostics] 同上（格式化 JSON），phase = "rendered"
+
+Retry View:
+view.retry.started        phase=view-resolved
+view.retry.html-assigned  phase=html-assigned
+view.rendered             phase=rendered（Retry 后侧栏截图仍显示完整内容）
+
+ExtHost 日志：
+2026-12-04 21:29:38.717 [info] ExtensionService#_doActivateExtension odango-chan.skill-studio,
+  startup: false, activationEvent: 'onView:skillStudio.welcome'
+exthost.log 中该扩展无 error / unhandled / fail 记录。
+```
+
+截图与日志为仓库外临时文件（`/tmp/skill-studio-gui-*.png`、`/tmp/skill-studio-*-test*.log`），不入库。
+
+说明：本机未给终端进程授予 macOS 屏幕录制 / 辅助功能权限（TCC），因此不能使用 `screencapture` 或 AppleScript；
+上述方式仍然是真实 Desktop 窗口、真实渲染像素与真实命令执行，用来补足“自动化测试不等于 GUI 验收”的缺口。
+
 ## 8. 当前边界与未解决项
 
 - 本 POC 只验证 VS Code 原生扩展宿主、Webview 生命周期和诊断能力；不接 DSH，不读写 Skill 文件。
 - 真实 vscode.dev Sideload（HTTPS + 本地证书）仍需在信任本地证书的机器上人工确认；`test:web` 只覆盖本地 Web Worker 宿主。
-- 远端 CI 已在本 PR 最终代码提交 `3f1da0e` 上 PASS（run `47315505001`，push 与 pull_request 两个 event 均 success）；
-  此前的修复提交 `97c478d` 也有 PASS 记录（run `47312109959`）。
+- 远端 CI 已在修复 + 硬化提交 `97c478d` / `3f1da0e` 上 PASS（run `47312109959` / `47315505001`，push 与 pull_request 两个 event 均 success）。
+- 本轮新增 macOS arm64 启动器 / socket 路径的测试脚本修复与实机验收（详见 5.1、7.3）；该修复只影响测试启动方式，不改变扩展产物，Linux/Windows CI 流程不变。
 - 运行中的旧窗口若仍加载旧版本扩展，需要重载该窗口一次；新开窗口会直接使用 0.1.3。
-- **未完成**：0.1.3 的 GUI 点击验收因本机锁屏未重复（详见 7.2）；不影响同一渲染路径的自动与探针验证。
+- **未完成**：0.1.3 在 Windows 上的 GUI 点击验收因当时锁屏未重复（详见 7.2）；macOS 侧已在 7.3 用真实窗口点击补足。
 - 未发布 Marketplace，未合并 PR #12（保持 OPEN / Draft）。
