@@ -57,10 +57,17 @@ await waitSourcePath('SKILL.md');
 await page.locator('[data-document-markdown]').waitFor({ timeout: 20000 });
 await page.waitForTimeout(1500);
 await shot('native-02-skill-source-preview-light');
-log('PANES', await page.locator('[data-dockkit-pane]').evaluateAll((els) => els.map((el) => {
+const panes = await page.locator('[data-dockkit-pane]').evaluateAll((els) => els.map((el) => {
   const rect = el.getBoundingClientRect();
   return { x: Math.round(rect.x), w: Math.round(rect.width) };
-}).sort((a, b) => a.x - b.x)));
+}).sort((a, b) => a.x - b.x));
+assert.equal(panes.length, 2, 'Studio must render exactly two native panes');
+log('PANES', panes);
+assert.equal(
+  await page.getByRole('button', { name: /^(Show|Hide) file tree$/ }).count(),
+  1,
+  'Only the official Preview pane should expose the Workspace file-tree toggle',
+);
 const fullscreen = page.locator('[data-sidebar-right-panel="fullscreen"]');
 assert.equal(await fullscreen.count(), 0, 'Opening a Skill must keep the normal DSH shell visible');
 log('FULLSCREEN ON OPEN', await fullscreen.count());
