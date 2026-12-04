@@ -59,8 +59,11 @@ sources.
 
 The right Sidebar is Session-scoped. Its `mounted` Session is available while
 the Conversation fills the main column; it is not mounted while a global
-`main` panel replaces the Conversation. The launcher is a global panel, so
-opening a Skill first returns to the selected Session's Conversation.
+`main` panel replaces the Conversation. Therefore a global Studio main panel
+cannot host Source while the official Preview remains in the right Sidebar
+without changing DSH upstream. This Bundle does not patch DSH. The launcher is
+a global panel, so opening a Skill first returns to the selected Session's
+Conversation.
 
 Opening a Skill then follows this sequence:
 
