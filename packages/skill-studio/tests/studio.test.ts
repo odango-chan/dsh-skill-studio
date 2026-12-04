@@ -86,11 +86,13 @@ test('creating Studio Preview never replaces an unrelated user text tab', async 
   assert.equal(h.tabs().some((item) => item.tabId === 'user-readme' && item.contentId === README), true);
   assert.equal(h.tabs().filter((item) => item.kind === 'text').length, 2);
   assert.equal(h.calls.length, 1);
-  assert.equal(h.calls[0].address, SKILL);
-  assert.equal(h.calls[0].options.kind, 'text');
-  assert.equal(h.calls[0].options.paneId, 'studio-preview-pane');
-  assert.equal(h.calls[0].options.revealIfOpened, false);
-  assert.equal(h.calls[0].options.replaceTab, undefined);
+  const createPreview = h.calls[0];
+  assert.ok(createPreview);
+  assert.equal(createPreview.address, SKILL);
+  assert.equal(createPreview.options.kind, 'text');
+  assert.equal(createPreview.options.paneId, 'studio-preview-pane');
+  assert.equal(createPreview.options.revealIfOpened, false);
+  assert.equal(createPreview.options.replaceTab, undefined);
   assert.equal(h.internals.layouts.get(SESSION)?.previewTab, 'created-1');
 });
 
@@ -111,8 +113,10 @@ test('only the tracked Studio Preview drives Source when another text tab is new
   h.internals.syncFromPreview();
 
   assert.equal(h.calls.length, 1);
-  assert.equal(h.calls[0].address, NEXT_FILE);
-  assert.equal(h.calls[0].options.replaceTab, 'studio-source');
+  const followPreview = h.calls[0];
+  assert.ok(followPreview);
+  assert.equal(followPreview.address, NEXT_FILE);
+  assert.equal(followPreview.options.replaceTab, 'studio-source');
   assert.equal(h.tabs().find((item) => item.tabId === 'studio-source')?.contentId, NEXT_FILE);
   assert.equal(h.tabs().find((item) => item.tabId === 'user-readme')?.contentId, README);
 });
