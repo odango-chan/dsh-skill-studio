@@ -1,13 +1,10 @@
 /**
  * Studio's host model over the native right Sidebar.
  *
- * The Studio is not a second layout: the Source tab and the official Document
- * Preview tab live in the right Sidebar's native dock/tab surface. This module
- * only orchestrates the native operations 鈥?open a resource tab, split the
- * pane, replace the seeded guide with the official `text` preview, present the
- * panel fullscreen, and keep the two panes on the same file when the official
- * preview navigates on its own. Every operation goes through `ctx.sidebarRight`
- * and `ctx.layout`; no layout snapshot is read or rebuilt here.
+ * Source and the official Document Preview are separate native tabs in two
+ * docked panes. The normal DSH shell remains visible by default; fullscreen is
+ * an explicit user action. This controller owns only the Source and Preview
+ * tab occurrences it creates, never an arbitrary text tab in the Session.
  */
 import { errorMessage } from './workspace.ts';
 import { sessionFileAddress } from './file-address.ts';
@@ -27,7 +24,7 @@ export const SOURCE_KIND = 'skill-studio-source';
 /** The official Document Preview type's kind. */
 const TEXT_KIND = 'text';
 
-/** Event the source tab listens for when Studio needs its editor focused (for the fullscreen target contract). */
+/** Event used only by the explicit "Expand Studio" action to focus Source before fullscreen. */
 export const FOCUS_SOURCE_EVENT = 'dsh-skill-studio:focus-source';
 
 /** The Studio's own source tab occurrence in one Session. */
@@ -100,7 +97,7 @@ export class StudioController {
   private readonly layouts = new Map<string, StudioLayout>();
   private readonly approved = new Set<string>();
   private readonly reports = new Map<string, SourceReport>();
-  private readonly pendingReports = new Map<string, Pending<SourceReport>[]>();
+  private readonly pendingReports = new Map<string, Pending<SourceReport | undefined>[]>();
   private disposed = false;
 
   constructor(
@@ -164,8 +161,17 @@ export class StudioController {
       if (!await this.waitForMounted(sessionId)) throw new Error(this.t('error.sessionNotShown'));
       const existing = this.findSourceTab(sessionId);
       if (existing !== undefined) {
+        if (!this.layouts.has(sessionId)) {
+          const layout: StudioLayout = {
+            sourceTab: existing.tabId,
+            sourceAddress: existing.contentId,
+            syncing: false,
+          };
+          const report = this.reports.get(sessionId) ?? await this.waitForSourceReport(sessionId);
+          if (report?.tabId === existing.tabId) layout.sourcePane = report.paneId;
+          this.layouts.set(sessionId, layout);
+        }
         await this.navigate(sessionId, address);
-        await this.presentFullscreen(sessionId);
         status('opened', '');
         return;
       }
@@ -176,12 +182,11 @@ export class StudioController {
       if (created === undefined) throw new Error(this.t('error.sourceTabMissing'));
       const layout: StudioLayout = { sourceTab: created.tabId, sourceAddress: address, syncing: false };
       this.layouts.set(sessionId, layout);
-      const report = await this.waitForSourceReport(sessionId).catch(() => undefined);
+      const report = await this.waitForSourceReport(sessionId);
       if (report !== undefined) {
         layout.sourcePane = report.paneId;
         this.reports.set(sessionId, report);
       }
-      await this.presentFullscreen(sessionId);
       await this.ensurePreview(sessionId, address);
       status('opened', '');
     } catch (error) {
@@ -197,34 +202,51 @@ export class StudioController {
    * @param address - the `dsh-resource://file/session/鈥 address.
    */
   async navigate(sessionId: string, address: string): Promise<void> {
-    const layout = this.layouts.get(sessionId);
     this.approve(address);
+    let layout = this.layouts.get(sessionId);
     if (layout === undefined) {
-      await this.openWithRetry(address);
-      this.layouts.set(sessionId, {
-        sourceTab: this.findSourceTab(sessionId)?.tabId ?? '',
-        sourceAddress: address,
-        syncing: false,
-      });
-      return;
+      const existing = this.findSourceTab(sessionId);
+      if (existing === undefined) {
+        const before = this.tabIds(sessionId);
+        await this.openWithRetry(address);
+        const created = this.newTabs(sessionId, before)
+          .find((tab) => tab.kind === SOURCE_KIND && tab.contentId === address)
+          ?? this.findSourceTab(sessionId);
+        if (created === undefined) throw new Error(this.t('error.sourceTabMissing'));
+        layout = { sourceTab: created.tabId, sourceAddress: address, syncing: false };
+        this.layouts.set(sessionId, layout);
+        const report = await this.waitForSourceReport(sessionId);
+        if (report !== undefined) layout.sourcePane = report.paneId;
+        await this.ensurePreview(sessionId, address);
+        return;
+      }
+      layout = { sourceTab: existing.tabId, sourceAddress: existing.contentId, syncing: false };
+      const report = this.reports.get(sessionId);
+      if (report?.tabId === existing.tabId) layout.sourcePane = report.paneId;
+      this.layouts.set(sessionId, layout);
     }
+
     layout.syncing = true;
     try {
-      // Source first: replacing the current source tab keeps the pane and its position.
-      const currentSource = this.findSourceTab(sessionId);
-      if (currentSource === undefined) await this.openWithRetry(address);
-      else await this.openWithRetry(address, { replaceTab: currentSource.tabId });
-      const source = this.findSourceTab(sessionId);
-      if (source !== undefined) layout.sourceTab = source.tabId;
-      // Then the official preview, always claimed as the `text` type, never as Studio's Source type.
-      const preview = this.findTextTab(sessionId);
-      if (preview === undefined) {
-        await this.ensurePreview(sessionId, address);
+      // Only the Source occurrence recorded by this controller may be replaced.
+      const source = this.openTabs(sessionId).find((tab) =>
+        tab.tabId === layout.sourceTab && tab.kind === SOURCE_KIND);
+      if (source === undefined) {
+        const before = this.tabIds(sessionId);
+        await this.openWithRetry(address);
+        const created = this.newTabs(sessionId, before)
+          .find((tab) => tab.kind === SOURCE_KIND && tab.contentId === address)
+          ?? this.findSourceTab(sessionId);
+        if (created === undefined) throw new Error(this.t('error.sourceTabMissing'));
+        layout.sourceTab = created.tabId;
+        const report = await this.waitForSourceReport(sessionId);
+        if (report !== undefined) layout.sourcePane = report.paneId;
       } else {
-        await this.openWithRetry(address, { kind: TEXT_KIND, replaceTab: preview.tabId });
-        const nextPreview = this.findTextTab(sessionId);
-        layout.previewTab = nextPreview?.tabId;
+        await this.openWithRetry(address, { replaceTab: layout.sourceTab });
       }
+
+      // Preview ownership is independent: never replace an unrelated text tab.
+      await this.ensurePreview(sessionId, address);
       layout.sourceAddress = address;
     } finally {
       layout.syncing = false;
@@ -275,14 +297,14 @@ export class StudioController {
     });
   }
 
-  private waitForSourceReport(sessionId: string): Promise<SourceReport> {
-    return new Promise<SourceReport>((resolve) => {
-      const waiter: Pending<SourceReport> = {
+  private waitForSourceReport(sessionId: string): Promise<SourceReport | undefined> {
+    return new Promise<SourceReport | undefined>((resolve) => {
+      const waiter: Pending<SourceReport | undefined> = {
         resolve,
         timer: setTimeout(() => {
           const waiters = this.pendingReports.get(sessionId);
           if (waiters !== undefined) this.pendingReports.set(sessionId, waiters.filter((entry) => entry !== waiter));
-          resolve(this.reports.get(sessionId) as SourceReport);
+          resolve(this.reports.get(sessionId));
         }, SOURCE_REPORT_TIMEOUT_MS),
       };
       const waiters = this.pendingReports.get(sessionId) ?? [];
@@ -308,28 +330,34 @@ export class StudioController {
     throw lastError instanceof Error ? lastError : new Error(String(lastError));
   }
 
-  private async presentFullscreen(sessionId: string): Promise<void> {
-    if (typeof window === 'undefined' || window.innerWidth < 768) return;
-    if (this.reports.get(sessionId)?.fullscreen === true) return;
+  /** Enter fullscreen only after the user activates the Source toolbar control. */
+  enterFullscreen(sessionId: string): boolean {
+    if (typeof window === 'undefined' || window.innerWidth < 768) return false;
+    if (this.reports.get(sessionId)?.fullscreen === true) return false;
     window.dispatchEvent(new CustomEvent(FOCUS_SOURCE_EVENT, { detail: { sessionId } }));
-    await delay(120);
     const target = this.ctx.sidebarRight.commandTarget(document.activeElement);
-    if (target === undefined || target.host !== 'dock') return;
+    if (target === undefined || target.host !== 'dock') return false;
     this.ctx.sidebarRight.toggleFullscreen(target);
-    // The presentation change commits a store action; the docking kit re-measures the panes after that render.
-    await delay(450);
+    return true;
   }
 
   private async ensurePreview(sessionId: string, address: string): Promise<void> {
     const layout = this.layouts.get(sessionId);
     if (layout === undefined) return;
-    const existing = this.findTextTab(sessionId);
-    if (existing !== undefined) {
-      await this.openWithRetry(address, { kind: TEXT_KIND, replaceTab: existing.tabId });
-      const preview = this.findTextTab(sessionId);
-      if (preview !== undefined) layout.previewTab = preview.tabId;
+
+    const open = this.openTabs(sessionId);
+    const owned = layout.previewTab === undefined
+      ? undefined
+      : open.find((tab) => tab.tabId === layout.previewTab && tab.kind === TEXT_KIND);
+    if (owned !== undefined) {
+      await this.openWithRetry(address, { kind: TEXT_KIND, replaceTab: owned.tabId });
+      layout.previewTab = owned.tabId;
       return;
     }
+
+    // A missing/closed Preview is recreated. Never adopt or replace another
+    // text tab, even if it happens to be the last one in this Session.
+    layout.previewTab = undefined;
     const before = new Set(this.tabIds(sessionId));
     const paneId = layout.sourcePane === undefined
       ? this.ctx.sidebarRight.split()
@@ -340,15 +368,19 @@ export class StudioController {
       await this.openWithRetry(address, {
         kind: TEXT_KIND,
         paneId,
+        revealIfOpened: false,
         ...(seededGuide === undefined ? {} : { replaceTab: seededGuide.id }),
       });
       layout.previewPane = paneId;
     } else {
-      // No room for a second pane: keep the official preview as a tab beside Source.
-      await this.openWithRetry(address, { kind: TEXT_KIND });
+      // If the host cannot split, keep a separate Preview tab beside Source.
+      await this.openWithRetry(address, { kind: TEXT_KIND, revealIfOpened: false });
     }
-    const preview = this.findTextTab(sessionId);
-    if (preview !== undefined) layout.previewTab = preview.tabId;
+
+    const created = this.newTabs(sessionId, before)
+      .find((tab) => tab.kind === TEXT_KIND && tab.contentId === address);
+    if (created === undefined) throw new Error(this.t('error.previewTabMissing'));
+    layout.previewTab = created.tabId;
   }
 
   /** Follow the official preview when it navigates on its own (its navigator, a file link, or a line reference). */
@@ -362,16 +394,14 @@ export class StudioController {
         this.layouts.delete(sessionId);
         continue;
       }
-      const texts = open.filter((tab) => tab.kind === TEXT_KIND);
-      const tracked = layout.previewTab === undefined
+      // Only the Preview occurrence created/tracked by this Studio may drive Source.
+      const preview = layout.previewTab === undefined
         ? undefined
-        : texts.find((tab) => tab.tabId === layout.previewTab);
-      const preview = tracked ?? texts.at(-1);
+        : open.find((tab) => tab.tabId === layout.previewTab && tab.kind === TEXT_KIND);
       if (preview === undefined) {
         layout.previewTab = undefined;
         continue;
       }
-      layout.previewTab = preview.tabId;
       if (preview.contentId === layout.sourceAddress) continue;
       layout.syncing = true;
       try {
@@ -412,8 +442,8 @@ export class StudioController {
     return this.openTabs(sessionId).filter((tab) => tab.kind === SOURCE_KIND).at(-1);
   }
 
-  private findTextTab(sessionId: string): SidebarRightOpenTab | undefined {
-    return this.openTabs(sessionId).filter((tab) => tab.kind === TEXT_KIND).at(-1);
+  private findTextTab(sessionId: string, address: string): SidebarRightOpenTab | undefined {
+    return this.openTabs(sessionId).find((tab) => tab.kind === TEXT_KIND && tab.contentId === address);
   }
 }
 
