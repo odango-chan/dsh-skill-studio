@@ -10,7 +10,7 @@ artifacts/
 *.log
 
 # Build output is produced by `pnpm build` before installing the Bundle
-packages/*/dist/
+packages/*/lib/
 
 # OS noise
 .DS_Store

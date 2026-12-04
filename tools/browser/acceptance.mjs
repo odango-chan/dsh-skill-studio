@@ -7,9 +7,9 @@ if (!url) throw new Error('usage: acceptance.mjs <url> [outDir]');
 await mkdir(outDir, { recursive: true });
 
 const { browser, page } = await launchReview(url, { viewport: { width: 1280, height: 800 } });
-const skillPath = 'poc/pages/sample/.agents/skills/ca-author-echo/SKILL.md';
-const profilePath = 'poc/pages/sample/.agents/skills/ca-author-echo/references/profile.md';
-const manifestPath = 'poc/pages/sample/.agents/skills/ca-author-transfer/manifest.json';
+const skillPath = 'examples/workspace/.agents/skills/ca-author-echo/SKILL.md';
+const profilePath = 'examples/workspace/.agents/skills/ca-author-echo/references/profile.md';
+const manifestPath = 'examples/workspace/.agents/skills/ca-author-transfer/manifest.json';
 const dialog = () => page.getByRole('dialog', { name: 'Workspace files' });
 
 const shot = async (name) => {

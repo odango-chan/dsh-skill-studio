@@ -36,30 +36,19 @@ pnpm typecheck && pnpm test && pnpm build
 
 实机证据：[docs/evidence](docs/evidence/README.md)。
 
-## 当前实现状态（2026-12-03）
+## 当前实现状态（2026-12-04）
 
-**当前 main：** f39f2b749abb28eeb6fb70ff905efec720f8e1ca
+**单一产品源码**：`packages/skill-studio/`。Host、TypeScript Client、CA Mode Agent Preset 和 `ca-skill-author` 已集中在这个 Bundle，构建产物统一为 `lib/`。旧 POC 实现已从工作树清理，历史仍可通过 Git 查询。
 
-| 能力 | 当前状态 | 证据 |
-|---|---|---|
-| 首版只读 TypeScript 客户端 | 实现完成，隔离原生 DSH Web Profile 浏览器验收 | `packages/skill-studio`；[证据](docs/evidence/README.md) |
-| DSH Host / Client / Bundle | POC 已合入 | [PR #4](https://github.com/odango-chan/dsh-skill-studio/pull/4) |
-| CA 模式 Agent Preset | POC 已合入；原生 Profile smoke 验证 Preset 注册 | [PR #5](https://github.com/odango-chan/dsh-skill-studio/pull/5) |
-| Workspace Skill 发现与只读浏览 | POC 已合入；使用 DSH 原生 workspaceFiles.list/read | [PR #5](https://github.com/odango-chan/dsh-skill-studio/pull/5) |
-| DSH Web Worker 静态预览 | GitHub Pages 已部署 | [main Run #47064108788](https://github.com/odango-chan/dsh-skill-studio/actions/runs/47064108788) |
-| 完整源码编辑、保存和冲突处理 | 尚未实现 / 验收 | [Issue #3](https://github.com/odango-chan/dsh-skill-studio/issues/3) |
-| 真实模型驱动的 CA 多文件创作闭环 | 尚未完成端到端验收 | [Issue #3](https://github.com/odango-chan/dsh-skill-studio/issues/3) |
-| Python Editor LSP、ruff、pytest、Runtime 集成 | 设计阶段 | SR-003 / SR-006 |
-| Hosted DSH Web 与服务端 Workspace 持久化 | 设计阶段，未部署 | [部署蓝图](deploy/README.md) |
-| Skill 目录 / ZIP 导入导出 | 设计阶段 | SR-008 |
-
-PR #5 的最终 PR Head 89fb9b7fd882c9dad477232d7955e039896794f7 对应工作流 [#47063200785](https://github.com/odango-chan/dsh-skill-studio/actions/runs/47063200785) 成功。合入 main 后，手动工作流 [#47064108788](https://github.com/odango-chan/dsh-skill-studio/actions/runs/47064108788) 的 Preview、Pages Artifact、Deploy 三个 Job 均成功。
-
-**重要边界：** Pages 当前托管的是静态 DSH Web Worker 预览，不能等同于完整 Hosted DSH Web。当前 Skill 浏览是只读 POC，不是完整 Package Explorer / Source Editor。Issue #3 仍 OPEN；完整 SR 验收没有因 POC 合入而自动通过。
+- [PR #7](https://github.com/odango-chan/dsh-skill-studio/pull/7)：功能设计已合入。
+- [PR #8](https://github.com/odango-chan/dsh-skill-studio/pull/8)：双栏只读客户端已合入，但原生 Sidebar/Markdown、高亮仍待整改。
+- [Pages 工作流](.github/workflows/pages.yml) 构建当前正式 Bundle；[预览说明](tools/pages/README.md) 区分静态 Worker 与真正的 Hosted DSH。当前部署状态应以 GitHub Actions 为准，不能沿用旧 POC 的 PASS。
+- [示例 Workspace](examples/README.md) 用于 UI 浏览器验收。
+- Source 编辑保存、CA 模型驱动生成、Python LSP、Runtime、Hosted DSH 等仍未完成。
 
 ## 固定技术基线
 
-- **DSH POC：** 0.2.2-rc.5，commit 9c2670d3bce5275e0d1610272958121af87787bb。当前 POC workflow 与 CA Author Bundle 以此版本为准；升级必须重新验证插件生命周期、Workspace Remotes 和 Worker 预览。
+- **DSH POC：** 0.2.2-rc.5，commit 9c2670d3bce5275e0d1610272958121af87787bb。当前 Pages workflow 与正式 Bundle 以此版本为准；升级必须重新验证插件生命周期、Workspace Remotes 和 Worker 预览。
 - **CA Runtime Next：** 当前参考 main@c006e773e8105eb608685bee65b8e94b13cc0992。Runtime 已有可测试的 Python-native prototype；目前没有 CLI、Resolver、生产 Host/Provider 集成或 OS 级沙箱。
 - **旧 Studio Demo：** odango-chan/ca-skill-studio-demo 只作为既有功能和实现经验的来源。新产品不复制其 CA-SL YAML Compiler、旧 Procedure Designer 或自建 AI Patch 工作流。
 

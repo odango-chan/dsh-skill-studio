@@ -8,20 +8,21 @@
     "dsh": "0.2.2-rc.5"
   },
   "exports": {
-    ".": "./dist/host.js",
-    "./client": "./dist/client.js",
+    ".": "./lib/host.js",
+    "./client": "./lib/client.js",
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
   "files": [
-    "dist",
+    "lib",
     "cordis.patch.yml",
     "locale",
     "docs",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "skills"
   ],
   "dsh": {
     "bundle": {

@@ -1,5 +1,7 @@
 # DSH Web POC：当前实现与剩余验收
 
+> 历史阶段记录（2026-12-03）：下述 PR #4/#5 与旧 POC 的验收事实保留用于追溯。当前产品源代码已统一到 `packages/skill-studio/`，当前 Pages 以 `tools/pages/pack.mjs` 和 `examples/workspace/` 为准。
+
 > 版本：0.2.0 · 状态：POC 部分通过；完整验收未完成 · 日期：2026-12-03  
 > 关联 SR-001、SR-002、SR-005、SR-007；总跟踪 [Issue #3](https://github.com/odango-chan/dsh-skill-studio/issues/3)。
 

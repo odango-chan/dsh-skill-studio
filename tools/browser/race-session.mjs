@@ -5,7 +5,7 @@ const url = process.argv[2];
 const outDir = process.argv[3] ?? 'docs/evidence';
 await mkdir(outDir, { recursive: true });
 const { browser, page } = await launchReview(url);
-const skillPath = 'poc/pages/sample/.agents/skills/ca-author-echo/SKILL.md';
+const skillPath = 'examples/workspace/.agents/skills/ca-author-echo/SKILL.md';
 
 try {
   const workspace = page.getByRole('treeitem', { name: /dsh-skill-studio/ }).first();

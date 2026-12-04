@@ -1,5 +1,7 @@
 # SKILL Studio · Browser Acceptance Evidence
 
+> 历史验收记录：此页截图及 SHA 对应 PR #8 的旧 `dist/` 构建。正式 Bundle 现已迁至 `lib/`，这些证据不代表本次 Pages 清理后的验证结果。
+
 This directory is the running-client evidence for the first TypeScript SKILL
 Studio client. It was produced against an **isolated native DSH Web profile**,
 not the developer Desktop profile, and no model credentials were configured or

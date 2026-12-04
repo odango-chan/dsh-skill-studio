@@ -6,8 +6,8 @@ import { build } from 'esbuild';
 
 const PACKAGE_ID = '@odango-chan/dsh-skill-studio';
 
-await rm('dist', { recursive: true, force: true });
-await mkdir('dist', { recursive: true });
+await rm('lib', { recursive: true, force: true });
+await mkdir('lib', { recursive: true });
 
 await build({
   entryPoints: ['src/host/index.ts'],
@@ -15,7 +15,7 @@ await build({
   platform: 'node',
   format: 'esm',
   target: 'node22',
-  outfile: 'dist/host.js',
+  outfile: 'lib/host.js',
   legalComments: 'none',
   logLevel: 'info',
 });
@@ -29,7 +29,7 @@ await build({
   platform: 'browser',
   format: 'cjs',
   target: 'es2022',
-  outfile: 'dist/client.js',
+  outfile: 'lib/client.js',
   external: ['react'],
   jsx: 'transform',
   jsxFactory: 'React.createElement',

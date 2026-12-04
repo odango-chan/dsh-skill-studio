@@ -12,7 +12,7 @@
 ## 范围
 - **Host package** 导出 Cordis 插件，由 Host 装载；通过 Cordis service injection 获取 Workspace/Session 相关服务，提供 Workspace 绑定及手工编辑保存接口。Agent 文件操作由 DSH 原生会话提供。
 - **Client package** 声明 `dsh.client`（Web）并导出 `./client`。浏览器经 Host 传输访问 Studio API，并通过注入的 Slots 服务注册 `sidebar.panellist` 项与 root `main` keyed slot 内容。两者使用同一个稳定 id `dsh-skill-studio`。
-- **Bundle package** `dsh-skill-studio` 依赖 Host/Client 两包，在 `package.json` 声明 `dsh.bundle`，由 `cordis.patch.yml` 组合并挂载两者。依赖以 manifest 和 patch 表达；Cordis activation 以服务注入为准。POC 验证外部 Bundle 能否在固定版 Web Profile 被发现并加载。
+- **唯一 Bundle package** `@odango-chan/dsh-skill-studio` 通过 `package.json` 的 `.` 与 `./client` 入口分别暴露 Host / Client，并在同一 `cordis.patch.yml` 中注册 SKILL Studio 与 CA Agent Preset。产物位于 `lib/`，`ca-skill-author` 随包提供；不依赖第二套独立 Host / Client 包。Cordis activation 以服务注入为准，固定版 Web Profile 安装验收继续覆盖。
 - 建立插件启停、卸载和错误诊断的最小验证。
 
 ## 非目标
