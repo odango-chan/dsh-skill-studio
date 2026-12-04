@@ -3,7 +3,7 @@
 	"displayName": "SKILL Studio",
 	"description": "A minimal SKILL Studio extension proof of concept for VS Code Desktop and VS Code for the Web.",
 	"publisher": "odango-chan",
-	"version": "0.1.2",
+	"version": "0.1.3",
 	"engines": {
 		"vscode": "^1.91.0"
 	},
@@ -66,8 +66,8 @@
 		}
 	},
 	"scripts": {
-		"build:web": "esbuild extension.js --bundle --platform=browser --format=cjs --target=es2022 --external:vscode --outfile=dist/web/extension.js",
-		"build:node": "esbuild extension.js --bundle --platform=node --format=cjs --target=node20 --external:vscode --outfile=dist/node/extension.js",
+		"build:web": "esbuild extension.js --bundle --platform=browser --format=cjs --target=es2022 --external:vscode --define:__SKILL_STUDIO_ENTRY_KIND__='web' --outfile=dist/web/extension.js",
+		"build:node": "esbuild extension.js --bundle --platform=node --format=cjs --target=node20 --external:vscode --define:__SKILL_STUDIO_ENTRY_KIND__='node' --outfile=dist/node/extension.js",
 		"build": "npm run build:web && npm run build:node",
 		"build:test": "esbuild test/suite/index.js --bundle --platform=browser --format=cjs --external:vscode --outfile=dist/web/test/suite/index.js",
 		"check": "node scripts/check-manifest.mjs",
@@ -78,7 +78,7 @@
 		"serve:sideload": "node scripts/serve-sideload.mjs"
 	},
 	"devDependencies": {
-		"@vscode/test-electron": "^2.4.1",
+		"@vscode/test-electron": "2.5.2",
 		"@vscode/test-web": "0.0.81",
 		"@vscode/vsce": "^3.6.0",
 		"esbuild": "^0.25.0",

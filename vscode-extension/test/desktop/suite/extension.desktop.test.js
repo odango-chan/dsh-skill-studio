@@ -41,10 +41,16 @@ suite("SKILL Studio on VS Code Desktop", () => {
     }
 
     const snapshot = await getStatus();
-    assert.equal(snapshot.phase, "provider-registered", JSON.stringify(snapshot));
+    // The welcome view may already be resolved if the workbench restores it, so
+    // accept any healthy pre-render phase here; phase ordering is unit-tested.
+    assert.ok(
+      ["provider-registered", "view-resolved", "html-assigned"].includes(snapshot.phase),
+      JSON.stringify(snapshot),
+    );
     assert.equal(snapshot.extensionActivated, true);
     assert.equal(snapshot.providerRegistered, true);
     assert.equal(snapshot.hostKind, "desktop-node", "Desktop must run the bundled Node entry, not a web-only fallback.");
+    assert.equal(snapshot.entryKind, "node", "The loaded bundle must be the Node entry, not the Web bundle.");
     assert.equal(snapshot.extensionVersion, packageJson.version);
     assert.equal(snapshot.vscodeVersion, vscode.version);
   });

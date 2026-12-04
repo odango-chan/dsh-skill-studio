@@ -2,6 +2,7 @@ const vscode = require("vscode");
 const {
   computeHostKind,
   createDiagnosticsState,
+  createNonce,
   updateDiagnostics,
   getDiagnosticsSnapshot,
   renderErrorHtml,
@@ -11,14 +12,12 @@ const VIEW_ID = "skillStudio.welcome";
 const VIEW_CONTAINER_COMMAND = "workbench.view.extension.skillStudio";
 const RENDER_TIMEOUT_MS = 8000;
 
-function createNonce() {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-  let nonce = "";
-  for (let index = 0; index < 32; index += 1) {
-    nonce += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
-  }
-  return nonce;
-}
+// esbuild replaces this per bundle (see build:node / build:web) so the runtime
+// diagnostics can prove *which* entry VS Code actually loaded. Without it, a
+// regression such as `main` pointing at the Web bundle would stay invisible to
+// the Desktop tests.
+const ENTRY_KIND =
+  typeof __SKILL_STUDIO_ENTRY_KIND__ !== "undefined" ? __SKILL_STUDIO_ENTRY_KIND__ : "source";
 
 function detectHostKind() {
   const uiKind = vscode.env.uiKind === vscode.UIKind.Web ? "web" : "desktop";
@@ -31,18 +30,16 @@ function errorMessage(error) {
 }
 
 class SkillStudioViewProvider {
-  constructor({ state, log, subscriptions }) {
+  constructor({ state, log }) {
     this.state = state;
     this.log = log;
-    this.subscriptions = subscriptions;
     this.webview = null;
-    this.view = null;
     this.viewDisposables = [];
     this.renderWatchdog = null;
+    this.expectingRender = false;
   }
 
   resolveWebviewView(webviewView) {
-    this.view = webviewView;
     this.webview = webviewView.webview;
     this.clearRenderWatchdog();
     this.log("view.resolve.started", {
@@ -73,9 +70,17 @@ class SkillStudioViewProvider {
     if (!message || typeof message.type !== "string") return;
 
     if (message.type === "rendered") {
+      // A late `rendered` from the previous page must not mask an error page
+      // that the watchdog already installed.
+      if (!this.expectingRender) {
+        this.log("view.rendered.ignored", { lastError: this.state.lastError });
+        return;
+      }
+      this.expectingRender = false;
       this.clearRenderWatchdog();
       this.log("view.rendered", { rendered: true, lastError: null });
     } else if (message.type === "render-error") {
+      this.expectingRender = false;
       this.fail(new Error(message.message || "Unknown Webview script error"));
     } else if (message.type === "retry") {
       void this.retry();
@@ -86,7 +91,7 @@ class SkillStudioViewProvider {
     this.clearRenderWatchdog();
     this.disposeViewListeners();
     this.webview = null;
-    this.view = null;
+    this.expectingRender = false;
     this.log("view.disposed", {
       viewResolved: false,
       htmlAssigned: false,
@@ -108,6 +113,7 @@ class SkillStudioViewProvider {
 
   assignHtml(event) {
     this.webview.html = this.render();
+    this.expectingRender = true;
     this.log(event, { htmlAssigned: true, rendered: false });
   }
 
@@ -199,13 +205,14 @@ class SkillStudioViewProvider {
 
   fail(error) {
     this.clearRenderWatchdog();
+    this.expectingRender = false;
     const message = errorMessage(error);
     this.log("view.error", { lastError: message, rendered: false });
 
     if (!this.webview) return;
 
     try {
-      this.webview.html = renderErrorHtml(message);
+      this.webview.html = renderErrorHtml(message, createNonce());
       this.log("view.error-page.assigned", { htmlAssigned: true });
     } catch (fallbackError) {
       this.log("view.error-page.failed", {
@@ -251,7 +258,7 @@ class SkillStudioViewProvider {
     this.clearRenderWatchdog();
     this.disposeViewListeners();
     this.webview = null;
-    this.view = null;
+    this.expectingRender = false;
   }
 }
 
@@ -272,6 +279,7 @@ function activate(context) {
   log("extension.activation.started", {
     extensionActivated: true,
     extensionVersion,
+    entryKind: ENTRY_KIND,
     hostKind,
     vscodeVersion: vscode.version,
   });
@@ -279,7 +287,6 @@ function activate(context) {
   const provider = new SkillStudioViewProvider({
     state,
     log,
-    subscriptions: context.subscriptions,
   });
   context.subscriptions.push({ dispose: () => provider.dispose() });
 

@@ -30,6 +30,7 @@ function createDiagnosticsState() {
     rendered: false,
     lastError: null,
     extensionVersion: null,
+    entryKind: null,
     hostKind: null,
     vscodeVersion: null,
     updatedAt: null,
@@ -68,26 +69,49 @@ function escapeHtml(value) {
   })[character]);
 }
 
-function renderErrorHtml(message) {
+function createNonce() {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  let nonce = "";
+  for (let index = 0; index < 32; index += 1) {
+    nonce += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
+  }
+  return nonce;
+}
+
+function renderErrorHtml(message, nonce = createNonce()) {
   const safeMessage = escapeHtml(message);
+  const csp = ["default-src 'none'", "style-src 'unsafe-inline'", `script-src 'nonce-${nonce}'`].join("; ");
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="${csp}">
   <title>SKILL Studio — Initialization Error</title>
   <style>
     body { padding: 18px; color: var(--vscode-foreground); font-family: var(--vscode-font-family); }
     h2 { color: var(--vscode-errorForeground); font-size: 15px; }
     pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--vscode-textBlockQuote-background); }
     p { color: var(--vscode-descriptionForeground); line-height: 1.5; }
+    button {
+      margin-top: 8px; padding: 4px 12px; color: var(--vscode-button-foreground);
+      background: var(--vscode-button-background); border: none; border-radius: 3px; cursor: pointer;
+    }
+    button:hover { background: var(--vscode-button-hoverBackground); }
   </style>
 </head>
 <body>
   <h2>SKILL Studio could not initialize this view</h2>
   <p>The extension is active, but the view failed while preparing its content.</p>
   <pre>${safeMessage}</pre>
-  <p>Run “SKILL Studio: Show Diagnostics” to inspect the lifecycle, or “SKILL Studio: Retry View” to try again.</p>
+  <button id="retry" type="button">Retry View</button>
+  <p>Or run “SKILL Studio: Show Diagnostics” to inspect the lifecycle and “SKILL Studio: Retry View” from the Command Palette.</p>
+  <script nonce="${nonce}">
+    const vscode = acquireVsCodeApi();
+    document.getElementById("retry").addEventListener("click", () => {
+      vscode.postMessage({ type: "retry" });
+    });
+  </script>
 </body>
 </html>`;
 }
@@ -96,6 +120,7 @@ module.exports = {
   PHASES,
   computeHostKind,
   createDiagnosticsState,
+  createNonce,
   getPhase,
   updateDiagnostics,
   getDiagnosticsSnapshot,

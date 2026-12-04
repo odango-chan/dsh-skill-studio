@@ -3,6 +3,7 @@ const packageJson = require("../../package.json");
 const {
   computeHostKind,
   createDiagnosticsState,
+  createNonce,
   updateDiagnostics,
   getDiagnosticsSnapshot,
   renderErrorHtml,
@@ -80,6 +81,19 @@ suite("SKILL Studio diagnostics", () => {
       throw new Error("The error fallback must HTML-escape error content.");
     }
   });
+
+  test("error page offers an in-view retry that reports back to the host", () => {
+    const html = renderErrorHtml("boom", "fixednonce123");
+    if (!html.includes('nonce="fixednonce123"')) {
+      throw new Error("The error page script must use the supplied CSP nonce.");
+    }
+    if (!html.includes('type: "retry"')) {
+      throw new Error("The error page Retry button must post a retry message.");
+    }
+    if (createNonce().length !== 32) {
+      throw new Error("createNonce() must produce a 32 character nonce.");
+    }
+  });
 });
 
 suite("SKILL Studio Web Extension", () => {
@@ -107,11 +121,14 @@ suite("SKILL Studio Web Extension", () => {
     }
 
     const status = await vscode.commands.executeCommand("skillStudio.status");
-    if (status.phase !== "provider-registered" || !status.extensionActivated) {
+    // The welcome view may be restored as visible before this test runs, so do
+    // not require the exact "provider-registered" phase here; phase ordering is
+    // covered by the unit test above.
+    if (!["provider-registered", "view-resolved", "html-assigned"].includes(status.phase) || !status.extensionActivated) {
       throw new Error(`Unexpected initial lifecycle status: ${JSON.stringify(status)}`);
     }
-    if (status.hostKind !== "web-worker" || status.extensionVersion !== packageJson.version) {
-      throw new Error(`Unexpected host/version diagnostics: ${JSON.stringify(status)}`);
+    if (status.hostKind !== "web-worker" || status.entryKind !== "web" || status.extensionVersion !== packageJson.version) {
+      throw new Error(`Unexpected host/entry/version diagnostics: ${JSON.stringify(status)}`);
     }
   });
 

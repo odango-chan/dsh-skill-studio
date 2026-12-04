@@ -48,7 +48,7 @@ for (const command of ["skillStudio.open", "skillStudio.status", "skillStudio.sh
   if (!manifest.contributes?.commands?.some((entry) => entry.command === command)) {
     fail(`Command ${command} is not contributed.`);
   }
-  if (!manifest.activationEvents?.includes(`onCommand:${command}`) && command !== "skillStudio.open") {
+  if (!manifest.activationEvents?.includes(`onCommand:${command}`)) {
     fail(`Activation event onCommand:${command} is missing.`);
   }
 }
@@ -56,7 +56,17 @@ if (!manifest.activationEvents?.includes("onView:skillStudio.welcome")) {
   fail("Activation event onView:skillStudio.welcome is missing.");
 }
 
-for (const [label, entry] of [["Node", NODE_ENTRY], ["Web", WEB_ENTRY]]) {
+// esbuild replaces the define in the non-minified bundle as `true ? "node" :
+// "source"`, so the bundled entry kind is visible without executing the code.
+const ENTRY_MARKERS = {
+  node: 'true ? "node" : "source"',
+  web: 'true ? "web" : "source"',
+};
+
+for (const [label, entry, kind] of [
+  ["Node", NODE_ENTRY, "node"],
+  ["Web", WEB_ENTRY, "web"],
+]) {
   const entryPath = resolve(root, entry);
   await access(entryPath).catch(() => fail(`The bundled ${label} entry ${entry} does not exist. Run "npm run build".`));
   const { size } = await stat(entryPath);
@@ -65,12 +75,33 @@ for (const [label, entry] of [["Node", NODE_ENTRY], ["Web", WEB_ENTRY]]) {
   for (const marker of ["skillStudio.welcome", "provider.registered", "extension.activation.started"]) {
     if (!bundle.includes(marker)) fail(`The ${label} bundle ${entry} is missing the "${marker}" marker.`);
   }
+  if (!bundle.includes(ENTRY_MARKERS[kind])) {
+    fail(
+      `The ${label} bundle ${entry} is missing its "${ENTRY_MARKERS[kind]}" build marker; check the esbuild --define flag.`,
+    );
+  }
+  for (const [otherKind, marker] of Object.entries(ENTRY_MARKERS)) {
+    if (otherKind !== kind && bundle.includes(marker)) {
+      fail(`The ${label} bundle ${entry} was built with the ${otherKind} entry marker; the entries are swapped.`);
+    }
+  }
 }
 
 const ignoreRules = await readFile(resolve(root, ".vscodeignore"), "utf8");
-const rules = ignoreRules.split(/\r?\n/).map((line) => line.trim());
-for (const rule of ["dist/**", "dist/node/**", "dist/web/**"]) {
-  if (rules.includes(rule)) fail(`.vscodeignore must not exclude ${rule}.`);
+const rules = ignoreRules.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+for (const rule of rules) {
+  const pattern = rule.startsWith("!") ? rule.slice(1) : rule;
+  const targetsDist =
+    pattern === "dist" ||
+    pattern.startsWith("dist/") ||
+    pattern.startsWith("dist*");
+  if (!targetsDist) continue;
+  // Only the bundled test output may be excluded from the VSIX; any other
+  // dist rule risks shipping a VSIX without an entry point (e.g. "dist/node").
+  const testOutputOnly = /^dist\/[^/*]+\/test(\/|$)/.test(pattern);
+  if (!testOutputOnly) {
+    fail(`.vscodeignore must not exclude bundled entries (found rule "${rule}").`);
+  }
 }
 
 await access(resolve(root, "resources/skill-studio.svg")).catch(() => fail("The Activity Bar icon resources/skill-studio.svg is missing."));
