@@ -1,12 +1,11 @@
 /**
- * The Studio's Source tab body: a read-only CodeMirror view beside the
- * official Workspace files navigator.
+ * The Studio's Source tab body: a read-only CodeMirror view.
  *
- * The tab is a normal right-Sidebar tab type; the pane split and the official
- * Document Preview are the Sidebar's own dock/tab layout, not Studio's.
+ * The official Document Preview owns the one native Workspace files navigator.
+ * Source follows only the Preview tab occurrence tracked by Studio.
  */
 import * as React from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { fileNameOf, parseSessionFileAddress } from './file-address.ts';
 import { RefreshIcon } from './icons.tsx';
 import { createSourceEditor, type SourceEditor } from './source-editor.ts';
@@ -24,7 +23,6 @@ import {
 } from './workspace.ts';
 import { bindTranslator } from './translate.ts';
 import type {
-  RenderFactorySlot,
   Translate,
   UseResource,
   UseTabInfo,
@@ -36,7 +34,6 @@ export interface SourceTabProps {
   readonly sessionId?: string;
   readonly useTabInfo?: UseTabInfo;
   readonly useResource?: UseResource;
-  readonly renderFactorySlot?: RenderFactorySlot;
   readonly controller?: StudioController;
   readonly remote?: WorkspaceFilesRemote;
   readonly t?: Translate;
@@ -44,16 +41,17 @@ export interface SourceTabProps {
 }
 
 type SourceState =
-  | { readonly status: 'loading'; readonly path: string }
+  | { readonly status: 'loading'; readonly key: string; readonly path: string }
   | {
     readonly status: 'ready';
+    readonly key: string;
     readonly path: string;
     readonly text: string;
     readonly lineCount: number;
     readonly version: string;
     readonly truncated: boolean;
   }
-  | { readonly status: 'error'; readonly path: string; readonly message: string };
+  | { readonly status: 'error'; readonly key: string; readonly path: string; readonly message: string };
 
 /** A stable hook used when the host does not provide `useResource`. */
 const noResource: UseResource = () => ({ status: 'none' });
@@ -78,15 +76,18 @@ export function SourceTab(props: SourceTabProps): React.ReactElement {
   const controller = props.controller;
   const remote = props.remote;
 
-  const [state, setState] = useState<SourceState>({ status: 'loading', path });
+  const [state, setState] = useState<SourceState>({ status: 'loading', key: '', path });
   const [reloadToken, setReloadToken] = useState(0);
   const editorHostRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<SourceEditor | null>(null);
-  const statusRef = useRef<SourceState>(state);
-  statusRef.current = state;
+  const requestGeneration = useRef(0);
+  const requestKey = JSON.stringify([sessionId, contentId, revision, reloadToken]);
+  const visibleState: SourceState = state.key === requestKey
+    ? state
+    : { status: 'loading', key: requestKey, path };
 
-  // Mount one CodeMirror view; the tab body owns its lifetime.
-  useEffect(() => {
+  // Mount CodeMirror and clear the previous document before a new identity paints.
+  useLayoutEffect(() => {
     const host = editorHostRef.current;
     if (host === null) return undefined;
     const editor = createSourceEditor(host);
@@ -97,22 +98,31 @@ export function SourceTab(props: SourceTabProps): React.ReactElement {
     };
   }, []);
 
-  // Read the file on First paint, on a new navigation, on an external version change, and on Reload.
+  useLayoutEffect(() => {
+    setState({ status: 'loading', key: requestKey, path });
+    editorRef.current?.setDocument('', path);
+  }, [requestKey, path]);
+
+  // Every read has both an AbortSignal and a monotonically increasing identity.
+  // A late response cannot win even if a Remote implementation ignores abort.
   useEffect(() => {
+    const key = requestKey;
+    const generation = ++requestGeneration.current;
+    const abort = new AbortController();
+    const isCurrent = (): boolean => !abort.signal.aborted && requestGeneration.current === generation;
     if (sessionId === '' || path === '') {
-      setState({ status: 'error', path, message: t('ui.noAddress') });
-      return undefined;
+      setState({ status: 'error', key, path, message: t('ui.noAddress') });
+      return () => { abort.abort(); };
     }
     if (remote === undefined) {
-      setState({ status: 'error', path, message: t('ui.readFailure') });
-      return undefined;
+      setState({ status: 'error', key, path, message: t('ui.readFailure') });
+      return () => { abort.abort(); };
     }
-    const abort = new AbortController();
-    setState({ status: 'loading', path });
     void readSessionTextFile(remote, sessionId, path, abort.signal, MAX_FILE_LINES).then((file) => {
-      if (abort.signal.aborted) return;
+      if (!isCurrent()) return;
       setState({
         status: 'ready',
+        key,
         path,
         text: file.text,
         lineCount: file.lineCount,
@@ -120,17 +130,23 @@ export function SourceTab(props: SourceTabProps): React.ReactElement {
         truncated: file.truncated,
       });
     }).catch((error: unknown) => {
-      if (abort.signal.aborted) return;
-      setState({ status: 'error', path, message: errorMessage(error) });
+      if (!isCurrent()) return;
+      setState({ status: 'error', key, path, message: errorMessage(error) });
     });
-    return () => abort.abort();
-  }, [sessionId, path, revision, reloadToken, remote, t]);
+    return () => {
+      abort.abort();
+      if (requestGeneration.current === generation) requestGeneration.current += 1;
+    };
+  }, [sessionId, path, revision, reloadToken, remote, t, requestKey]);
 
-  // Give the mounted editor the loaded document.
+  const statusRef = useRef<SourceState>(visibleState);
+  statusRef.current = visibleState;
+
+  // Give CodeMirror only the document belonging to the current request identity.
   useEffect(() => {
-    if (state.status !== 'ready') return;
-    editorRef.current?.setDocument(state.text, state.path);
-  }, [state]);
+    if (visibleState.status !== 'ready') return;
+    editorRef.current?.setDocument(visibleState.text, visibleState.path);
+  }, [visibleState]);
 
   // Report the occurrence so Studio knows the pane and the presentation.
   useEffect(() => {
@@ -172,29 +188,13 @@ export function SourceTab(props: SourceTabProps): React.ReactElement {
     setReloadToken((value) => value + 1);
   }, [observedVersion]);
 
-  const openFile = useCallback((address: string): void => {
-    if (controller === undefined || sessionId === '') return;
-    void controller.navigate(sessionId, address);
-  }, [controller, sessionId]);
-
-  const navigatorToggle = typeof props.renderFactorySlot === 'function' && typeof props.useTabInfo === 'function'
-    ? props.renderFactorySlot('sidebar.files.navigator.toggle', { useTabInfo: props.useTabInfo })
-    : null;
-  const navigator = typeof props.renderFactorySlot === 'function' && typeof props.useTabInfo === 'function'
-    ? props.renderFactorySlot('sidebar.files.navigator', {
-      useTabInfo: props.useTabInfo,
-      page: false,
-      onOpen: openFile,
-    })
-    : null;
-
   const directoryEnd = path.lastIndexOf('/');
   const directory = directoryEnd < 0 ? '' : path.slice(0, directoryEnd + 1);
   const leaf = directoryEnd < 0 ? path : path.slice(directoryEnd + 1);
-  const lineLabel = state.status === 'ready' ? t('ui.lines', { count: state.lineCount }) : '';
+  const lineLabel = visibleState.status === 'ready' ? t('ui.lines', { count: visibleState.lineCount }) : '';
 
   return (
-    <div className="dss-source" data-skill-studio-source="" data-source-path={path} data-source-status={state.status}>
+    <div className="dss-source" data-skill-studio-source="" data-source-path={path} data-source-status={visibleState.status}>
       <style>{STUDIO_CSS}</style>
       <div className="dss-source-header">
         <div className="dss-source-path" title={path}>
@@ -212,26 +212,35 @@ export function SourceTab(props: SourceTabProps): React.ReactElement {
         >
           <RefreshIcon />
         </button>
-        {navigatorToggle}
+        {controller !== undefined && !fullscreen ? (
+          <button
+            type="button"
+            className="dss-button"
+            aria-label={t('ui.expandStudio')}
+            title={t('ui.expandStudio')}
+            onClick={() => { controller.enterFullscreen(sessionId); }}
+          >
+            {t('ui.expandStudio')}
+          </button>
+        ) : null}
       </div>
-      <div className="dss-source-row" data-files-navigator-row="">
+      <div className="dss-source-row">
         <div className="dss-source-body">
           <div ref={editorHostRef} className="dss-source-editor" data-skill-studio-editor="" />
-          {state.status === 'loading' ? <div className="dss-source-note">{t('ui.loadingFile', { path })}</div> : null}
-          {state.status === 'error' ? (
+          {visibleState.status === 'loading' ? <div className="dss-source-note">{t('ui.loadingFile', { path })}</div> : null}
+          {visibleState.status === 'error' ? (
             <div className="dss-source-note dss-source-error" role="alert">
               <span>{t('ui.readFailure')}</span>
-              <code>{state.message}</code>
+              <code>{visibleState.message}</code>
               <button type="button" className="dss-button" onClick={() => setReloadToken((value) => value + 1)}>
                 {t('ui.retry')}
               </button>
             </div>
           ) : null}
-          {state.status === 'ready' && state.truncated ? (
+          {visibleState.status === 'ready' && visibleState.truncated ? (
             <div className="dss-source-note">{t('ui.sourceTruncated', { limit: MAX_FILE_LINES })}</div>
           ) : null}
         </div>
-        {navigator}
       </div>
     </div>
   );
