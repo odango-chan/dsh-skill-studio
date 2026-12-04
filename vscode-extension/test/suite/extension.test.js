@@ -30,8 +30,8 @@ suite("SKILL Studio Web Extension", () => {
     }
 
     const status = await vscode.commands.executeCommand("skillStudio.status");
-    if (status !== "view-ready") {
-      throw new Error("SKILL Studio Webview View was not resolved by VS Code.");
+    if (status !== "ready") {
+      throw new Error("SKILL Studio extension status is not ready.");
     }
   });
 });
