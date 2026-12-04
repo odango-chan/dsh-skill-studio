@@ -1,7 +1,7 @@
 /** Inline SVG glyphs for Studio chrome; DSH owns file/folder glyphs in the tree. */
 import * as React from 'react';
 
-/** The shared Studio mark: two panels, a source prompt, and preview lines. */
+/** A compact, host-aligned file/code mark (same geometry as icon.svg). */
 export function StudioMark(props: { readonly size?: number; readonly className?: string }): React.ReactElement {
   const size = props.size ?? 20;
   return React.createElement('svg', {
@@ -19,8 +19,8 @@ export function StudioMark(props: { readonly size?: number; readonly className?:
     strokeLinecap: 'round',
     strokeLinejoin: 'round',
   },
-  React.createElement('rect', { x: 2.5, y: 4, width: 19, height: 16, rx: 3 }),
-  React.createElement('path', { d: 'M12.5 4v16M6 9l2.5 2.5L6 14M16 10h2M16 14h2' })));
+  React.createElement('path', { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z' }),
+  React.createElement('path', { d: 'M14 2v6h6M10 13l-2 2 2 2M14 13l2 2-2 2' })));
 }
 
 function icon(paths: readonly string[], size = 16): React.ReactElement {
