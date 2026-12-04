@@ -13,7 +13,7 @@
   "extensionKind": [
     "ui"
   ],
-  "browser": "./extension.js",
+  "browser": "./dist/web/extension.js",
   "activationEvents": [
     "onCommand:skillStudio.open",
     "onView:skillStudio.welcome"
@@ -49,11 +49,13 @@
     }
   },
   "scripts": {
+    "build:web": "esbuild extension.js --bundle --platform=browser --format=cjs --target=es2022 --external:vscode --outfile=dist/web/extension.js",
     "build:test": "esbuild test/suite/index.js --bundle --platform=browser --format=cjs --external:vscode --outfile=dist/web/test/suite/index.js",
-    "test:web": "npm run check && npm run build:test && vscode-test-web --browserType=chromium --extensionDevelopmentPath=. --extensionTestsPath=./dist/web/test/suite/index.js --headless",
+    "check": "node scripts/check-manifest.mjs",
+    "test:web": "npm run build:web && npm run check && npm run build:test && vscode-test-web --browserType=chromium --extensionDevelopmentPath=. --extensionTestsPath=./dist/web/test/suite/index.js --headless",
+    "vscode:prepublish": "npm run build:web",
     "package:vsix": "vsce package",
-    "serve:sideload": "node scripts/serve-sideload.mjs",
-    "check": "node scripts/check-manifest.mjs"
+    "serve:sideload": "node scripts/serve-sideload.mjs"
   },
   "devDependencies": {
     "@vscode/test-web": "0.0.81",
