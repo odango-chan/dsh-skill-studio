@@ -1,8 +1,10 @@
 # SR-003：Python / Skill 语言服务
 
-> 版本：0.1.1 · 状态：DRAFT · 创建日期：2026-12-02  
+> 版本：0.1.2 · 状态：DRAFT · 创建日期：2026-12-02  
 > 上游 IR：IR-002、IR-005 · 设计依据：总体架构 §4  
 > 目标仓：odango-chan/dsh-skill-studio
+
+功能设计见[F05 Language Services](../FD/F05%20Language%20Services.md)、[F04 CA Mode Authoring System](../FD/F04%20CA%20Mode%20Authoring%20System.md)。
 
 ## 目标
 提供基于标准 Python Language Server 和编辑器语言服务的语法、类型、补全、跳转与诊断，不建设自有 Python Parser/Compiler。
@@ -40,3 +42,4 @@
 |---|---|---|---|---|---|---|
 | 2026-12-02 | 0.1.0 | GPT-6.2（ChatGPT） | 全文 | 建立初始需求与 AC | 新仓初始化 | IR-002、IR-005；Issue #1 |
 | 2026-12-02 | 0.1.1 | Codex | 编辑器接入、AC | 补齐 editor LSP 进程、传输、缓冲同步 | 区分 Agent 导航工具 | PR #2；P2-05、P2-07 |
+| 2026-12-03 | 0.1.2 | Codex | 功能设计追踪 | 按一级功能回链对应设计 | 与功能树编号及名称一致 | PR #7 |

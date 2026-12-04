@@ -1,8 +1,10 @@
 # SR-008：Package 导入导出与示例
 
-> 版本：0.1.0 · 状态：DRAFT · 创建日期：2026-12-02  
+> 版本：0.1.2 · 状态：DRAFT · 创建日期：2026-12-02  
 > 上游 IR：IR-002、IR-007 · 设计依据：总体架构 §3、旧 Studio 功能迁移盘点  
 > 目标仓：odango-chan/dsh-skill-studio
+
+功能设计见[F07 Package Lifecycle](../FD/F07%20Package%20Lifecycle.md)、[F04 CA Mode Authoring System](../FD/F04%20CA%20Mode%20Authoring%20System.md)。
 
 ## 目标
 让 Python-native Skill Package 可以创建、导入、导出和跨 Workspace 搬运，并提供真实可打开的示例。
@@ -23,6 +25,7 @@
 - AC-008-03：导出后文件路径、文本内容和二进制资源完整。
 - AC-008-04：模板只包含最小必需文件，不生成无意义空目录。
 - AC-008-05：file-transfer 示例可打开，且测试/Runtime 状态如实标记。
+- AC-008-06：导出包含业务 Markdown 与导入 Schema 的包，在新 Workspace 重新导入后，正文链接和选定 Schema 依赖仍解析到相同版本及内容；外部依赖缺失时给出定位。单独导入资料见 F04.02、AC-010-13。
 
 ## 依赖
 SR-002 Workspace；Python-native Skill Package 规范。
@@ -34,3 +37,5 @@ SR-002 Workspace；Python-native Skill Package 规范。
 | 日期 | 版本 | 修订者/模型 | 章节 | 修改 | 原因 | 关联 |
 |---|---|---|---|---|---|---|
 | 2026-12-02 | 0.1.0 | GPT-6.2（ChatGPT） | 全文 | 建立 Package 可移植需求 | 避免 Skill 被锁死在 DSH Workspace | IR-002、IR-007；Issue #1 |
+| 2026-12-03 | 0.1.1 | Codex | CA Mode | 补充资料移交验收条件 | 支持跨模型交付和资料导入 | IR-008、SR-008～010 |
+| 2026-12-03 | 0.1.2 | Codex | 功能设计追踪 | 按一级功能回链对应设计 | 与功能树编号及名称一致 | PR #7 |

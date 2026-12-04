@@ -13,7 +13,7 @@
 
 ## 功能级详细设计（FD）
 
-CA 模式的功能详细设计见 [FD 总索引](FD/FD%20总索引.md)，包括需求理解、SKILL.md 生成、Python Procedure、公共知识、Prompt Library、CA 工具、验证修复和语言格式选择。FD 位于 IR 与 SR 之间；本轮新增 IR-008、SR-009 和 SR-010。
+CA 模式的功能详细设计见 [F04 CA Mode Authoring System](FD/F04%20CA%20Mode%20Authoring%20System.md)，包括需求理解、SKILL.md 生成、Python Procedure、公共知识、Prompt Library、CA 工具、验证修复和语言格式选择。FD 位于 IR 与 SR 之间；本轮新增 IR-008、SR-009 和 SR-010。
 
 ## 需求与治理
 

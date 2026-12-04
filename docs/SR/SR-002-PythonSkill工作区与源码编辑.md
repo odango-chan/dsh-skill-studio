@@ -1,8 +1,10 @@
 # SR-002：Python Skill Workspace 与 Source-first 编辑
 
-> 版本：0.1.5 · 状态：DRAFT · 创建日期：2026-12-02  
+> 版本：0.1.6 · 状态：DRAFT · 创建日期：2026-12-02  
 > 上游 IR：IR-002 · 设计依据：总体架构 §3；旧 Studio 功能迁移盘点  
 > 目标仓：odango-chan/dsh-skill-studio
+
+功能设计见[F01 Workspace & Skill Explorer](../FD/F01%20Workspace%20%26%20Skill%20Explorer.md)、[F02 Source Workbench](../FD/F02%20Source%20Workbench.md)、[F03 Preview & Inspector](../FD/F03%20Preview%20%26%20Inspector.md)、[F04 CA Mode Authoring System](../FD/F04%20CA%20Mode%20Authoring%20System.md)。
 
 ## 目标
 为 Python-native Skill 提供真实文件 Workspace 和 Source-first 编辑体验，`SKILL.md` 与 `scripts/*.py` 是权威源码。
@@ -58,3 +60,4 @@ DSH Workspace/Session 与只读 workspace-files API、DSH Host 文件后端及 f
 | 2026-12-02 | 0.1.3 | Codex | Workspace、AC | 区分手工保存与 Agent 的 DSH 原生编辑 | 复用 DSH 原生修改与审阅，源码为唯一编辑入口 | PR #2 |
 | 2026-12-02 | 0.1.4 | Codex | Workspace、AC | 将工作区绑定与 Profile 技能发现配置对齐 | 防止切换会话后继续发现上一个 Workspace 的 Skill | PR #2 |
 | 2026-12-03 | 0.1.5 | GPT-6.2 | POC 证据 | 回填 Workspace Skill 发现和只读浏览的实现范围，明确编辑未实现 | 区分浏览 POC 与 Source Editor 验收 | PR #5；Run #47063200785 |
+| 2026-12-03 | 0.1.6 | Codex | 功能设计追踪 | 按一级功能回链对应设计 | 与功能树编号及名称一致 | PR #7 |

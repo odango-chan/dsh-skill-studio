@@ -39,7 +39,7 @@ PR #5 的最终 PR Head 89fb9b7fd882c9dad477232d7955e039896794f7 对应工作流
 
 - DSH 拥有 Agent、Session、Workspace、原生工具、权限审批、Chat、Agent Preset 和插件生命周期。
 - Studio 拥有 Skill Explorer、源码工作区、Preview、语言服务集成、诊断展示、Package 导入导出和示例体验。
-- CA 模式使用 DSH 原生 Agent Preset 与作者知识、任务提示词和语义工具，目标是从少量提示词生成规范 SKILL.md，并按需生成、验证和维护 Python Procedure；详细设计见 FD-001～FD-009。
+- CA 模式使用 DSH 原生 Agent Preset 与作者知识、任务提示词和语义工具，目标是从少量提示词生成规范 SKILL.md，并按需生成、验证和维护 Python Procedure；详细设计见 F04。
 - 动态执行按本次请求生成临时 Python；确定性执行直接运行已验证的持久 Procedure；将临时实现固化为 Procedure 是独立的用户确认操作。
 - Source 是唯一可编辑真源；Preview 是只读派生视图。
 - Studio 主编辑区固定为左 Source、右 Preview 两栏；Workspace Explorer 和 Agent Chat 使用 DSH 原生侧栏，不增加第三个 Studio 编辑栏。

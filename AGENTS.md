@@ -28,8 +28,8 @@ Python-native convention 与 CA-SL 1.6.0 静态 DAG 是不同作者模型。不�
 ## 3. 功能设计与追踪
 
 - IR 表达用户问题和产品意图；FD 是功能级详细设计；SR 是可实施、可验收需求。新增重要功能先完成 IR → FD → SR 追踪，不直接从架构文档跳到零散 SR。
-- CA Mode 作者功能以 [FD 总索引](docs/FD/FD%20总索引.md) 为详细设计入口；IR-008、SR-009、SR-010 定义需求追踪。
-- Markdown / Python / YAML / JSON Schema / TypeScript 的职责遵循 FD-009；不得为了格式统一发明新 DSL。
+- 每个一级功能对应一篇与功能树同编号、同名称的 FD。子功能沿用树中编号作为章节。CA Mode 作者功能以 [F04 CA Mode Authoring System](docs/FD/F04%20CA%20Mode%20Authoring%20System.md) 为详细设计入口；IR-008、SR-009、SR-010 定义需求追踪。
+- Markdown / Python / YAML / JSON Schema / TypeScript 的职责遵循 F04；不得为了格式统一发明新 DSL。
 
 ## 4. 不做的事
 

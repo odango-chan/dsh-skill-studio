@@ -1,8 +1,10 @@
 # SR-006：诊断、测试与 Runtime 集成
 
-> 版本：0.1.3 · 状态：DRAFT · 创建日期：2026-12-02  
+> 版本：0.1.4 · 状态：DRAFT · 创建日期：2026-12-02  
 > 上游 IR：IR-005 · 设计依据：总体架构 §4、§6  
 > 目标仓：odango-chan/dsh-skill-studio
+
+功能设计见[F06 Diagnostics & Testing](../FD/F06%20Diagnostics%20%26%20Testing.md)、[F04 CA Mode Authoring System](../FD/F04%20CA%20Mode%20Authoring%20System.md)。
 
 ## 目标
 用标准 Python 工具链和真实 Runtime 验证替代自建 Compiler；分层展示诊断、测试和执行结果。
@@ -50,3 +52,4 @@ Python toolchain / pytest；ca-runtime-next 实际 Runtime/CLI/API 实现与 Tra
 | 2026-12-02 | 0.1.1 | Codex | 范围、授权、AC | 聚焦执行并定义信任和进程处理 | 明确导入与执行之间的授权边界 | PR #2；P2-07、P2-08 |
 | 2026-12-03 | 0.1.2 | GPT-6.2 | 范围、AC | 补充动态调用快照、源码版本证据和无沙箱阻塞条件 | 对齐 IR-008 / FD-004 的两种执行模式 | FD-004、FD-008；SR-009 |
 | 2026-12-03 | 0.1.3 | Codex | 范围、边界 | 明确当前动态执行阻塞及权限边界 | 对齐 FD-008、SR-005 和 SR-009 | PR #6 |
+| 2026-12-03 | 0.1.4 | Codex | 功能设计追踪 | 按一级功能回链对应设计 | 与功能树编号及名称一致 | PR #7 |

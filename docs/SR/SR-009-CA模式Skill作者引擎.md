@@ -1,9 +1,11 @@
 # SR-009：CA 模式 Skill 作者引擎
 
-> 版本：0.1.1 · 状态：DRAFT · 创建日期：2026-12-03  
-> 上游 IR：IR-008 · 设计依据：FD-001、FD-002、FD-003、FD-004、FD-008、FD-009  
+> 版本：0.1.3 · 状态：DRAFT · 创建日期：2026-12-03  
+> 上游 IR：IR-008 · 设计依据：F04  
 > 关联 SR：SR-002、SR-005、SR-006、SR-008  
 > 目标仓：odango-chan/dsh-skill-studio
+
+功能设计见[F04 CA Mode Authoring System](../FD/F04%20CA%20Mode%20Authoring%20System.md)。
 
 ## 目标
 
@@ -61,7 +63,10 @@
 - **AC-009-09：语义一致。** SKILL.md 与 Procedure 的输入、输出、前置条件、Operation、Observation、Postcondition、副作用和失败行为一致；未知事实不被猜测。
 - **AC-009-10：安全和审批。** 文件写入、命令执行和 Python 运行均经过 DSH 原生授权；不宣称未存在的 OS 沙箱。
 - **AC-009-11：交付报告。** 用户能区分 SKILL.md 已生成、动态代码本次运行、Procedure 已测试和 Runtime 已验证等不同结果。
-- **AC-009-12：可用状态。** 用户能按 [FD-008](../FD/FD-008-验证修复与交付证据.md) 区分 AUTHORING_READY、DYNAMIC_EXECUTION_READY 和 DETERMINISTIC_READY，并看到各自的证据或阻塞。
+- **AC-009-12：可用状态。** 用户能按 [F04 CA Mode Authoring System](../FD/F04%20CA%20Mode%20Authoring%20System.md) 区分 AUTHORING_READY、DYNAMIC_EXECUTION_READY 和 DETERMINISTIC_READY，并看到各自的证据或阻塞。
+- AC-009-13：按 F04 的 MAS 案例，在普通 Preset 的干净会话换模型，从随包资料和固定契约生成候选；用独立案例检查业务结果并记录缺失绑定。
+
+- AC-009-14：以 Bundle 身份核对作者 Skill 的来源、版本与实际正文；项目同名时仍加载正确来源，包缺失时停止并提示。
 
 ## 依赖
 
@@ -85,7 +90,7 @@
 
 ## 证据
 
-设计 PR：[PR #6](https://github.com/odango-chan/dsh-skill-studio/pull/6)。设计依据：FD-001～FD-004、FD-008、FD-009；实现 Issue / PR / Commit 未创建；全部 AC 为 NOT_RUN；SR 状态保持 DRAFT。
+设计 PR：[PR #6](https://github.com/odango-chan/dsh-skill-studio/pull/6)。设计依据：F04；实现 Issue / PR / Commit 未创建；全部 AC 为 NOT_RUN；SR 状态保持 DRAFT。
 
 ## 修订记录
 
@@ -93,3 +98,5 @@
 |---|---|---|---|---|
 | 2026-12-03 | 0.1.0 | 建立 CA 模式 Skill 作者引擎需求和验收条件 | 将少量提示词生成可用 Skill 定义为核心产品能力 | IR-008；FD-001～FD-009 |
 | 2026-12-03 | 0.1.1 | 明确动态阻塞、晋级审批和就绪判据 | 对齐 FD-004、FD-008 和 SR-006 | PR #6 |
+| 2026-12-03 | 0.1.2 | 补充资料移交验收条件 | 支持跨模型交付和资料导入 | IR-008、SR-008～010 |
+| 2026-12-03 | 0.1.3 | 按一级功能回链对应设计 | 与功能树编号及名称一致 | PR #7 |
