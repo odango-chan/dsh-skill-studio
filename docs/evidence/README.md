@@ -24,8 +24,9 @@ Worker preview and verifies:
 
 The Client workflow runs typecheck, unit tests, Bundle build and Client-envelope
 inspection. New unit tests cover Preview tab ownership, preservation of ordinary
-user text tabs, no fallback to the last text tab, and Source request identity /
-stale-response ordering.
+user text tabs, no fallback to the last text tab, Source request identity /
+stale-response ordering, and restoration of the exact Preview occurrence after
+a page reload.
 
 The updated `tools/browser/native-evidence.mjs` and
 `tools/browser/native-lifecycle.mjs` scripts add the same explicit-fullscreen
