@@ -77,8 +77,8 @@ vscode.dev 的开发 Sideload 不是从本地文件选择 VSIX，而是从一个
 
 用户实测第一版 VSIX 时，Activity Bar 图标出现，但视图一直处于加载状态。复核发现此前测试覆盖不足，并有两个打包问题：
 
-1. `browser` 曾直接指向 CommonJS 源码 `extension.js`，没有按 VS Code Web Extension 的 Web Worker 目标打包。
-2. `.vscodeignore` 导入 `.gitignore`，而后者排除了整个 `dist/`，会把新生成的 Web bundle 从 VSIX 中排除。
+1. `browser` 曾直接指向 CommonJS 源码 `extension.js`，没有按 VS Code Web Extension 的 Web Worker 目标打包；这是当前优先排查的加载问题。
+2. 原 `.vscodeignore` 中存在 `dist/**` 规则。改用浏览器 bundle 后，这条规则会把 `dist/web/extension.js` 排除在 VSIX 之外，因此必须同步修正。
 
 修复措施：
 
