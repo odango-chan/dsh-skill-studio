@@ -28,13 +28,58 @@ const TEXT_KIND = 'text';
 export const FOCUS_SOURCE_EVENT = 'dsh-skill-studio:focus-source';
 
 /** The Studio's own source tab occurrence in one Session. */
-interface StudioLayout {
+export interface StudioLayout {
   sourceTab: string;
   sourceAddress: string;
   sourcePane?: string;
   previewTab?: string;
   previewPane?: string;
   syncing: boolean;
+}
+
+const STUDIO_LAYOUT_STORAGE_PREFIX = 'dsh.skill-studio.layout.v1.';
+
+/** Restore only tab IDs that still exist with the expected DSH tab kinds. */
+export function restoreStudioLayout(
+  raw: string | null,
+  sessionId: string,
+  openTabs: readonly SidebarRightOpenTab[],
+): StudioLayout | undefined {
+  if (raw === null) return undefined;
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (typeof value !== 'object' || value === null) return undefined;
+    const stored = value as Record<string, unknown>;
+    if (typeof stored.sourceTab !== 'string') return undefined;
+    const source = openTabs.find((tab) => tab.sessionId === sessionId
+      && tab.tabId === stored.sourceTab && tab.kind === SOURCE_KIND);
+    if (source === undefined) return undefined;
+    const preview = typeof stored.previewTab === 'string'
+      ? openTabs.find((tab) => tab.sessionId === sessionId
+        && tab.tabId === stored.previewTab && tab.kind === TEXT_KIND)
+      : undefined;
+    return {
+      sourceTab: source.tabId,
+      sourceAddress: source.contentId,
+      ...(typeof stored.sourcePane === 'string' ? { sourcePane: stored.sourcePane } : {}),
+      ...(preview === undefined ? {} : { previewTab: preview.tabId }),
+      ...(typeof stored.previewPane === 'string' ? { previewPane: stored.previewPane } : {}),
+      syncing: false,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Persist only Studio-owned occurrence IDs and their native pane hints, never file contents. */
+export function serializeStudioLayout(layout: StudioLayout): string {
+  return JSON.stringify({
+    sourceTab: layout.sourceTab,
+    sourceAddress: layout.sourceAddress,
+    sourcePane: layout.sourcePane,
+    previewTab: layout.previewTab,
+    previewPane: layout.previewPane,
+  });
 }
 
 /** What the source tab reports once it is mounted and on every presentation change. */
@@ -161,7 +206,11 @@ export class StudioController {
       // The native right Sidebar only mounts while the Conversation fills the main column.
       this.ctx.layout.selectPanel(null);
       if (!await this.waitForMounted(sessionId)) throw new Error(this.t('error.sessionNotShown'));
-      const existing = this.findSourceTab(sessionId);
+      const restored = this.restoreLayout(sessionId);
+      if (restored !== undefined) this.layouts.set(sessionId, restored);
+      const existing = restored === undefined
+        ? this.findSourceTab(sessionId)
+        : this.openTabs(sessionId).find((tab) => tab.tabId === restored.sourceTab && tab.kind === SOURCE_KIND);
       if (existing !== undefined) {
         if (!this.layouts.has(sessionId)) {
           const layout: StudioLayout = {
@@ -175,6 +224,7 @@ export class StudioController {
             : await this.waitForSourceReport(sessionId, existing.tabId);
           if (report?.tabId === existing.tabId) layout.sourcePane = report.paneId;
           this.layouts.set(sessionId, layout);
+          this.persistLayout(sessionId, layout);
         }
         await this.navigate(sessionId, address);
         status('opened', '');
@@ -192,6 +242,7 @@ export class StudioController {
         layout.sourcePane = report.paneId;
         this.reports.set(sessionId, report);
       }
+      this.persistLayout(sessionId, layout);
       await this.ensurePreview(sessionId, address);
       status('opened', '');
     } catch (error) {
@@ -253,6 +304,7 @@ export class StudioController {
       // Preview ownership is independent: never replace an unrelated text tab.
       await this.ensurePreview(sessionId, address);
       layout.sourceAddress = address;
+      this.persistLayout(sessionId, layout);
     } finally {
       layout.syncing = false;
     }
@@ -266,6 +318,11 @@ export class StudioController {
   reportSource(sessionId: string, report: SourceReport): void {
     if (this.disposed) return;
     this.reports.set(sessionId, report);
+    const layout = this.layouts.get(sessionId);
+    if (layout?.sourceTab === report.tabId) {
+      layout.sourcePane = report.paneId;
+      this.persistLayout(sessionId, layout);
+    }
     const waiters = this.pendingReports.get(sessionId);
     if (waiters === undefined) return;
     this.pendingReports.delete(sessionId);
@@ -362,6 +419,7 @@ export class StudioController {
     if (owned !== undefined) {
       await this.openWithRetry(address, { kind: TEXT_KIND, replaceTab: owned.tabId });
       layout.previewTab = owned.tabId;
+      this.persistLayout(sessionId, layout);
       return;
     }
 
@@ -391,6 +449,7 @@ export class StudioController {
       .find((tab) => tab.kind === TEXT_KIND && tab.contentId === address);
     if (created === undefined) throw new Error(this.t('error.previewTabMissing'));
     layout.previewTab = created.tabId;
+    this.persistLayout(sessionId, layout);
   }
 
   /** Follow navigation from the Studio-owned official Preview tab (native file tree or line reference). */
@@ -402,6 +461,7 @@ export class StudioController {
       const present = new Set(open.map((tab) => tab.tabId));
       if (!present.has(layout.sourceTab)) {
         this.layouts.delete(sessionId);
+        this.forgetLayout(sessionId);
         continue;
       }
       // Only the Preview occurrence created/tracked by this Studio may drive Source.
@@ -410,6 +470,7 @@ export class StudioController {
         : open.find((tab) => tab.tabId === layout.previewTab && tab.kind === TEXT_KIND);
       if (preview === undefined) {
         layout.previewTab = undefined;
+        this.persistLayout(sessionId, layout);
         continue;
       }
       if (preview.contentId === layout.sourceAddress) continue;
@@ -420,11 +481,47 @@ export class StudioController {
         const source = this.findSourceTab(sessionId);
         if (source !== undefined) layout.sourceTab = source.tabId;
         layout.sourceAddress = preview.contentId;
+        this.persistLayout(sessionId, layout);
       } catch {
         // A transient failure leaves the two panes as they are; the next open retries.
       } finally {
         layout.syncing = false;
       }
+    }
+  }
+
+  private storageKey(sessionId: string): string {
+    return STUDIO_LAYOUT_STORAGE_PREFIX + encodeURIComponent(sessionId);
+  }
+
+  private restoreLayout(sessionId: string): StudioLayout | undefined {
+    if (typeof window === 'undefined') return undefined;
+    try {
+      return restoreStudioLayout(
+        window.localStorage.getItem(this.storageKey(sessionId)),
+        sessionId,
+        this.openTabs(sessionId),
+      );
+    } catch {
+      return undefined;
+    }
+  }
+
+  private persistLayout(sessionId: string, layout: StudioLayout): void {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(this.storageKey(sessionId), serializeStudioLayout(layout));
+    } catch {
+      // Storage can be unavailable in a restricted profile; the in-memory layout still works.
+    }
+  }
+
+  private forgetLayout(sessionId: string): void {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.removeItem(this.storageKey(sessionId));
+    } catch {
+      // The Session's native tabs remain usable even when storage is unavailable.
     }
   }
 
