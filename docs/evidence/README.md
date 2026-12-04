@@ -16,7 +16,7 @@ used.
 | Host artifact | `dist/host.js`, SHA-256 `AE6EA01238B5FF3A7AADF95610F262CBD3484C71D0721D540BD14FDA77AC5757` |
 | Browser | Playwright 1.56.1, Chromium 141 |
 | Viewports | 1280×800 and 900×640 |
-| Product commit | `PRODUCT_COMMIT` |
+| Product commit | `c10e2a7b6ce22adce2841fb1ba03d2b3b23aa236` |
 | Design base | `ee656bc5d0bf280e797f8a9f44b21a1a8470a404` (design PR #7 branch) |
 
 ## Commands
@@ -39,6 +39,17 @@ node tools/browser/visual.mjs <printed URL> docs/evidence
 The keyless onboarding patch only sets
 `ui-settings-models.config.credentialOnboarding: false`; it does not change
 Studio or the Workspace Files service.
+
+Clean-checkout check (detached worktree at `c10e2a7`):
+
+```text
+pnpm install --frozen-lockfile   exit 0
+typecheck                         exit 0
+test                              16 passed
+build                             dist/client.js + dist/host.js
+check-client                      envelope OK, id=@odango-chan/dsh-skill-studio
+client.js SHA-256                 2BFC…D0835BA (identical to the installed build)
+```
 
 ## Results
 
