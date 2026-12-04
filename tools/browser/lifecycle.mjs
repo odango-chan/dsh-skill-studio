@@ -41,6 +41,7 @@ try {
   await confirm.getByRole('button', { name: 'Uninstall', exact: true }).click();
   await card.waitFor({ state: 'detached', timeout: 60000 });
   await panels.getByRole('button', { name: 'SKILL Studio', exact: true }).waitFor({ state: 'detached', timeout: 60000 });
+  if (await page.locator('.dss-root').count() !== 0) throw new Error('Studio panel registration survived uninstall');
   const disposed = await waitForLog('[skill-studio] Host disposed');
   if (!disposed) throw new Error('Host dispose log was not observed');
   await shot('14-lifecycle-uninstalled');
@@ -59,8 +60,18 @@ try {
   await panels.getByRole('button', { name: 'SKILL Studio', exact: true }).waitFor({ timeout: 60000 });
   const loaded = await waitForLog('[skill-studio] Host loaded');
   if (!loaded) throw new Error('Host loaded log was not observed after reinstall');
+  const workspace = page.getByRole('treeitem', { name: /dsh-skill-studio/ }).first();
+  if ((await workspace.getAttribute('aria-expanded')) !== 'true') await workspace.click();
+  await workspace.hover();
+  await page.waitForTimeout(300);
+  await page.getByRole('button', { name: /New session in dsh-skill-studio/ }).first().click();
+  await page.waitForTimeout(1200);
   await panels.getByRole('button', { name: 'SKILL Studio', exact: true }).click();
   await page.getByRole('heading', { name: 'SKILL Studio', exact: true }).waitFor({ timeout: 30000 });
+  const skill = 'poc/pages/sample/.agents/skills/ca-author-echo/SKILL.md';
+  await page.locator(`[data-skill-path="${skill}"]`).waitFor({ timeout: 30000 });
+  await page.locator(`[data-skill-path="${skill}"]`).click();
+  await page.locator(`pre[data-active-file-path="${skill}"]`).waitFor({ timeout: 30000 });
   await shot('15-lifecycle-reinstalled');
   console.log('LIFECYCLE PASSED');
 } finally {

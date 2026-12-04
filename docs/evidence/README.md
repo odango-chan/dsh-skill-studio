@@ -70,7 +70,7 @@ client.js SHA-256                 2BFC…D0835BA (identical to the installed bui
 | 12 | `12-race-last-selection-wins.png` | Read A delayed 4 s via HTTP interception; selecting B keeps B after A's late answer |
 | 13 | `13-lifecycle-installed.png` | Bundle row before uninstall |
 | 14 | `14-lifecycle-uninstalled.png` | Uninstall removes the nav entry |
-| 15 | `15-lifecycle-reinstalled.png` | Reinstall restores exactly one entry and the panel opens |
+| 15 | `15-lifecycle-reinstalled.png` | Reinstall restores exactly one entry and reopens `ca-author-echo/SKILL.md` |
 | 16 | `16-native-plugins-light.png` | Native Plugins panel in light theme for density/divider comparison |
 | 17 | `17-native-plugins-dark.png` | Native Plugins panel in dark theme |
 | 18 | `18-studio-focus-and-divider-light.png` | Keyboard focus on the divider; ArrowLeft resizes the columns |
@@ -86,6 +86,11 @@ Host lifecycle lines in the isolated web log:
 ```
 
 The last `loaded` is the reinstall.
+
+Lifecycle checks: after uninstall the nav entry detaches, no `.dss-root`
+remains, and the Host logs `disposed`; after reinstall the nav entry returns
+once, the Host logs `loaded`, and the same `ca-author-echo/SKILL.md` browse
+path opens again.
 
 ## Not run / not proven
 
