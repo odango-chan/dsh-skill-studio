@@ -214,15 +214,28 @@ test("adapter proxies HTTP with the DSH cookie and forwards no upstream Set-Cook
       token: "testtoken12345678",
     });
     try {
+      // The entry navigation is admitted once and hands back the adapter's own
+      // SameSite cookie; every later request must present it, so guessing the
+      // route URL is not enough to use the bridge.
       const index = await host.request(adapter.baseUrl);
       assert.equal(index.status, 200);
       assert.ok(index.body.includes(fake.bootMarker));
-      assert.equal(index.headers["set-cookie"], undefined, "the adapter must not leak an upstream Set-Cookie");
+      const entryCookies = index.headers["set-cookie"];
+      const entryCookie = Array.isArray(entryCookies) ? entryCookies[0] : entryCookies;
+      assert.ok(
+        !JSON.stringify(entryCookies ?? "").includes("upstream-cookie=leak"),
+        "the adapter must not leak an upstream Set-Cookie",
+      );
+      const adapterCookie = entryCookie.split(";")[0];
       assert.equal(index.headers["x-upstream"], "fake-dsh", "ordinary upstream headers must survive");
 
-      const asset = await host.request(`${adapter.baseUrl}assets/app.js`);
+      const asset = await host.request(`${adapter.origin}${adapter.prefix}/assets/app.js`, { headers: { "sec-fetch-site": "same-origin", "sec-fetch-mode": "no-cors", "sec-fetch-dest": "script" } });
       assert.equal(asset.status, 200);
       assert.ok(asset.body.includes("console.log"));
+
+      // Without the adapter cookie the same subresource is refused.
+      const unauthenticated = await host.request(`${adapter.origin}${adapter.prefix}/assets/app.js`);
+      assert.equal(unauthenticated.status, 403);
 
       // Without the adapter the same URL is refused: the adapter, not the host,
       // is what supplies the credential.
@@ -259,12 +272,18 @@ test("adapter tunnels the WebSocket upgrade to the DSH host", async () => {
     });
     try {
       const url = new URL(adapter.baseUrl);
+      // The upgrade is a same-origin request, so it must present the adapter's
+      // SameSite cookie like any other subresource.
+      const entry = await host.request(adapter.baseUrl);
+      const entryCookies = entry.headers["set-cookie"];
+      const adapterCookie = (Array.isArray(entryCookies) ? entryCookies[0] : entryCookies).split(";")[0];
       const key = crypto.randomBytes(16).toString("base64");
       const response = await new Promise((resolve, reject) => {
         const socket = net.connect(Number(url.port), "127.0.0.1", () => {
           socket.write(
             `GET ${adapter.prefix}/api/remote.mux HTTP/1.1\r\n` +
               `Host: ${url.host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +
+              `Origin: ${url.origin}\r\n` +
               `Sec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n\r\n`,
           );
         });
