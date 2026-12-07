@@ -56,6 +56,18 @@ suite("SKILL Studio diagnostics", () => {
     }
   });
 
+  test("keeps the DSH Chat lifecycle separate from the welcome view lifecycle", () => {
+    const state = createDiagnosticsState();
+    updateDiagnostics(state, { dshChatViewResolved: true, dshChatLastError: "boom" });
+    const snapshot = getDiagnosticsSnapshot(state);
+    if (snapshot.phase !== "extension-not-activated") {
+      throw new Error("A DSH Chat failure must not move the welcome view lifecycle phase.");
+    }
+    if (snapshot.dshChatViewResolved !== true || snapshot.dshChatLastError !== "boom") {
+      throw new Error(`The DSH Chat diagnostics were not recorded: ${JSON.stringify(snapshot)}`);
+    }
+  });
+
   test("detects the extension host that is actually running", () => {
     if (computeHostKind({ uiKind: "desktop", hasNodeRuntime: true }) !== "desktop-node") {
       throw new Error("A Desktop extension host with a Node runtime must be reported as desktop-node.");
@@ -114,6 +126,10 @@ suite("SKILL Studio Web Extension", () => {
       "skillStudio.status",
       "skillStudio.showDiagnostics",
       "skillStudio.retryView",
+      "skillStudio.openDshChat",
+      "skillStudio.reconnectDshChat",
+      "skillStudio.openDshChatInBrowser",
+      "skillStudio.dshChatDiagnostics",
     ]) {
       if (!commands.includes(command)) {
         throw new Error(`The ${command} command was not registered.`);
@@ -154,6 +170,30 @@ suite("SKILL Studio Web Extension", () => {
     const status = await waitForPhase((snapshot) => snapshot.phase === "rendered" || snapshot.phase === "error");
     if (status.phase !== "rendered") {
       throw new Error(`The Webview did not render again after retry: ${JSON.stringify(status)}`);
+    }
+  });
+
+  // The Web Worker host has no Node runtime: no `net`/`http`, no `$DSH_HOME`.
+  // The extension must say so instead of rendering an empty right sidebar or
+  // pretending to connect.
+  test("refuses DSH Chat with an explicit reason instead of a blank view", async () => {
+    const report = await vscode.commands.executeCommand("skillStudio.dshChatDiagnostics");
+    if (report.available !== false || report.reason !== "web-host") {
+      throw new Error(`The Web host must refuse DSH Chat explicitly: ${JSON.stringify(report)}`);
+    }
+    const opened = await vscode.commands.executeCommand("skillStudio.openDshChat");
+    if (opened.available !== false) {
+      throw new Error(`openDshChat must refuse in the Web host: ${JSON.stringify(opened)}`);
+    }
+  });
+
+  test("contributes the DSH Chat container to the Secondary Side Bar", () => {
+    const containers = packageJson.contributes.viewsContainers;
+    if (!Array.isArray(containers.secondarySidebar)) {
+      throw new Error("The extension must contribute a Secondary Side Bar container.");
+    }
+    if (!containers.secondarySidebar.some((container) => container.id === "skillStudioDshChat")) {
+      throw new Error("The DSH Chat container must live in the Secondary Side Bar.");
     }
   });
 });

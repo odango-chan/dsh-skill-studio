@@ -1,9 +1,9 @@
 {
 	"name": "skill-studio",
 	"displayName": "SKILL Studio",
-	"description": "A minimal SKILL Studio extension proof of concept for VS Code Desktop and VS Code for the Web.",
+	"description": "SKILL Studio for VS Code, with the real DeepSeek Harness Chat in the right Secondary Side Bar.",
 	"publisher": "odango-chan",
-	"version": "0.1.3",
+	"version": "0.2.0",
 	"engines": {
 		"vscode": "^1.91.0"
 	},
@@ -25,25 +25,60 @@
 		"onCommand:skillStudio.status",
 		"onCommand:skillStudio.showDiagnostics",
 		"onCommand:skillStudio.retryView",
-		"onView:skillStudio.welcome"
+		"onCommand:skillStudio.openDshChat",
+		"onCommand:skillStudio.reconnectDshChat",
+		"onCommand:skillStudio.openDshChatInBrowser",
+		"onCommand:skillStudio.dshChatDiagnostics",
+		"onCommand:skillStudio.showDshChatDiagnostics",
+		"onView:skillStudio.welcome",
+		"onView:skillStudio.dshChat"
 	],
 	"contributes": {
 		"commands": [
 			{
+				"command": "skillStudio.openDshChat",
+				"title": "Open DSH Chat",
+				"category": "SKILL Studio"
+			},
+			{
+				"command": "skillStudio.reconnectDshChat",
+				"title": "Reconnect DSH Chat",
+				"category": "SKILL Studio"
+			},
+			{
+				"command": "skillStudio.openDshChatInBrowser",
+				"title": "Open DSH in Browser",
+				"category": "SKILL Studio"
+			},
+			{
+				"command": "skillStudio.dshChatDiagnostics",
+				"title": "Show DSH Chat Diagnostics",
+				"category": "SKILL Studio"
+			},
+			{
+				"command": "skillStudio.showDshChatDiagnostics",
+				"title": "Show DSH Chat Diagnostics (view)",
+				"category": "SKILL Studio"
+			},
+			{
 				"command": "skillStudio.open",
-				"title": "Open SKILL Studio"
+				"title": "Open SKILL Studio",
+				"category": "SKILL Studio"
 			},
 			{
 				"command": "skillStudio.status",
-				"title": "SKILL Studio: Check Status"
+				"title": "Check Status",
+				"category": "SKILL Studio"
 			},
 			{
 				"command": "skillStudio.showDiagnostics",
-				"title": "SKILL Studio: Show Diagnostics"
+				"title": "Show Diagnostics",
+				"category": "SKILL Studio"
 			},
 			{
 				"command": "skillStudio.retryView",
-				"title": "SKILL Studio: Retry View"
+				"title": "Retry View",
+				"category": "SKILL Studio"
 			}
 		],
 		"viewsContainers": {
@@ -52,6 +87,13 @@
 					"id": "skillStudio",
 					"title": "SKILL Studio",
 					"icon": "resources/skill-studio.svg"
+				}
+			],
+			"secondarySidebar": [
+				{
+					"id": "skillStudioDshChat",
+					"title": "DSH Chat",
+					"icon": "resources/dsh-chat.svg"
 				}
 			]
 		},
@@ -62,15 +104,42 @@
 					"id": "skillStudio.welcome",
 					"name": "Welcome"
 				}
+			],
+			"skillStudioDshChat": [
+				{
+					"type": "webview",
+					"id": "skillStudio.dshChat",
+					"name": "DSH Chat",
+					"icon": "resources/dsh-chat.svg",
+					"contextualTitle": "DeepSeek Harness"
+				}
 			]
+		},
+		"configuration": {
+			"title": "SKILL Studio",
+			"properties": {
+				"skillStudio.dshChat.serverUrl": {
+					"type": "string",
+					"default": "",
+					"markdownDescription": "Optional launch URL printed by dsh web (http://127.0.0.1:<port>/?token=…). Leave empty to detect the local DSH host automatically, including the DSH Desktop app on an OS-assigned port."
+				},
+				"skillStudio.dshChat.adapterPort": {
+					"type": "number",
+					"default": 0,
+					"minimum": 0,
+					"maximum": 65535,
+					"markdownDescription": "Preferred loopback port for the local DSH connection bridge. `0` picks a free port. A taken port silently falls back to a free one."
+				}
+			}
 		}
 	},
 	"scripts": {
-		"build:web": "node scripts/build.mjs web",
-		"build:node": "node scripts/build.mjs node",
 		"build": "node scripts/build.mjs",
-		"build:test": "esbuild test/suite/index.js --bundle --platform=browser --format=cjs --external:vscode --outfile=dist/web/test/suite/index.js",
+		"build:node": "node scripts/build.mjs node",
+		"build:web": "node scripts/build.mjs web",
+		"build:test": "node scripts/build-tests.mjs",
 		"check": "node scripts/check-manifest.mjs",
+		"test:unit": "node test/unit/run.cjs",
 		"test:web": "npm run build && npm run check && npm run build:test && vscode-test-web --browserType=chromium --extensionDevelopmentPath=. --extensionTestsPath=./dist/web/test/suite/index.js --headless",
 		"test:desktop": "npm run build && npm run check && node scripts/run-desktop-tests.mjs",
 		"vscode:prepublish": "npm run build",
@@ -91,5 +160,8 @@
 	"bugs": {
 		"url": "https://github.com/odango-chan/dsh-skill-studio/issues"
 	},
-	"homepage": "https://github.com/odango-chan/dsh-skill-studio#readme"
+	"homepage": "https://github.com/odango-chan/dsh-skill-studio#readme",
+	"allowScripts": {
+		"esbuild@0.25.12": true
+	}
 }

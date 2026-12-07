@@ -5,3 +5,4 @@ dist/
 *.pem
 *.key
 .vscode-test/
+package-lock.json

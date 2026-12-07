@@ -1,19 +1,43 @@
-# SKILL Studio for VS Code — POC
+# SKILL Studio for VS Code
 
-This is a deliberately small VS Code extension that ships **two bundled entries**:
+SKILL Studio ships **two bundled entries** from one source tree:
 
-- `dist/node/extension.js` — the Node entry (`main`), used by VS Code Desktop's local extension host.
-- `dist/web/extension.js` — the Web Worker entry (`browser`), used by VS Code for the Web (vscode.dev, github.dev) and by `@vscode/test-web`.
-
-Both bundles are built from the same `extension.js` + `diagnostics.js` source with esbuild. The POC contributes a SKILL Studio Activity Bar container, a native Webview view, and commands to open the view, inspect lifecycle status, show diagnostics, and retry view initialization. It does not connect to DSH or CA Mode yet.
+- `dist/node/extension.js` — the Node entry (`main`), used by VS Code Desktop's local extension host. This is the entry that hosts the real DSH Chat.
+- `dist/web/extension.js` — the Web Worker entry (`browser`), used by VS Code for the Web (vscode.dev, github.dev) and by `@vscode/test-web`. It keeps the SKILL Studio welcome view and explains why DSH Chat needs the Desktop host.
 
 > **Why two entries?** Version 0.1.1 shipped only a `browser` entry *and* pinned `extensionKind: ["ui"]`. VS Code Desktop then places the extension in the local **Node** extension host (`pickRunningLocation ... [ui] => LocalProcess`), which has no `main` to load. `activate()` resolves without running any code: no Output Channel, no commands, no Webview view provider, and the sidebar spins forever. Shipping a real Node entry removed that failure mode; the Web entry is still required for vscode.dev.
 
+## What it contributes
+
+| Surface | Where | What |
+| --- | --- | --- |
+| SKILL Studio | Activity Bar | Welcome view with lifecycle diagnostics |
+| **DSH Chat** | **Secondary Side Bar (right)** | The real DSH Web UI, connected to the local DSH host |
+
+The DSH Chat pane embeds the actual DeepSeek Harness client — sessions, streaming
+replies, tool calls, approval cards and model/permission selection all behave as
+they do in a browser, because that is what runs inside the frame. The extension
+contributes the frame, host discovery, authentication and connection state; it
+does not re-implement chat.
+
+Commands (`SKILL Studio` category):
+
+- `Open DSH Chat` — focus the right sidebar and connect
+- `Reconnect DSH Chat` — re-discover the host and rebuild the connection
+- `Open DSH in Browser` — open the same host in the default browser
+- `Show DSH Chat Diagnostics` — upstream, adapter, traffic counters, last error
+- `Open SKILL Studio` / `Check Status` / `Show Diagnostics` / `Retry View` — the welcome view lifecycle
+
+Settings:
+
+- `skillStudio.dshChat.serverUrl` — optional `dsh web` launch URL; empty means auto-detect
+- `skillStudio.dshChat.adapterPort` — preferred loopback port for the connection bridge (`0` = OS-assigned)
+
 ## Requirements
 
-- Node.js 20 or newer
-- npm
-- VS Code 1.91 or newer
+- Node.js 20 or newer, npm
+- VS Code 1.91 or newer (Desktop, for DSH Chat)
+- A local DSH host: the DSH Desktop app, or `dsh web` running in a terminal
 
 ## Install dependencies and run the automated tests
 
@@ -23,6 +47,7 @@ From this directory:
 npm install
 npm run build
 npm run check
+npm run test:unit      # Node-side primitives against a fake DSH host, no DSH needed
 
 # Web host: @vscode/test-web in Chromium
 npx playwright install chromium
@@ -32,47 +57,51 @@ npm run test:web
 npm run test:desktop
 ```
 
-`test:web` verifies extension activation, provider registration, Webview resolution, HTML assignment and the Webview's own `rendered` message in the VS Code Web Worker host. `test:desktop` does the same in a real VS Code Desktop window (Node extension host), and additionally asserts `hostKind === "desktop-node"`, `extensionVersion`, Retry View, and Show Diagnostics. The desktop test is the one that catches the "wrong extension host" class of bug.
+`test:unit` covers the parts that need no Extension Host: the credential reader,
+cookie minting, header rewriting, the HTTP and WebSocket adapter, host discovery,
+and the Webview CSP contract.
+
+`test:desktop` runs in a real VS Code Desktop window (Node extension host) and
+additionally asserts the Secondary Side Bar contribution, real DSH discovery, the
+adapter serving the DSH UI, and the Webview frame reporting loaded. It passes on
+machines without a running DSH too: it then asserts the documented "not found"
+state instead of a blank frame.
 
 ## Package and install in VS Code Desktop
 
 ```sh
 npm run package:vsix
-code --install-extension .\skill-studio-0.1.3.vsix
+code --install-extension .\skill-studio-0.2.0.vsix
 ```
 
-Then reload VS Code and select the SKILL Studio icon in the Activity Bar, or run **SKILL Studio: Open SKILL Studio** from the Command Palette. If the view does not render, run **SKILL Studio: Show Diagnostics** to open the dedicated Output Channel with the lifecycle snapshot, and **SKILL Studio: Retry View** to re-inject the Webview HTML. A view that never reports `rendered` is replaced after 8 seconds by an explicit error page with its own Retry button, so the sidebar never spins forever silently.
+Reload VS Code and run **SKILL Studio: Open DSH Chat**. The DSH Chat appears in the
+right Secondary Side Bar beside the explorer and the editor. If no DSH is running,
+the view says so and offers a retry button; start the DSH Desktop app or `dsh web`
+and retry.
 
-The lifecycle status is also available programmatically from **SKILL Studio: Check Status**; it reports `extensionVersion`, `entryKind` (`node` or `web`, proving which bundle VS Code actually loaded), `hostKind` (`desktop-node`, `desktop-web-worker` or `web-worker`), `vscodeVersion`, and the current phase (`extension-activated` → `provider-registered` → `view-resolved` → `html-assigned` → `rendered`, or `error`).
+## How the DSH transport works
 
-## Test in the actual vscode.dev environment
+The DSH Web UI authenticates every request with a signed HttpOnly cookie bound to
+its own authority, and its `/api` fence refuses cross-site origins. A Webview
+(`vscode-webview://…`) is cross-site, so the extension host runs a **loopback
+adapter**: the frame points at `http://127.0.0.1:<adapter>/dsh-<token>/`, and the
+adapter adds the DSH `Host` and cookie while dropping the browser's
+`Origin`/`Referer`/`Sec-Fetch-*`. HTTP and WebSocket upgrades are forwarded
+unchanged.
 
-vscode.dev does not install a local `.vsix` by selecting a file. For development sideloading, host this extension directory over HTTPS and use **Developer: Install Extension From Location...** in vscode.dev.
-
-1. Install and trust `mkcert` on the machine running the HTTPS server.
-2. Create a localhost certificate:
-
-   ```sh
-   mkcert -install
-   mkcert localhost
-   ```
-
-3. Start the built-in static HTTPS server:
-
-   ```sh
-   SKILL_STUDIO_TLS_CERT="$HOME/localhost.pem" \
-   SKILL_STUDIO_TLS_KEY="$HOME/localhost-key.pem" \
-   npm run serve:sideload
-   ```
-
-4. Open vscode.dev, run **Developer: Install Extension From Location...**, and enter `https://localhost:5000`.
-5. Reload the window and open the SKILL Studio Activity Bar view.
-
-The HTTPS server sets CORS and Cross-Origin-Resource-Policy headers required for cross-origin extension resources. The browser must trust the local certificate. This manual step is a final sanity check; the reproducible automated browser test is `npm run test:web`.
+The adapter reads only `client-connection/browser-session.payload.secret` from
+`$DSH_HOME/.credentials.yaml`; it never logs that document, never sends it to the
+Webview and never writes it. It also drops upstream `Set-Cookie`. See
+[`../docs/poc/vscode-dsh-chat.md`](../docs/poc/vscode-dsh-chat.md) for the full
+design and acceptance record.
 
 ## Scope and known limitations
 
-- No DSH process management, DSH Web embedding, Profile selection, Workspace binding, CA Mode, or Skill file operations.
+- No IDE bridge yet: clicking a file inside DSH does not open the VS Code editor.
+- DSH Chat requires VS Code Desktop. In vscode.dev the view explains that the Web
+  extension host has no Node runtime to reach the local DSH host.
+- The adapter is a workaround for the absence of a first-class local-client
+  authorization in DSH; see the design note for the trade-off.
 - No Marketplace publication.
-- The actual vscode.dev sideload still needs a manual test on a machine with a trusted local HTTPS certificate.
-- The Node and Web bundles share one source file; they are only verified through the two automated host tests above.
+- The actual vscode.dev sideload still needs a manual test on a machine with a
+  trusted local HTTPS certificate.

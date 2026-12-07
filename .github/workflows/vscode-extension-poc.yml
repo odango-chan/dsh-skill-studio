@@ -1,16 +1,19 @@
-name: VS Code Extension POC
+name: VS Code Extension
 
 on:
   pull_request:
     paths:
       - 'vscode-extension/**'
+      - 'docs/poc/vscode-dsh-chat.md'
       - 'docs/poc/vscode-extension-poc.md'
       - '.github/workflows/vscode-extension-poc.yml'
   push:
     branches:
       - feat/vscode-extension-poc
+      - feat-vscode-dsh-chat
     paths:
       - 'vscode-extension/**'
+      - 'docs/poc/vscode-dsh-chat.md'
       - 'docs/poc/vscode-extension-poc.md'
       - '.github/workflows/vscode-extension-poc.yml'
   workflow_dispatch:
@@ -19,7 +22,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: vscode-extension-poc-${{ github.ref }}
+  group: vscode-extension-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -40,6 +43,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Build Desktop and Web bundles and verify the manifest
         run: npm run build && npm run check
+      - name: Unit tests for the DSH Chat host adapter (plain Node, no DSH needed)
+        run: npm run test:unit
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Web extension host tests (vscode-test-web + Chromium)
@@ -50,7 +55,7 @@ jobs:
         run: xvfb-run -a npm run test:desktop
       - name: Package VSIX
         run: npm run package:vsix
-      - name: Verify the VSIX ships both the Node and Web entries
+      - name: Verify the VSIX ships both entries and the DSH Chat surfaces
         run: |
           set -e
           vsix=$(ls skill-studio-*.vsix | head -n 1)
@@ -59,10 +64,11 @@ jobs:
           grep -q 'extension/dist/node/extension.js' vsix-contents.txt || { echo 'Missing Node main entry in VSIX'; exit 1; }
           grep -q 'extension/dist/web/extension.js' vsix-contents.txt || { echo 'Missing Web browser entry in VSIX'; exit 1; }
           grep -q 'extension/resources/skill-studio.svg' vsix-contents.txt || { echo 'Missing Activity Bar icon in VSIX'; exit 1; }
+          grep -q 'extension/resources/dsh-chat.svg' vsix-contents.txt || { echo 'Missing DSH Chat icon in VSIX'; exit 1; }
       - name: Upload VSIX
         uses: actions/upload-artifact@v4
         with:
-          name: skill-studio-vscode-poc-vsix
+          name: skill-studio-vscode-vsix
           path: |
             vscode-extension/*.vsix
             vscode-extension/vsix-contents.txt

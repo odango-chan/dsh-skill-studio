@@ -34,6 +34,17 @@ function createDiagnosticsState() {
     hostKind: null,
     vscodeVersion: null,
     updatedAt: null,
+    // DSH Chat lifecycle, kept separate from the welcome view lifecycle so one
+    // failing does not mask the other.
+    dshChatViewResolved: false,
+    dshChatRendered: false,
+    dshChatFrameLoaded: false,
+    dshChatConnected: false,
+    dshChatUpstream: null,
+    dshChatSource: null,
+    dshChatAdapterPort: null,
+    dshChatConnectMs: null,
+    dshChatLastError: null,
   };
 }
 
