@@ -350,20 +350,71 @@ entry keeps it.
 
 Run against a real window with the extension installed from the VSIX into an
 isolated `--user-data-dir` / `--extensions-dir`, driven by Command Palette and
-settings changes, asserting the live DSH document.
+settings changes, asserting the live DSH document. The run below used
+`skillStudio.dshChat.hostMode: "managed"`, so the official theme channel is the
+one under test.
 
-Passing checks include: one installed extension at 0.3.0 contributing both
-themes, the icon theme and the preview style; no forced theme; the companion
-shipped in the VSIX; `SKILL Studio Light` selectable and live; the DSH Chat in
-the right Secondary Side Bar with the real client rendered (composer present);
-the official bridge applying 39 tokens through `overrideTokens`; light values
-matching the VS Code theme; a live switch to dark reaching the DSH tokens with no
-reload; editor font size reaching the DSH code size; 300/400/600 px with no
-horizontal overflow; the adapter refusing unauthenticated and foreign-origin
-requests.
+| # | Check | Result |
+| --- | --- | --- |
+| 1 | one VSIX installs the whole SKILL Studio surface (0.3.0) | PASS |
+| 2 | both colour themes come from that one manifest | PASS |
+| 3 | the icon theme and Markdown style come from the same manifest | PASS |
+| 4 | the theme is selectable, never forced (`configurationDefaults` empty) | PASS |
+| 5 | the DSH theme bridge ships inside the same VSIX | PASS |
+| 6 | `SKILL Studio Light` paints the workbench (`rgb(255,255,255)`) | PASS |
+| 7 | the DSH Chat opens in the right Secondary Side Bar (477 px) | PASS |
+| 8 | the real DSH client renders with a composer (392 px) | PASS |
+| 9 | `window.__skillStudioThemeBridge` is present in the client graph | PASS |
+| 10 | appearance applies through `official-override-tokens`, 39 tokens, 0 dropped | PASS |
+| 11 | DSH light tokens carry the VS Code palette (`#ffffff` / `#20314a` / `#e1e7ef`) | PASS |
+| 12 | DSH typography follows VS Code (13 px text, 14 px code, real families) | PASS |
+| 13 | live switch to dark sets `body[data-ds-dark-theme]` with no reload | PASS |
+| 14 | DSH dark tokens carry the dark palette (`#15171b` / `#e6ebf2` / `#2c313a`) | PASS |
+| 15 | the dark theme also repaints the workbench (`rgb(21,23,27)`) | PASS |
+| 16 | `editor.fontSize` 14 → 20 changes `--dsh-code-font-size` 14 px → 16 px live | PASS |
+| 17 | no horizontal overflow at 300 / 400 / 600 px | PASS |
+| 18 | the composer survives every narrow width | PASS |
+| 19 | the DSH session survives closing and reopening the Chat (same session id) | PASS |
+| 20 | stopping and reopening starts a fresh host; the bridge loads again | PASS |
+| 21 | Explorer + editor + DSH Chat share the window (300 / 699 / 477 px) | PASS |
+| 22 | the adapter exposes a credential-free `__status` endpoint | PASS |
 
-Screenshots are written to `artifacts/vscode-unified/` (git-ignored local
-evidence) and referenced from the PR.
+Adapter boundary, attacked from **outside** the browser (a raw HTTP client, which
+is the only way to test a boundary the browser enforces):
+
+| Check | Result |
+| --- | --- |
+| a non-browser client with no secret → `403` | PASS |
+| a forged `Sec-Fetch-Site` without the secret → `403` | PASS |
+| a foreign `Origin` + `cross-site` → `403` | PASS |
+| the entry document without the one-shot token → `403` | PASS |
+| the entry document with the one-shot token → `200` | PASS |
+
+Screenshots (git-ignored local evidence, `artifacts/vscode-unified/`):
+`01-chat-light.png`, `02-chat-dark.png`, `03-narrow-300.png`,
+`04-narrow-400.png`, `05-narrow-600.png`, `06-final-three-pane.png`,
+`07-font-size-20.png`. Numeric state for light and dark is in
+`state-light.json` / `state-dark.json`; the boundary evidence is in
+`adapter-boundary.json`.
+
+### Known issue found and fixed during this acceptance
+
+The first GUI run applied no theme at all. Four independent defects were found
+by reading the live document rather than trusting logs:
+
+1. The theme agent required a `nonce` the shell never sent — every payload was
+   silently dropped. The nonce is now generated once per adapter start and shared
+   with the shell, and a rejection is reported instead of discarded.
+2. `webview.postMessage` never reaches the Webview document's `window` (measured:
+   zero `message` events). The shell therefore measures and applies the appearance
+   itself; the host only supplies the editor-font setting at render time.
+3. The adapter rewrote DSH's combined plugin URL through `URLSearchParams`, which
+   percent-encodes the `??a,b&rev=` route and breaks the client boot
+   ("client-modules: HTML did not preload …"). The raw URL is now forwarded
+   verbatim, with a regression test.
+4. The frame's own subresource loads carry no cookie (cross-site iframe), so the
+   cookie-based boundary refused the DSH client itself. The boundary is now the
+   per-start secret plus browser-authored fetch metadata.
 
 ---
 
