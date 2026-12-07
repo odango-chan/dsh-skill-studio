@@ -378,6 +378,11 @@ one under test.
 | 20 | stopping and reopening starts a fresh host; the bridge loads again | PASS |
 | 21 | Explorer + editor + DSH Chat share the window (300 / 699 / 477 px) | PASS |
 | 22 | the adapter exposes a credential-free `__status` endpoint | PASS |
+| 23 | High Contrast Dark follows: `#000000` canvas, `#ffffff` text, `#6fc3df` HC border | PASS |
+| 24 | returning to `SKILL Studio Light` restores the light frame (`#ffffff`) | PASS |
+| 25 | a real DSH agent answers inside the side bar: sent a prompt, got `SKILL_STUDIO_ACCEPTANCE_OK` back ("已完成，用时 30 秒", 1 轮 1 步, 313 tok/s) | PASS |
+| 26 | a DSH the user started is reused, not killed: adapter reported `upstream=127.0.0.1:65038 source=discovered`; the host's own `dsh web` was still listening afterwards | PASS |
+| 27 | on that reused host the official bridge is absent (`hasBridge: false`) and the shipped agent carries the colours | PASS |
 
 Adapter boundary, attacked from **outside** the browser (a raw HTTP client, which
 is the only way to test a boundary the browser enforces):
@@ -393,9 +398,21 @@ is the only way to test a boundary the browser enforces):
 Screenshots (git-ignored local evidence, `artifacts/vscode-unified/`):
 `01-chat-light.png`, `02-chat-dark.png`, `03-narrow-300.png`,
 `04-narrow-400.png`, `05-narrow-600.png`, `06-final-three-pane.png`,
-`07-font-size-20.png`. Numeric state for light and dark is in
-`state-light.json` / `state-dark.json`; the boundary evidence is in
-`adapter-boundary.json`.
+`07-font-size-20.png`, `08-high-contrast.png`, `09-real-agent-reply.png`.
+Numeric state for light and dark is in `state-light.json` / `state-dark.json`,
+the transcript of the real agent exchange is in `conversation.txt`, and the
+boundary evidence is in `adapter-boundary.json`.
+
+High Contrast Dark, measured live in the DSH document:
+
+```
+dark attribute      true
+data-ds-theme-source dark
+--dsw-alias-bg-base          #000000
+--dsw-alias-label-primary    #ffffff
+--dsw-alias-border-l1        #6fc3df   (the HC theme's contrastBorder)
+body background              rgb(0, 0, 0)
+```
 
 ### Known issue found and fixed during this acceptance
 
