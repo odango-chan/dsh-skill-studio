@@ -1,7 +1,7 @@
 # 0.4.0 主题体系整改报告（DSH Chat）
 
 - 基线：`feat/vscode-ui-round` @ `ce41386`（PR #18 / 0.4.0 UI 收敛）
-- 分支：`feat/theme-remediation`（独立 Draft PR，基于上述最新基线）
+- 分支：`feat/theme-remediation` @ `8a3f2c1`；独立 Draft PR #21（base `feat/vscode-ui-round`）
 - 日期：2026-12-08
 - 关联：Issue #19（DSH Theme 独立化方向，仅记录边界，本轮不做产品化拆分）
 
@@ -93,8 +93,9 @@ node scripts/check-manifest.mjs           # Manifest checks passed: 0.4.0 ...
 standalone 默认层、managed pair 折叠、shell 与 contract 解析等价、生成物 parity、
 DSH 0.2.2-rc.5 Token 存在性（含 `scrollbar-*` 回归断言）。
 
-CI 扩展宿主用例（`test:web` / `test:desktop`）为 GitHub Actions 的既有 job；本地环境
-无 Chromium/xvfb 依赖链，未在本机执行（详见 §8）。
+扩展宿主用例：`npm run test:web` 已在本机执行并通过（`10 passing`，含 view 生命周期、
+Web extension 激活、DSH Chat fail-closed 行为）；`test:desktop` 结果以 GitHub Actions
+`verify` job 为准（本地 Electron 测试下载/运行时间较长，见 PR #21 checks）。
 
 ## 5. 真实 GUI 验收
 
@@ -146,7 +147,7 @@ CI 扩展宿主用例（`test:web` / `test:desktop`）为 GitHub Actions 的既�
 | 独立安装/独立版本/发布未做 | 产品化 | **不阻塞**：本轮范围明确不含产品化；`--patch` 受管加载保持 |
 | 上游未定义 `separator-primary`/`fill-l1/l2` | 个别容器背景 | **不阻塞**：上游空缺，不发明 Token |
 | toast/hovercard/JSON-tree/diff/chart 保持 DSH 默认 | 语义色 | 有意保留，避免过度品牌化 |
-| `test:web`/`test:desktop` 未在本机执行 | CI 证据 | GitHub Actions 既有 job 覆盖；本报告只声明本地实际执行项 |
+| `test:web`/`test:desktop` 未全部在本机执行 | CI 证据 | `test:web` 本地 10 passing；`test:desktop` 以 PR #21 的 GitHub Actions `verify` job 为准 |
 
 **结论：不影响 0.4.0 发布。** 本轮完成的是视觉与映射整改、单一契约边界、真实 GUI 核心验收。
 

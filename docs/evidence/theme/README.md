@@ -9,6 +9,7 @@
 | 项 | 值 |
 |---|---|
 | 时间 | 2026-12-08（Asia/Shanghai） |
+| 代码 | 分支 `feat/theme-remediation`，提交 `8a3f2c1`，Draft PR #21（base `feat/vscode-ui-round`） |
 | OS | Windows 11 x64 |
 | VS Code Desktop | `1.149.0`（`fd90a6deb021003d28f232fd2199a70348aa3d28`，Electron 43.8.13） |
 | DSH | `0.2.2-rc.5`（`9c2670d3bce5275e0d1610272958121af87787bb`） |
