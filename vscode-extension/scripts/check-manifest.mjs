@@ -220,6 +220,10 @@ const NODE_MODULE_MARKERS = [
   // The theme payload contract and the companion deployment.
   "schemaVersion",
   "cordis.patch.yml",
+  // Fail-closed theme gating and the verified stop path for a restored instance.
+  "themeSyncActive",
+  "unsupported-dsh",
+  "stopped-verified",
 ];
 
 // esbuild replaces the define in the non-minified bundle as `true ? "node" :

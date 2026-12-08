@@ -47,6 +47,7 @@ const {
   createInstanceId,
   launchSecretKey,
   probeWindowsProcess,
+  processMatches,
   verifyInstance,
   workspaceKey,
 } = require("./instances.js");
@@ -229,6 +230,19 @@ class DshChatView {
     return vscode.workspace.getConfiguration("skillStudio.themeSync").get("enabled", true) !== false;
   }
 
+  /**
+   * Whether theme sync may actually be claimed.
+   *
+   * Fail closed: an unsupported DSH version or a missing/version-mismatched
+   * companion disables the sync and is reported as such, instead of painting a
+   * payload that DSH may interpret incorrectly.
+   */
+  themeSyncActive() {
+    if (!this.themeSyncEnabled()) return false;
+    if (this.compat.ok === false) return false;
+    return this.companionPatchPath() !== null;
+  }
+
   /** Whether font sizes follow VS Code. */
   followFontSize() {
     return vscode.workspace.getConfiguration("skillStudio.themeSync").get("followFontSize", true) !== false;
@@ -364,11 +378,24 @@ class DshChatView {
   pushTheme(options = {}) {
     if (!this.webview) return Promise.resolve(false);
     if (!this.themeSyncEnabled()) {
-      this.patch({ themeSyncEnabled: false });
+      this.patch({ themeSyncEnabled: false, themeSyncActive: false });
+      return Promise.resolve(false);
+    }
+    // Fail closed: without a supported DSH version and a deployed companion there
+    // is no receiver, so nothing is posted and no success is claimed.
+    if (!this.themeSyncActive()) {
+      this.patch({
+        themeSyncEnabled: true,
+        themeSyncActive: false,
+        themeCompatibility: this.compat,
+        themeSyncReason: this.themeSyncStatus().reason,
+      });
+      this.log("themeSync.inactive", { reason: this.themeSyncStatus().reason, compatibility: this.compat });
       return Promise.resolve(false);
     }
     this.patch({
       themeSyncEnabled: true,
+      themeSyncActive: true,
       themeTokens: themeSync.TOKEN_MAP.length,
       themeSchemaVersion: THEME_PAYLOAD_SCHEMA,
       themeCompatibility: this.compat,
@@ -403,7 +430,16 @@ class DshChatView {
   /** The theme channel state the UI and diagnostics report. */
   themeSyncStatus() {
     return {
-      enabled: this.themeSyncEnabled(),
+      declared: this.themeSyncEnabled(),
+      active: this.themeSyncActive(),
+      reason: !this.themeSyncEnabled()
+        ? "disabled-by-setting"
+        : this.compat.ok === false
+          ? this.compat.reason
+          : this.companionPatchPath() === null
+            ? "companion-missing"
+            : "active",
+      enabled: this.themeSyncActive(),
       channel: this.themeState.strategy,
       applied: this.themeState.applied,
       revision: this.themeState.revision,
@@ -779,7 +815,11 @@ class DshChatView {
     // stamps on its messages; otherwise every payload would be refused.
     const nonce = this.agentNonce || createNonce();
     this.agentNonce = nonce;
-    const companion = this.deployCompanion(instanceId, nonce);
+    // Fail closed: an unsupported DSH series never receives the companion, so no
+    // payload can be interpreted by an API this build was not verified against.
+    const companion = this.compat.ok === false
+      ? { ok: false, patchPath: null, version: null, reason: `unsupported-dsh:${this.compat.reason}` }
+      : this.deployCompanion(instanceId, nonce);
     this.companion = companion;
     const patchPaths = [];
     if (companion.ok && companion.patchPath) patchPaths.push(companion.patchPath);
@@ -1160,7 +1200,22 @@ class DshChatView {
 
   /** Stop the DSH host this extension started, if any. */
   async stopOwnHost() {
-    const result = await this.launchedHost.stop();
+    let result = await this.launchedHost.stop();
+    // A restored instance has no live DshHostProcess in this extension host, so
+    // "never-started" does not mean "nothing to stop": stop the recorded process
+    // only after re-verifying its identity (PID + creation time).
+    if (result.reason === "never-started" && this.record) {
+      const matched = await processMatches(this.record, { probeProcess: probeWindowsProcess });
+      if (matched) {
+        await new Promise((resolve) => {
+          const { execFile } = require("node:child_process");
+          execFile("taskkill", ["/pid", String(this.record.pid), "/T", "/F"], { windowsHide: true }, () => resolve());
+        });
+        result = { stopped: true, reason: "stopped-verified" };
+      } else {
+        result = { stopped: false, reason: "process-gone" };
+      }
+    }
     this.stopHeartbeat();
     this.log("dshChat.host.stop", result);
     if (this.record) {

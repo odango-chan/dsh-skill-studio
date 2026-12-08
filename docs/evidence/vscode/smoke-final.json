@@ -1,0 +1,36 @@
+{
+  "when": "2026-12-08T04:52:16.422Z",
+  "build": "skill-studio-0.4.0.vsix (final)",
+  "bridge": {
+    "strategy": "official-override-tokens",
+    "applied": 45,
+    "revision": 9,
+    "dropped": 0,
+    "schemaVersion": "1.0",
+    "themeKind": "light",
+    "ok": true,
+    "error": null
+  },
+  "tokens": {
+    "bgBase": "#ffffff",
+    "labelPrimary": "#20314a",
+    "borderL1": "#e1e7ef",
+    "sidebarFill": "#ffffff",
+    "brandPrimary": "#087e72",
+    "menu": "#ffffff",
+    "bubble": "#f0f6f4",
+    "codeBlock": "#edf3f9"
+  },
+  "fonts": {
+    "content": "13px",
+    "code": "14px",
+    "familyText": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
+    "familyCode": "\"Consolas\", \"Courier New\", monospace"
+  },
+  "timeOrigin": 1796705034805.5,
+  "composer": {
+    "w": 392,
+    "h": 52
+  },
+  "overflowX": false
+}

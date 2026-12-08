@@ -34,8 +34,6 @@ const WORKSPACE2 = path.join(ROOT, "workspace-two");
 // Point these at the local installations under test.
 const CODE =
   process.env.VSCODE_EXECUTABLE || "C:\\Users\\z00587616\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe";
-const CODE_CLI =
-  process.env.VSCODE_CLI || "C:\\Users\\z00587616\\AppData\\Local\\Programs\\Microsoft VS Code\\bin\\code.cmd";
 const DSH_LAUNCHER =
   process.env.DSH_LAUNCHER ||
   "C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\dsh.cmd";
@@ -855,18 +853,20 @@ STEPS.killRestart = async () => {
 };
 
 STEPS.twoWindows = async () => {
+  await ensureChatVisible();
+  await waitForChat({ bridge: false });
   const before = instanceRecords().filter((entry) => entry.state === "running");
   const beforeIds = new Set(instanceRecords().map((entry) => entry.instanceId));
-  const code = CODE_CLI;
-  const opener = spawn("cmd.exe", ["/d", "/s", "/c", `""${code}" --new-window "${WORKSPACE2}""`], {
-    detached: true,
-    stdio: "ignore",
-    windowsHide: true,
-    windowsVerbatimArguments: true,
-  });
-  opener.unref();
-  await sleep(10000);
-  const pages = (await cdp.listTargets()).filter((entry) => entry.type === "page" && (entry.url || "").startsWith("vscode-file://"));
+  // A real user action: File: New Window.
+  await palette("File: New Window", 2500);
+  const pages = [];
+  const timeout = Date.now() + 60000;
+  while (Date.now() < timeout && pages.length < 2) {
+    await sleep(2000);
+    const found = (await cdp.listTargets()).filter((entry) => entry.type === "page" && (entry.url || "").startsWith("vscode-file://"));
+    pages.length = 0;
+    pages.push(...found);
+  }
   record("two VS Code windows are open on one machine", "two workbench targets", pages.length, pages.length >= 2);
   if (pages.length < 2) return;
 
@@ -986,6 +986,8 @@ STEPS.reloadHost = async () => {
 STEPS.layout = async () => {
   writeWorkspaceSettings({ "workbench.colorTheme": "SKILL Studio Light" });
   await sleep(3000);
+  await ensureChatVisible();
+  await waitForChat({ bridge: false });
   const layout = await workbench();
   const state = await frameState();
   record(
@@ -1001,6 +1003,59 @@ STEPS.layout = async () => {
     true,
   );
   await shot("14-final-three-pane.png");
+};
+
+STEPS.stopRestored = async () => {
+  await ensureChatVisible();
+  await waitForChat();
+  const running = instanceRecords()
+    .filter((entry) => entry.state === "running")
+    .sort((left, right) => String(right.heartbeatAt).localeCompare(String(left.heartbeatAt)))[0];
+  if (!running) {
+    record("a restored/owned instance is recorded before the stop test", "an active record", null, false);
+    return;
+  }
+  await palette("SKILL Studio: Stop the DSH Instance Started by This Extension", 2500);
+  let pidGone = false;
+  const deadline = Date.now() + 30000;
+  while (Date.now() < deadline) {
+    await sleep(500);
+    try {
+      process.kill(running.pid, 0);
+    } catch {
+      pidGone = true;
+      break;
+    }
+  }
+  const recordGone = !instanceRecords().some((entry) => entry.instanceId === running.instanceId);
+  record(
+    "Stop on a restored instance stops the verified process instead of detaching it",
+    "the recorded PID is gone and the record was removed",
+    JSON.stringify({ instanceId: running.instanceId, pid: running.pid, pidGone, recordGone }),
+    pidGone && recordGone,
+  );
+  // And reopening starts a new instance.
+  await palette("SKILL Studio: Open DSH Chat", 1500);
+  let state = null;
+  const newDeadline = Date.now() + 180000;
+  while (Date.now() < newDeadline) {
+    await sleep(2000);
+    if (instanceRecords().some((entry) => entry.instanceId !== running.instanceId && entry.state === "running")) {
+      try {
+        state = await frameState();
+        if (state && state.innerWidth > 0) break;
+      } catch {
+        // frame still attaching
+      }
+    }
+  }
+  record(
+    "reopening after a verified stop starts a fresh instance",
+    "a new running record and a live frame",
+    JSON.stringify({ newIds: instanceRecords().map((entry) => entry.instanceId), innerWidth: state ? state.innerWidth : null }),
+    Boolean(state && state.innerWidth > 0) && instanceRecords().some((entry) => entry.instanceId !== running.instanceId),
+  );
+  await shot("15-stop-and-restart.png");
 };
 
 // ------------------------------------------------------------------ driver

@@ -237,8 +237,10 @@ window.__ModuleLoader__.load({
         document.documentElement.dataset.skillStudioThemeBridge = "1";
 
         const expectedNonce = config && typeof config.nonce === "string" ? config.nonce : "";
+        // The row config is not delivered to the client half on DSH 0.2.2-rc.5, so
+        // this fallback must still name the version this build was shipped with.
         const packageVersion =
-          (config && typeof config.version === "string" ? config.version : "") || "0.3.0";
+          (config && typeof config.version === "string" ? config.version : "") || "0.4.0";
         let disposeOverrides;
         let revision = 0;
         let lastPayload = null;

@@ -360,6 +360,12 @@ the first-run failures are kept visible in `first_run_failures`.
 | 20 | two windows start two instances with distinct homes/ports; closing one keeps the other | PASS |
 | 21 | extension-host reload restores the same instance | PASS |
 | 22 | final layout: Explorer + editor + DSH Chat, no second chat pane | PASS |
+| 23 | `Stop` on a restored instance stops the verified process (PID gone, record removed) and reopening starts a fresh instance | PASS |
+
+Final-build smoke: after adding the fail-closed theme gate and the verified-stop path, the committed VSIX was
+re-installed and the Chat re-checked in the real GUI — official bridge active (`official-override-tokens`,
+45 tokens, 0 dropped, schema 1.0, `themeKind: light`, revision 9), light palette through `ctx.theme`, and the
+verified stop/restart path above. Record: [`smoke-final.json`](../evidence/vscode/smoke-final.json).
 
 Pixel-level checks on every captured PNG (Pillow, full-image histograms) confirm they are real rendered
 screenshots rather than placeholders: `02-chat-light.png` is 89.8 % `#ffffff` (2 793 unique colours),

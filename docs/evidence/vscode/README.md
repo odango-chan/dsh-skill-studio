@@ -1,4 +1,4 @@
-﻿# Windows GUI acceptance evidence 鈥?SKILL Studio for VS Code 0.4.0
+# Windows GUI acceptance evidence 鈥?SKILL Studio for VS Code 0.4.0
 
 Captured 2026-12-08 on Windows 11 x64, VS Code Desktop `1.149.0`, DSH `0.2.2-rc.5`, extension
 `odango-chan.skill-studio 0.4.0` installed from `skill-studio-0.4.0.vsix` into an isolated
@@ -25,6 +25,9 @@ against the live DSH document (`window.__skillStudioThemeBridge.state`, computed
 | `12-two-windows.png` | the second VS Code window with its own instance |
 | `13-after-reload.png` | the Chat restored after an extension-host reload |
 | `14-final-three-pane.png` | Explorer + editor + DSH Chat side by side |
+| `15-stop-and-restart.png` | `Stop` on a restored instance, then a fresh instance on reopen |
+| `15-final-smoke-light.png` | the committed VSIX re-checked: official bridge active in light theme |
+| `smoke-final.json` | final-build smoke: strategy, applied tokens, revision, tokens, typography |
 | `bridge-light.json` | live bridge state: strategy `official-override-tokens`, 45 tokens, 0 dropped, revision |
 | `state-dark.json` | dark tokens + typography from the live document |
 | `state-high-contrast.json` | high-contrast tokens from the live document |
