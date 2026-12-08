@@ -9,7 +9,7 @@
 - [SR 总索引](docs/SR/SR%20总索引.md)
 - [当前 POC 与验收边界](docs/architecture/DSH-Web-POC.md)
 
-## 首版 TypeScript 客户端（只读，原生右侧栏）
+## 首版 DSH Web / Cordis TypeScript 客户端（只读，原生右侧栏）
 
 正式产品从 `packages/skill-studio` 的 TypeScript 入口开始构建；Host、TypeScript
 Client、CA Mode Agent Preset 与 `ca-skill-author` 统一在这个 Bundle 中。
@@ -64,7 +64,8 @@ pnpm typecheck && pnpm test && pnpm build
 - CA 模式使用 DSH 原生 Agent Preset 与作者知识、任务提示词和语义工具，目标是从少量提示词生成规范 SKILL.md，并按需生成、验证和维护 Python Procedure；详细设计见 F04。
 - 动态执行按本次请求生成临时 Python；确定性执行直接运行已验证的持久 Procedure；将临时实现固化为 Procedure 是独立的用户确认操作。
 - Source 是唯一可编辑真源；Preview 是只读派生视图。
-- Studio 主编辑区固定为左 Source、右 Preview 两栏；Workspace Explorer 和 Agent Chat 使用 DSH 原生侧栏，不增加第三个 Studio 编辑栏。
+- DSH Web / Cordis Client 当前使用左 Source、右官方 Document Preview 两个原生 Dock Pane；这是该宿主的布局，不推广为所有客户端的固定规则。
+- VS Code Desktop Extension 采用源码优先、按需预览：默认 Text Editor，右上角按需打开预览，布局交给 VS Code；不强制双栏、不增加第三栏。真实 DSH Chat 使用 VS Code Secondary Side Bar。
 - 不建设第二套 Agent Loop、文件系统、Diff Patch、Compiler、Runtime 或 Procedure 图形编辑器。
 
 ## 在线部署
@@ -74,7 +75,10 @@ GitHub Pages 仅用于静态 DSH Web Worker 预览和文档。完整在线产品
 ## 当前设计入口
 
 - [既有能力盘点](docs/design/00-existing-capability-inventory.md)：旧 Demo 功能、当前 POC、证据和逐项处置。
-- [产品与功能重组](docs/design/01-product-functional-reorganization.md)：产品边界、功能域、双栏交互、CA Mode 和阶段计划。
+- [产品与功能重组](docs/design/01-product-functional-reorganization.md)：产品边界、分宿主交互、CA Mode 和阶段计划。
+- [F00 DSH Platform Integration](docs/FD/F00%20DSH%20Platform%20Integration.md)：含 VS Code DSH Chat 外壳与可见性边界。
+- [F03 Preview & Inspector](docs/FD/F03%20Preview%20%26%20Inspector.md)：区分 DSH Web 官方 Document Preview 与 VS Code 按需预览。
+- 下一轮 VS Code UI/UX 任务：[Issue #15 预览交互](https://github.com/odango-chan/dsh-skill-studio/issues/15) · [Issue #16 DSH Chat 布局](https://github.com/odango-chan/dsh-skill-studio/issues/16)。
 - [功能树与需求追踪](docs/治理/功能树与需求追踪基线.md)
 - [IR / FD / SR 追踪](docs/IR/IR%20总登记册.md) · [FD 总索引](docs/FD/FD%20总索引.md) · [SR 总索引](docs/SR/SR%20总索引.md)
 - [IR / SR 总索引](docs/SR/SR%20总索引.md)
