@@ -1,4 +1,4 @@
-# DSH Theme 产品化边界与统一主题设计（0.4.0 主题整改）
+﻿# DSH Theme 产品化边界与统一主题设计（0.4.0 主题整改）
 
 - 状态：IMPLEMENTED（视觉整改）；产品化拆分：DRAFT（本轮不实施）
 - 关联：Issue #19「DSH Theme 独立化方向」、PR #18（0.4.0 UI 收敛基线）
@@ -173,7 +173,8 @@ vscode-extension/dsh-companion/contract.cjs        ← 唯一可编辑的主题�
 
 ## 8. 验证与证据
 
-- 自动化：`vscode-extension/test/unit/appearance.cjs`（61 项）+ 生成物 parity + DSH Token 证据断言。
+- 自动化：`vscode-extension/test/unit/appearance.cjs`（62 项）+ 生成物 parity + DSH Token 证据断言。
 - 真实 GUI：`docs/evidence/theme/gui/`（8 类必选场景截图 + JSON/诊断）。
 - 整改报告：`docs/evidence/theme/remediation-report.md`。
 - Token 映射：`docs/design/03-theme-token-mapping.md`。
+

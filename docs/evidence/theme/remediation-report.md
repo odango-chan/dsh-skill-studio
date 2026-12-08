@@ -1,4 +1,4 @@
-# 0.4.0 主题体系整改报告（DSH Chat）
+﻿# 0.4.0 主题体系整改报告（DSH Chat）
 
 - 基线：`feat/vscode-ui-round` @ `ce41386`（PR #18 / 0.4.0 UI 收敛）
 - 分支：`feat/theme-remediation`；独立 Draft PR #21（base `feat/vscode-ui-round`）
@@ -15,7 +15,7 @@
 - 浅色主题的蓝灰残留（次要按钮、工具栏、代码块、Preview 标签、菜单/hover、行内代码）
   已修正；深色与浅色品牌语言一致（`#087E72` 系 / `#2FB39C` 系）。
 - High Contrast 优先可读性，品牌不强制。
-- 真实 GUI 核心断言 **29/29 PASS**；单元测试 **61/61 + 2/2 suites**。
+- 真实 GUI 核心断言 **29/29 PASS**；单元测试 **62/62 + 2/2 suites**。
 
 剩余问题（不阻塞 0.4.0）：工具卡片/审批卡片的独立 GUI 截图（见 §7）、DSH 上游文案、
 独立插件发布（本轮明确不做）。
@@ -80,7 +80,7 @@ payload 1.0 的安全边界与消息校验、实例隔离/`--patch` 加载方式
 
 ```
 node test/unit/all.cjs
-  61/61 appearance tests passed
+  62/62 appearance tests passed
   2/2 suites passed
 
 node scripts/build-theme.mjs --check      # 生成物与单一真源一致
@@ -154,7 +154,7 @@ npm run test:desktop  # 8 passing（Electron extension host, VS Code 1.149.0）
 | 独立安装/独立版本/发布未做 | 产品化 | **不阻塞**：本轮范围明确不含产品化；`--patch` 受管加载保持 |
 | 上游未定义 `separator-primary`/`fill-l1/l2` | 个别容器背景 | **不阻塞**：上游空缺，不发明 Token |
 | toast/hovercard/JSON-tree/diff/chart 保持 DSH 默认 | 语义色 | 有意保留，避免过度品牌化 |
-| 本机 CI 矩阵 | 通过 | unit 61/61、`test:web` 10 passing、`test:desktop` 8 passing、build/check PASS；PR #21 的 Actions `verify` 为最终远端证据 |
+| 本机 CI 矩阵 | 通过 | unit 62/62、`test:web` 10 passing、`test:desktop` 8 passing、build/check PASS；PR #21 的 Actions `verify` 为最终远端证据 |
 
 **结论：不影响 0.4.0 发布。** 本轮完成的是视觉与映射整改、单一契约边界、真实 GUI 核心验收。
 
@@ -171,3 +171,4 @@ npm run test:desktop  # 8 passing（Electron extension host, VS Code 1.149.0）
   不使用会写 Profile 的 API。
 - 字体同步未回归：`13px/14px`、真实字体族在 GUI 中复测通过。
 - 深色品牌回归已修复并有单测 + GUI 证据（`themeSwitch`、`state-dark.json`）。
+

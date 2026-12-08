@@ -433,7 +433,7 @@ function buildThemePayload({ appearance, colors, extraTokens = {}, followFontSiz
       // brand, never VS Code's button colour (which is what used to repaint the
       // DSH brand when the user switched editor themes).
       accent: highContrast
-        ? pickColor(colors, ["button.background", "activityBarBadge.background", "focusBorder"], fallback.accent)
+        ? pickColor(colors, ["button.background", "activityBarBadge.background", "focusBorder"], fallback.foreground)
         : (appearance.dark ? contract.BRAND_PALETTE.dark.accent : contract.BRAND_PALETTE.light.accent),
     },
     fonts: followFontSize

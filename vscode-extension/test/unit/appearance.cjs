@@ -343,6 +343,18 @@ test("never forwards fonts or sizes when followFontSize is off", () => {
   assert.equal(payload.colors.canvas, sync.FALLBACK_COLORS.light.canvas);
 });
 
+test("the high-contrast payload still carries a defined diagnostic accent", () => {
+  const payload = sync.buildThemePayload({
+    appearance: appearance({}, sync.THEME_KIND.HIGH_CONTRAST_DARK),
+    // No probe ids at all: the fallbacks must still yield a CSS colour.
+    colors: {},
+  });
+  assert.equal(payload.themeKind, "high-contrast");
+  assert.equal(typeof payload.colors.accent, "string");
+  assert.notEqual(payload.colors.accent, "undefined");
+  assert.equal(sync.CONTRACT.isCssColor(payload.colors.accent), true);
+});
+
 test("the color probe reads every id the token map needs", () => {
   const expression = sync.colorProbeExpression();
   assert.ok(expression.includes("getComputedStyle"));
