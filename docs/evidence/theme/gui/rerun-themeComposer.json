@@ -1,6 +1,6 @@
 {
   "command": "themeComposer",
-  "startedAt": "2026-12-08T08:58:02.696Z",
+  "startedAt": "2026-12-08T10:28:00.880Z",
   "results": [
     {
       "check": "the light composer and its send affordance use the SKILL Studio brand instead of VS Code blue",
@@ -23,7 +23,7 @@
     {
       "check": "the standalone-capable bridge reports managed mode and its contract version",
       "expected": "mode=managed with a contract version",
-      "actual": "{\"mode\":\"managed\",\"contractVersion\":\"2.0\",\"state\":{\"strategy\":\"official-override-tokens\",\"applied\":88,\"revision\":6,\"tokens\":88,\"dropped\":0,\"typography\":{\"sizes\":{\"text\":13,\"code\":14},\"families\":{\"text\":\"\\\"Segoe WPC\\\", \\\"Segoe UI\\\", sans-serif\",\"code\":\"\\\"Consolas\\\", \\\"Courier New\\\", monospace\"},\"weight\":\"normal\",\"lineHeight\":0},\"schemaVersion\":\"1.0\",\"contractVersion\":\"2.0\",\"mode\":\"managed\",\"themeKind\":\"light\",\"nonceConfigured\":false,\"ok\":true,\"error\":null}}",
+      "actual": "{\"mode\":\"managed\",\"contractVersion\":\"2.0\",\"state\":{\"strategy\":\"official-override-tokens\",\"applied\":88,\"revision\":27,\"tokens\":88,\"dropped\":0,\"typography\":{\"sizes\":{\"text\":13,\"code\":14},\"families\":{\"text\":\"\\\"Segoe WPC\\\", \\\"Segoe UI\\\", sans-serif\",\"code\":\"\\\"Consolas\\\", \\\"Courier New\\\", monospace\"},\"restored\":0,\"weight\":\"normal\",\"lineHeight\":0},\"schemaVersion\":\"1.0\",\"contractVersion\":\"2.0\",\"mode\":\"managed\",\"themeKind\":\"light\",\"nonceConfigured\":true,\"nonceSource\":\"index-inject\",\"ok\":true,\"error\":null}}",
       "pass": true
     },
     {

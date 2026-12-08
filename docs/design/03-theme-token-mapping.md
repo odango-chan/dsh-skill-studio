@@ -1,7 +1,8 @@
 # DSH Theme Token 映射（0.4.0 主题整改）
 
-> 本文档由 `dsh-companion/contract.cjs` 生成（`docs/design/03-theme-token-mapping.md`）。
-> 单一真源：`dsh-companion/contract.cjs`；VS Code 侧只使用生成副本 `theme/dsh-theme-contract.cjs`。
+> 单一真源：`dsh-companion/contract.cjs`；VS Code 侧只使用生成副本 `theme/dsh-theme-contract.cjs`
+> （`npm run check` 在副本漂移时失败）。本文档是该契约的人类可读映射表，实现、测试与本文档的
+> 优先级描述必须一致。
 
 - Contract 版本：`2.0`；Payload 契约：`1.0`（冻结）。
 - 校验基线：DSH `0.2.2-rc.5`，别名/专用 Token 共 155 个（证据：`docs/evidence/theme/dsh-0.2.2-rc.5-tokens.json`）。
@@ -9,10 +10,10 @@
 
 ## 优先级
 
-1. **High Contrast**：最高优先。所有规则改为读取编辑器对比色（`hc` + `ids`），不强制品牌色。
+1. **High Contrast（最高优先）**：所有规则读取编辑器对比色（`hc` + `ids`），不强制品牌色；宿主省略 probe id 时使用 HC 专用语义 fallback（host contrast foreground/border/background），诊断标记为 fallback，不回退普通 Light/Dark palette 或品牌 accent。
 2. **品牌 / 品牌中性规则**：不受 VS Code `button.background` / `focusBorder` 影响，Light/Dark 各一套固定品牌值。
 3. **Context 规则**：跟随 VS Code 解析后的 `--vscode-*` 值（基础画布、面板、文字、边框、语义状态、代码块、菜单、滚动条等）。
-4. **用户 `extraTokens`**：最后应用，覆盖以上默认值；仅接受已校验的 DSH Token 名与合法颜色字面量。
+4. **用户 `extraTokens`**：普通 Light/Dark 下最后应用、覆盖以上默认值；**High Contrast 下不得覆盖任何由 HC 规则管理的 Token**（88 条映射 Token），只能扩展 HC 未管理的 DSH Token；被抑制的条目在诊断中报告。仅接受已校验的 DSH Token 名与合法颜色字面量。
 
 ## Brand Palette
 

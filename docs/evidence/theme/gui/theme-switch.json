@@ -20,7 +20,7 @@
     "menu": "#ffffff",
     "dark": false,
     "themeSource": "light",
-    "timeOrigin": 1796720277576.3,
+    "timeOrigin": 1796725609507.8,
     "sendButton": {
       "background": "rgb(8, 126, 114)",
       "opacity": "0.4",
@@ -32,7 +32,7 @@
       "state": {
         "strategy": "official-override-tokens",
         "applied": 88,
-        "revision": 12,
+        "revision": 33,
         "tokens": 88,
         "dropped": 0,
         "typography": {
@@ -44,6 +44,7 @@
             "text": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
             "code": "\"Consolas\", \"Courier New\", monospace"
           },
+          "restored": 0,
           "weight": "normal",
           "lineHeight": 0
         },
@@ -51,7 +52,8 @@
         "contractVersion": "2.0",
         "mode": "managed",
         "themeKind": "light",
-        "nonceConfigured": false,
+        "nonceConfigured": true,
+        "nonceSource": "index-inject",
         "ok": true,
         "error": null
       }
@@ -78,7 +80,7 @@
     "menu": "#212529",
     "dark": true,
     "themeSource": "dark",
-    "timeOrigin": 1796720277576.3,
+    "timeOrigin": 1796725609507.8,
     "sendButton": {
       "background": "rgb(47, 179, 156)",
       "opacity": "0.4",
@@ -90,7 +92,7 @@
       "state": {
         "strategy": "official-override-tokens",
         "applied": 88,
-        "revision": 15,
+        "revision": 36,
         "tokens": 88,
         "dropped": 0,
         "typography": {
@@ -102,6 +104,7 @@
             "text": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
             "code": "\"Consolas\", \"Courier New\", monospace"
           },
+          "restored": 0,
           "weight": "normal",
           "lineHeight": 0
         },
@@ -109,7 +112,8 @@
         "contractVersion": "2.0",
         "mode": "managed",
         "themeKind": "dark",
-        "nonceConfigured": false,
+        "nonceConfigured": true,
+        "nonceSource": "index-inject",
         "ok": true,
         "error": null
       }

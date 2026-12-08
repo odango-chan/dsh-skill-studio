@@ -1,0 +1,24 @@
+{
+  "command": "nonce",
+  "startedAt": "2026-12-08T10:34:15.415Z",
+  "results": [
+    {
+      "check": "the live DSH frame reports a configured nonce delivered through index injection",
+      "expected": "nonceConfigured true, nonceSource index-inject",
+      "actual": "{\"nonceConfigured\":true,\"nonceSource\":\"index-inject\"}",
+      "pass": true
+    },
+    {
+      "check": "a theme message WITHOUT the nonce is refused at runtime",
+      "expected": "refused=nonce and the revision does not advance",
+      "actual": "{\"refused\":\"nonce\",\"revisionBefore\":45,\"revisionAfter\":45,\"nonceConfigured\":true,\"nonceSource\":\"index-inject\"}",
+      "pass": true
+    },
+    {
+      "check": "a real shell payload carrying the nonce is still accepted after the negative probe",
+      "expected": "ok true, applied >= 40, refused cleared",
+      "actual": "{\"ok\":true,\"applied\":88,\"refused\":null}",
+      "pass": true
+    }
+  ]
+}

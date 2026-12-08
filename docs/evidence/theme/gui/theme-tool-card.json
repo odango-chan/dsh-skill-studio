@@ -1,0 +1,20 @@
+{
+  "verdict": "PASS",
+  "prompt": "Use the read tool to read the file C:\\dsh-ui\\vscode-extension\\test\\gui\\workspace\\.acceptance\\tool-sentinel.txt then reply with its first line exactly. Do not use any other tool.",
+  "sentinelFile": "C:\\dsh-ui\\vscode-extension\\test\\gui\\workspace\\.acceptance\\tool-sentinel.txt",
+  "sentinel": "SKILL_STUDIO_TOOL_SENTINEL_mxekfb5o_27a07kot",
+  "approvalSeen": false,
+  "toolRows": [
+    {
+      "callId": "call_e2e1e57449274d04bcb7f3ae",
+      "tool": "read",
+      "state": "ok"
+    }
+  ],
+  "sentinelInToolRow": true,
+  "pathInToolRow": true,
+  "expanded": true,
+  "tail": [
+    "ReadC:\\dsh-ui\\vscode-extension\\test\\gui\\workspace\\.acceptance\\tool-sentinel.txtCode blockC:\\dsh-ui\\vscode-extension\\test\\gui\\workspace\\.acceptance\\tool-sentinel.txt1SKILL_STUDIO_TOOL_SENTINEL_mxekfb5o_27a07kot2second line for the read toolInspect"
+  ]
+}

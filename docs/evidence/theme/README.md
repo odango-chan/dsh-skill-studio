@@ -1,8 +1,8 @@
 # 0.4.0 主题整改 · 真实 GUI 验收证据
 
-本目录是 2026-12-08 在 **真实 VS Code Desktop + 受管 DSH** 环境完成的主题整改验收证据。
-不是单元测试的截图，也不是静态页面：所有断言读取运行中的 DSH 文档、Webview shell、
-扩展输出通道和隔离 Profile 里的实例记录。
+本目录是 2026-12-08 在 **真实 VS Code Desktop + 受管 DSH** 环境完成的主题整改验收证据，
+包含六条 P2 行内评审意见整改后的复测。不是单元测试截图，也不是静态页面：所有断言读取
+运行中的 DSH 文档、Webview shell、扩展输出通道和隔离 Profile 里的实例记录。
 
 ## 1. 环境与构建
 
@@ -14,25 +14,26 @@
 | VS Code Desktop | `1.149.0`（`fd90a6deb021003d28f232fd2199a70348aa3d28`，Electron 43.8.13） |
 | DSH | `0.2.2-rc.5`（`9c2670d3bce5275e0d1610272958121af87787bb`） |
 | 扩展 | `odango-chan.skill-studio 0.4.0`，由 VSIX 安装到隔离 `--user-data-dir` / `--extensions-dir` |
-| VSIX | 32 files / 104.26 KB；SHA-256 `4FF27895E35AC210975DCD27AFC513081F0F6E69F62CAE5F4B156330BE47804A` |
+| VSIX | 32 files / 112.63 KB；SHA-256 `4B89A41F5BB8CFB0D2FA2B2928571B700AE4B6125B3F167C61B70C569F03A8EC` |
 | 用户自己的 DSH Desktop | 验收期间保持运行、未被触碰 |
 
 > Windows 路径长度说明：本分支位于深层 worktree，受管实例的 DSH profile staging
-> （`mkdtemp`）会触发 `ENAMETOOLONG`。因此验收在短路径副本 `C:\dsh-ui` 中执行
-> （驱动 `acceptance.cjs` 支持 `ACCEPT_REPO` 覆盖），但**被测扩展/VSIX、驱动代码与
-> 仓库内容完全一致**。这是环境路径限制，不是产品缺陷；仓库路径较短的机器不受影响。
+> （`mkdtemp`）会触发 `ENAMETOOLONG`。因此验收在短路径**真实副本** `C:\dsh-ui` 中执行
+> （驱动 `acceptance.cjs` 支持 `ACCEPT_REPO` 覆盖），但**被测扩展/VSIX、驱动代码与仓库
+> 内容完全一致**（VSIX 从仓库构建后安装）。这是环境路径限制，不是产品缺陷。
 
 ## 2. 驱动
 
-- `vscode-extension/test/gui/acceptance.cjs`（本轮新增 `themeComposer`、`themeConversation`、
-  `themeMenu`、`themeOtherLight`、`themeSwitch`、`themeHighContrast`、`themeToolCard` 步骤）
-- `vscode-extension/test/gui/cdp.cjs`（复用既有的 workbench / Webview / DSH frame CDP 访问）
+- `vscode-extension/test/gui/acceptance.cjs`（本轮重写工具卡片验收，新增 `fontToggle`、
+  `nonce` 步骤）
+- `vscode-extension/test/gui/cdp.cjs`（复用既有 workbench / Webview / DSH frame CDP 访问）
 
 驱动只做用户级动作：Command Palette 输入、改 settings.json、真实点击 composer/菜单、
 真实键入并发送 agent 消息、真实切换 VS Code 主题。断言读取：
 
-- DSH 文档：`getComputedStyle` 的 `--dsw-*`、`data-ds-dark-theme`、`data-ds-theme-source`、
-  `window.__dshTheme`（`__skillStudioThemeBridge` 兼容别名）的 mode/state；
+- DSH 文档：`getComputedStyle` 的 `--dsw-*`、`--dsh-*-font-*`、`data-ds-dark-theme`、
+  `data-ds-theme-source`、`window.__dshTheme` 的 mode/state；
+- DSH 工具 DOM：`[data-chat-call-id]`、`[data-tool][data-state]`、`[data-approval-key]`；
 - Webview shell：`#frame`、`.overlay`、`getComputedStyle(body)`；
 - 扩展输出通道与 `skillStudio.dshChatDiagnostics` 报告。
 
@@ -46,18 +47,26 @@ node test/gui/acceptance.cjs preflight
 node test/gui/acceptance.cjs themeLight
 node test/gui/acceptance.cjs chatOpen
 node test/gui/acceptance.cjs bridge
+node test/gui/acceptance.cjs panelGeometry
 node test/gui/acceptance.cjs themeDark
+node test/gui/acceptance.cjs fontSize
+node test/gui/acceptance.cjs fontToggle
+node test/gui/acceptance.cjs highContrast
 node test/gui/acceptance.cjs themeComposer
 node test/gui/acceptance.cjs themeConversation
 node test/gui/acceptance.cjs themeMenu
 node test/gui/acceptance.cjs themeOtherLight
 node test/gui/acceptance.cjs themeSwitch
 node test/gui/acceptance.cjs themeHighContrast
+node test/gui/acceptance.cjs themeToolCard
+node test/gui/acceptance.cjs narrow
+node test/gui/acceptance.cjs layout
 node test/gui/acceptance.cjs diagnostics
+node test/gui/acceptance.cjs nonce
 node test/gui/acceptance.cjs stop
 ```
 
-单步运行会在本目录写 `rerun-<step>.json`；`all` 会写 `results.json`。
+单步运行写 `rerun-<step>.json`；`all` 写 `results.json`。
 
 ## 3. 必选截图
 
@@ -66,27 +75,32 @@ node test/gui/acceptance.cjs stop
 | SKILL Studio Light + 空白 Chat | `gui/theme-01-light-empty-chat.png` | 新会话空态、品牌 Composer、发送按钮 | PASS |
 | SKILL Studio Light + 输入框及发送按钮 | `gui/theme-02-light-composer-send.png` | 有草稿时发送键启用且为品牌填充（`rgb(8,126,114)`） | PASS |
 | SKILL Studio Light + 完整对话 | `gui/theme-03-light-conversation.png` | 真实 agent 回复 `BRAND_7` | PASS |
-| SKILL Studio Light + 菜单/弹层 | `gui/theme-04-light-menu.png` | 打开模型选择菜单，`specific-menu` 中性表面 | PASS |
-| 其他 VS Code 浅色主题 + DSH | `gui/theme-05-other-vscode-light.png` | `Default Light Modern`：基础文字跟随、品牌保持 `#087E72` | PASS |
+| SKILL Studio Light + 菜单/弹层 | `gui/theme-04-light-menu.png` | 模型选择菜单，`specific-menu` 中性表面 | PASS |
+| 其他 VS Code 浅色主题 + DSH | `gui/theme-05-other-vscode-light.png` | `Default Light Modern`：base 跟随、品牌保持 `#087E72` | PASS |
 | 实时切换前 | `gui/theme-06-switch-before-light.png` | SKILL Studio Light + 完整对话 | PASS |
-| 实时切换后 / SKILL Studio Dark + 完整对话 | `gui/theme-07-switch-after-dark.png` | 同一 DSH 文档切到 Dark：品牌 `#2FB39C`、画布 `#15171b` | PASS |
+| 实时切换后 / Dark | `gui/theme-07-switch-after-dark.png` | 同一文档切 Dark：品牌 `#2FB39C`、画布 `#15171b` | PASS |
 | High Contrast + DSH | `gui/theme-08-high-contrast.png` | 纯黑画布/白字/对比边框，品牌不强制 | PASS |
-| 工具调用卡片 | `gui/theme-10-light-tool-card.png` | 见 §6 剩余问题：本轮 agent 工具轮未在时限内产出可判定工具卡片，截图记录的是进行中的工具轮会话 | PARTIAL |
-| 审批卡片 | `gui/theme-09-approval-card.png` | 仅在审批出现时生成；本轮未出现（见 §6） | N/A |
+| 字体关闭（P2-01/02） | `gui/05b-font-toggle-off.png` | followFontSize 关闭后回到 DSH 自身 14px/11px | PASS |
+| 工具调用卡片（P2-05） | `gui/theme-10-light-tool-card.png` | 真实 Read 工具卡片；Code block 内含只存在于文件中的 sentinel | PASS |
+| 审批卡片 | `gui/theme-09-approval-card.png` | 仅在真实审批出现时生成；本场景 read 未触发审批 | N/A（未触发，不宣称已验证） |
 
 ## 4. 诊断与数据
 
 | 文件 | 内容 |
 |---|---|
-| `gui/diagnostics.json` | `channel=official-override-tokens`、`applied=88`、`revision=42`、`dropped=0`、`refused=null`、`ok=true`、`bridgeDeployed=true` |
-| `gui/state-dark.json` | Dark 计算值：`bgBase #15171b`、`labelPrimary #e6ebf2`、`borderL1 #2c313a`、`brandPrimary #2FB39C`、`bubble #1F3A35`、`codeBlock #1e2126` |
-| `gui/bridge-light.json` | Light 计算值 + bridge state（`applied=88`、`contractVersion=2.0`、`mode=managed`、`dropped=0`） |
-| `gui/theme-composer-light.json` | 品牌/中性/Hover/Focus/发送键/菜单等实测值 |
+| `gui/diagnostics.json` | `channel=official-override-tokens`、`applied=88`、`revision=45`、`dropped=0`、`refused=null`、`ok=true`、`nonceConfigured=true`、`nonceSource=index-inject`、`highContrastFallback` |
+| `gui/nonce.json` | bridge state（`nonceConfigured=true`）、无 nonce 的 `refused="nonce"`、恢复后 `ok=true` |
+| `gui/font-toggle.json` | on=13/16/13、off=14/11/13、再 on=13/16/13、再 off=14/11/13 |
+| `gui/theme-tool-card.json` | `toolRows=[read/ok]`、`sentinelInToolRow=true`、`pathInToolRow=true`、prompt 与 sentinel 对照 |
+| `gui/bridge-light.json` | Light 计算值 + bridge state（`applied=88`、`contractVersion=2.0`、`mode=managed`） |
+| `gui/state-dark.json` | Dark 计算值 |
+| `gui/state-high-contrast.json` | High Contrast 计算值（含 HC fallback 行为） |
+| `gui/theme-composer-light.json` | 品牌/中性/Hover/Focus/发送键/菜单实测值 |
 | `gui/theme-other-light.json` | 其他浅色主题下的品牌与 base 对照 |
 | `gui/theme-switch.json` | 切换前后品牌、画布、同一 `timeOrigin` |
-| `gui/theme-high-contrast.json` | HC 下的 base/品牌/焦点实测值 |
+| `gui/theme-high-contrast.json` | HC 下 base/品牌/焦点实测值 |
 | `gui/theme-conversation.txt` | 真实 agent 轮 transcript 末尾 |
-| `gui/rerun-*.json` | 每步的最小断言记录 |
+| `gui/rerun-*.json` | 每步断言记录（合计 52 条） |
 
 ## 5. 结果汇总
 
@@ -96,38 +110,45 @@ node test/gui/acceptance.cjs stop
 | themeLight | **1/1** |
 | chatOpen | **3/3** |
 | bridge | **6/6** |
+| panelGeometry | **4/4** |
 | themeDark | **2/2** |
+| fontSize | **2/2** |
+| fontToggle | **5/5** |
+| highContrast | **1/1** |
 | themeComposer | **5/5** |
 | themeConversation | **1/1** |
 | themeMenu | **1/1** |
 | themeOtherLight | **1/1** |
 | themeSwitch | **1/1** |
 | themeHighContrast | **1/1** |
-| diagnostics | **2/2** |
-| **合计** | **29/29 核心主题断言 PASS**（toolCard 另见 §6） |
+| themeToolCard | **1/1** |
+| narrow | **3/3** |
+| layout | **3/3** |
+| diagnostics | **3/3** |
+| nonce | **3/3** |
+| **合计** | **52/52 PASS** |
 
 关键证据：
 
-- `applied=88` 只说明覆盖层应用成功，不作为视觉正确性的依据；视觉正确性由
-  `themeComposer`/`themeConversation`/`themeOtherLight`/`themeSwitch`/`themeHighContrast`
-  的实测 Token 值与截图共同证明。
-- 品牌在**不同 VS Code 浅色主题**间保持 `#087E72`，而 `label-primary` 从 `#20314a`
-  变为 Default Light Modern 的 `#3b3b3b` → 基础跟随 VS Code、品牌由 SKILL Studio 管理。
-- 实时切换 Light→Dark 使用同一 DSH 文档（`timeOrigin` 相同），品牌 `#087E72 → #2FB39C`，
-  画布 `#ffffff → #15171b`。
-- 深色下品牌修复：真实 GUI 首轮发现 `brandPrimary` 仍为浅色 `#087E72`，修复"按 payload
-  scheme 折叠 pair"后复测为 `#2FB39C`（见 `theme-switch.json` 与整改报告）。
+- **P2-01/02**：`fontToggle` 关闭后 text/code 回到 DSH presenter 的 `14px/11px`，terminal 恒
+  `13px`；再次开启回到 `13px/16px`；第二次关闭结果与第一次完全一致（幂等）。
+- **P2-03**：Default High Contrast 下 `brandPrimary=#000000`、`focus=#f38518`；bridge 事件
+  记录 `highContrast:true` 与 6 个 `hcFallbackTokens`，证明缺失 probe id 时走 HC 语义
+  fallback 并输出诊断，而不是回退普通 palette。
+- **P2-04**：`suppressedExtraTokens=[]`（本场景未配置 extraTokens）；单测覆盖 HC 下覆盖被抑制。
+- **P2-05**：工具行是真实 `[data-chat-call-id]`/`[data-tool=read][data-state=ok]`；sentinel
+  `SKILL_STUDIO_TOOL_SENTINEL_mxekfb5o_27a07kot` 只存在于 workspace 文件，prompt 中不存在。
+- **P2-06**：`nonceConfigured=true`、`nonceSource=index-inject`；通过诊断面发送不带 nonce 的
+  消息被 `refused="nonce"` 且 revision 不前进；真实 shell push 仍 `ok=true, applied=88`。
 
-## 6. 剩余问题（不影响 0.4.0 主题发布结论）
+## 6. 剩余问题
 
-1. **工具调用卡片截图未取得可判定证据**：本轮 agent 工具轮在 50s+ 内持续 "Deep diving"，
-   未在验收时限内形成可判定的 tool row/approval；`theme-10-light-tool-card.png` 记录的是
-   该轮进行中的会话。主题 Token 层面工具卡片/代码块已由 `themeComposer` +
-   `bridge`（`codeBlock=#f3f6f5`）验证；建议下一轮单独用确定性 tool 场景补图。
-2. **审批卡片未出现**：DSH 受管实例在该 workspace 权限下未触发审批；需要专门的
-   审批场景验证。
+1. **审批卡片未触发**：本场景 read 在该权限下不需要审批，因此没有审批卡片截图；驱动已按
+   `[data-approval-key]` 实现真实检测/点击分支，但本报告不宣称审批卡片已验证。
+2. **两轮独立评审待非 DeepSeek 评审者**：执行环境只有 DeepSeek 模型路由，按任务要求不得用
+   DeepSeek 作独立评审者；未伪造评审结论，也未提交 GitHub APPROVE。
 3. **DSH 空会话 hero 文案 `Into the Unknown`** 是上游 locale 字符串
-   （`dsh-client-ui-conversation/src/client/locales.ts` → `hero.headline`），
-   Theme API 不覆盖文案；改它需要上游修改或独立 locale/copy 插件，超出本轮范围。
-4. **独立安装/发布未实现**：本轮仅保证 standalone 默认品牌代码路径可运行（单元测试覆盖），
+   （`dsh-client-ui-conversation/src/client/locales.ts` → `hero.headline`），Theme API 不覆盖
+   文案；改它需要上游修改或独立 locale/copy 插件。
+4. **独立安装/发布未实现**：本轮只保证 standalone 默认品牌代码路径可运行（单元测试覆盖），
    不做独立安装器/独立版本/发布（见 `docs/design/02-dsh-theme-productization.md`）。

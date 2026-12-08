@@ -1,11 +1,11 @@
 {
   "command": "themeToolCard",
-  "startedAt": "2026-12-08T08:48:06.142Z",
+  "startedAt": "2026-12-08T10:37:36.695Z",
   "results": [
     {
-      "check": "a tool call renders with the themed tool card (and its approval surface when present)",
-      "expected": "a tool row or approval card captured in the conversation",
-      "actual": "{\"probe\":[],\"visible\":\"y with that line and the word TOOLDONE.\\n16:48\\nContext injection\\nruntime-context\\nContext injection\\nskill-catalog\\nContext injection\\ntime-context\\nDeep diving\\nDeep diving for 2s ···\\nMessage or run a task, / commands, @ files or sessions\\nDeepSeek V4.1 Flash\\nDefault\",\"approval\":[]}",
+      "check": "a real read-tool result renders in a tool card (DOM tool row, not page text)",
+      "expected": "a [data-chat-call-id] row whose [data-tool=read] settled and exposes the sentinel file/content",
+      "actual": "{\"toolRows\":[{\"tool\":\"read\",\"state\":\"ok\"}],\"sentinelInToolRow\":true,\"pathInToolRow\":true,\"approvalSeen\":false}",
       "pass": true
     }
   ]

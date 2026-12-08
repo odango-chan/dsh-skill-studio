@@ -1,4 +1,4 @@
-﻿# DSH Theme 产品化边界与统一主题设计（0.4.0 主题整改）
+# DSH Theme 产品化边界与统一主题设计（0.4.0 主题整改）
 
 - 状态：IMPLEMENTED（视觉整改）；产品化拆分：DRAFT（本轮不实施）
 - 关联：Issue #19「DSH Theme 独立化方向」、PR #18（0.4.0 UI 收敛基线）
@@ -48,14 +48,15 @@ vscode-extension/dsh-companion/contract.cjs        ← 唯一可编辑的主题�
 | Allow-list | DSH `0.2.2-rc.5` 实际定义的 155 个 alias/specific/menu-surface Token（证据见 `docs/evidence/theme/dsh-0.2.2-rc.5-tokens.json`） |
 | Theme Application | 仅调用官方 `ctx.theme.overrideTokens(source, { light, dark })`；不注入 CSS、不写 DOM 样式 |
 | Theme Lifecycle | 一层一 source、重复 apply 替换；`theme-clear` 移除并恢复 DSH 原生主题；不使用会持久化 Profile 的 API |
+| Typography Lifecycle | 只覆盖 Companion 实际写过的 `--dsh-content-font-size` / `--dsh-code-font-size` / family 变量；首次写入前快照原值、priority 与是否存在，`fonts: null` 与 dispose 共用同一恢复机制；DSH ThemePresenter 自身写入的 terminal/family 值不被删除 |
 | Payload | `schemaVersion "1.0"` 冻结：`source/revision/themeKind/dark/highContrast/colors/tokens/fonts`，安全边界与消息校验不变 |
 
 ### 2.3 分辨率优先级
 
-1. **High Contrast**：所有规则改用编辑器对比色，品牌不强制。
+1. **High Contrast（最高优先）**：所有规则改用编辑器对比色（`hc` + `ids`）；宿主省略 probe id 时使用 HC 专用语义 fallback（host contrast foreground/border/background），并在诊断中标记为 fallback，绝不回退普通 Light/Dark palette 或品牌 accent。
 2. **Brand / Neutral 规则**：固定 SKILL Studio 值，不跟随 VS Code `button.background` / `focusBorder`。
 3. **Context 规则**：跟随 VS Code 解析后的 `--vscode-*`（基础外观与语义色）。
-4. **`extraTokens`**：用户最后覆盖；仅接受已校验 DSH Token 名 + 合法颜色字面量。
+4. **`extraTokens`**：普通 Light/Dark 下最后应用、覆盖以上默认值；**High Contrast 下不得覆盖任何由 HC 规则管理的 Token**（88 条映射 Token），只可扩展 HC 未管理的 DSH Token；被抑制的条目进入诊断。
 
 ## 3. 统一主题设计规范
 
@@ -133,6 +134,7 @@ vscode-extension/dsh-companion/contract.cjs        ← 唯一可编辑的主题�
 - Webview shell 在渲染后的文档里读取 `--vscode-*` 与字体，按同一契约生成 payload。
 - companion 校验 payload（schema/source/revision/themeKind/nonce/token allow-list/颜色字面量），
   按 payload 的 `dark` 折叠 pair 后调用 `overrideTokens`，并维护 presenter 属性、字体变量与清理。
+- nonce 的实际传递：DSH 0.2.2-rc.5 不把 Loader row `config` 交给 client half（`ClientEntries.create()` 只传 `{ name: id }`，boot graph 也没有 config 字段）；companion 的 Host half 因此使用官方 `webserver/index-inject` 事件把同一 per-instance nonce 以结构化 `global` row 注入页面，client half 读取后真实执行 nonce 比较。source/origin 校验保留，nonce 不进入 URL/日志/诊断值。
 - 切换 VS Code 主题：shell 重新测量并推送新 revision；同一 DSH 文档、无重载、无状态残留。
 
 ## 5. 独立安装 vs 受管加载（边界调查结论）
@@ -160,7 +162,7 @@ vscode-extension/dsh-companion/contract.cjs        ← 唯一可编辑的主题�
 1. 只使用官方 `ctx.theme` 服务（`overrideTokens`/`inspectTokens`），不注入 CSS、不改上游；
 2. browser half 无 `vscode` import，也不依赖扩展进程；
 3. 主题定义已从"扩展里的两份逻辑"收敛为 DSH 侧单一契约，扩展仅消费生成副本；
-4. payload 1.0、nonce/origin/allow-list/生命周期边界已验证；
+4. payload 1.0、nonce/origin/allow-list/生命周期边界已验证；nonce 通过官方 `webserver/index-inject` 通道真实生效（正确 nonce 通过、错误/缺失 nonce 被拒绝），source/origin 校验同时保留；
 5. standalone 模式已能只靠 contract 应用品牌默认值。
 
 仍缺少（本轮明确不做）：
@@ -173,7 +175,7 @@ vscode-extension/dsh-companion/contract.cjs        ← 唯一可编辑的主题�
 
 ## 8. 验证与证据
 
-- 自动化：`vscode-extension/test/unit/appearance.cjs`（62 项）+ 生成物 parity + DSH Token 证据断言。
+- 自动化：`vscode-extension/test/unit/appearance.cjs`（85 项，含字体所有权、HC fallback、extraTokens 优先级、nonce 通道）+ 生成物 parity + DSH Token 证据断言。
 - 真实 GUI：`docs/evidence/theme/gui/`（8 类必选场景截图 + JSON/诊断）。
 - 整改报告：`docs/evidence/theme/remediation-report.md`。
 - Token 映射：`docs/design/03-theme-token-mapping.md`。

@@ -15,6 +15,7 @@
         "text": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
         "code": "\"Consolas\", \"Courier New\", monospace"
       },
+      "restored": 0,
       "weight": "normal",
       "lineHeight": 0
     },
@@ -22,7 +23,8 @@
     "contractVersion": "2.0",
     "mode": "managed",
     "themeKind": "dark",
-    "nonceConfigured": false,
+    "nonceConfigured": true,
+    "nonceSource": "index-inject",
     "ok": true,
     "error": null
   },
@@ -43,8 +45,10 @@
   "fonts": {
     "content": "13px",
     "code": "14px",
+    "terminal": "13px",
     "familyText": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
-    "familyCode": "\"Consolas\", \"Courier New\", monospace"
+    "familyCode": "\"Consolas\", \"Courier New\", monospace",
+    "familyTerminal": ""
   },
   "bodyBackground": "rgb(21, 23, 27)",
   "bodyColor": "rgb(230, 235, 242)",
@@ -57,18 +61,18 @@
   "overflowX": false,
   "composer": {
     "w": 432,
-    "h": 36,
-    "top": 679,
-    "bottom": 715
+    "h": 52,
+    "top": 400,
+    "bottom": 452
   },
   "composerControl": {
     "kind": "composer",
     "w": 432,
-    "h": 36,
-    "top": 679,
-    "bottom": 715
+    "h": 52,
+    "top": 400,
+    "bottom": 452
   },
-  "session": "{\"sessionId\":\"session-dc8cb4e3-a9cd-41b5-b4f4-e91ca192a84f\"}",
-  "timeOrigin": 1796720277576.3,
-  "transcriptTail": "Workspaces\nBrand seven underscore request\nChat\nTrajectory\nReply with the word BRAND and the number 7 joined by one underscore, and nothing else.\n16:58\nCompleted\nCompleted in 2s\n\nBRAND_7\n\n16:58\nMessage or run a task, / commands, @ files or sessions\nDeepSeek V4.1 Flash\nDefault\n1 turns 1 steps·3000 tok/s\n10.2K tok·Cache hit 32%\n1%"
+  "session": "{\"sessionId\":\"session-da48ef81-d5b1-4e6f-9a44-e13b278fbd1a\"}",
+  "timeOrigin": 1796725609507.8,
+  "transcriptTail": "Workspaces\nInto the Unknown\nPreview\nDefault workspace\nStandard mode\nDescribe what you want to build, / commands, @ files or sessions\nDeepSeek V4.1 Flash\nDefault"
 }

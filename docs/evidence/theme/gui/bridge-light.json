@@ -16,6 +16,7 @@
           "text": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
           "code": "\"Consolas\", \"Courier New\", monospace"
         },
+        "restored": 0,
         "weight": "normal",
         "lineHeight": 0
       },
@@ -23,7 +24,8 @@
       "contractVersion": "2.0",
       "mode": "managed",
       "themeKind": "light",
-      "nonceConfigured": false,
+      "nonceConfigured": true,
+      "nonceSource": "index-inject",
       "ok": true,
       "error": null
     },
@@ -44,8 +46,10 @@
     "fonts": {
       "content": "13px",
       "code": "14px",
+      "terminal": "13px",
       "familyText": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
-      "familyCode": "\"Consolas\", \"Courier New\", monospace"
+      "familyCode": "\"Consolas\", \"Courier New\", monospace",
+      "familyTerminal": ""
     },
     "bodyBackground": "rgb(255, 255, 255)",
     "bodyColor": "rgb(32, 49, 74)",
@@ -69,8 +73,8 @@
       "top": 400,
       "bottom": 452
     },
-    "session": "{\"sessionId\":\"session-dc8cb4e3-a9cd-41b5-b4f4-e91ca192a84f\"}",
-    "timeOrigin": 1796720277576.3,
+    "session": "{\"sessionId\":\"session-da48ef81-d5b1-4e6f-9a44-e13b278fbd1a\"}",
+    "timeOrigin": 1796725609507.8,
     "transcriptTail": "Workspaces\nInto the Unknown\nPreview\nDefault workspace\nStandard mode\nDescribe what you want to build, / commands, @ files or sessions\nDeepSeek V4.1 Flash\nDefault"
   },
   "connect": {
@@ -86,7 +90,7 @@
       "entryKind": "node",
       "hostKind": "desktop-node",
       "vscodeVersion": "1.149.0",
-      "updatedAt": "2026-12-08T08:57:57.571Z",
+      "updatedAt": "2026-12-08T10:26:49.499Z",
       "dshChatViewResolved": true,
       "dshChatRendered": true,
       "dshChatFrameLoaded": false,
@@ -97,18 +101,9 @@
       "dshChatConnectMs": null,
       "dshChatLastError": null,
       "viewId": "skillStudio.dshChat",
-      "reason": "process-gone",
+      "reason": "command",
       "force": false,
       "version": "0.4.0",
-      "instanceId": "b48385c7f9d12beab6470031",
-      "state": "running",
-      "windowId": "2154aaab-1e90-44d2-bdfa-799a5324ee5d1796719483885",
-      "windowAlive": false,
-      "pid": 5344,
-      "action": "cleanup",
-      "status": "gone",
-      "killed": false,
-      "cleaned": true,
       "dshVersion": "0.2.2-rc.5",
       "themeCompatibility": {
         "ok": true,
@@ -117,17 +112,17 @@
         "supportedSeries": "0.2.2",
         "source": "probe"
       },
-      "dshInstanceId": "b48385c7f9d12beab6470031",
-      "dshInstanceHome": "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\b48385c7f9d12beab6470031\\home",
+      "dshInstanceId": "1c48c5e122a96886bc1f8cef",
+      "dshInstanceHome": "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\1c48c5e122a96886bc1f8cef\\home",
       "dshChatHostArgs": [
         "--profile",
         "skillstudio",
         "--from-default-profile",
         "web",
         "--patch",
-        "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\b48385c7f9d12beab6470031\\companion\\cordis.patch.yml",
+        "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\1c48c5e122a96886bc1f8cef\\companion\\cordis.patch.yml",
         "--patch",
-        "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\b48385c7f9d12beab6470031\\credentials.patch.yml",
+        "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\1c48c5e122a96886bc1f8cef\\credentials.patch.yml",
         "--patch",
         "C:\\Users\\z00587616\\.dsh\\profiles\\desktop\\cordis.patch.yml",
         "--host",
@@ -147,9 +142,9 @@
         "--from-default-profile",
         "web",
         "--patch",
-        "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\b48385c7f9d12beab6470031\\companion\\cordis.patch.yml",
+        "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\1c48c5e122a96886bc1f8cef\\companion\\cordis.patch.yml",
         "--patch",
-        "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\b48385c7f9d12beab6470031\\credentials.patch.yml",
+        "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\1c48c5e122a96886bc1f8cef\\credentials.patch.yml",
         "--patch",
         "C:\\Users\\z00587616\\.dsh\\profiles\\desktop\\cordis.patch.yml",
         "--host",
@@ -158,10 +153,12 @@
         "--port",
         "0"
       ],
-      "port": 56072,
-      "upstream": "127.0.0.1:56072",
-      "adapterPort": 56113,
-      "elapsedMs": 6189,
+      "port": 53361,
+      "pid": 27896,
+      "upstream": "127.0.0.1:53361",
+      "instanceId": "1c48c5e122a96886bc1f8cef",
+      "adapterPort": 53365,
+      "elapsedMs": 9174,
       "ownsHost": true,
       "phase": "provider-registered"
     }
