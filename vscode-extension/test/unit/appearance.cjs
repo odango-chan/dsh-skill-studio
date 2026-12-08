@@ -18,7 +18,7 @@ const path = require("node:path");
 const sync = require("../../theme/sync.js");
 const launcher = require("../../chat/launcher.js");
 const instances = require("../../chat/instances.js");
-const { renderShell } = require("../../chat/shell.js");
+const { MESSAGE, renderShell } = require("../../chat/shell.js");
 
 const root = path.resolve(__dirname, "..", "..");
 const tests = [];
@@ -359,6 +359,72 @@ test("only this window's instance, or a dormant one, is restorable", () => {
 
 // ------------------------------------------------------------------- shell
 
+/** The shell options every shell test renders, so only the assertions differ. */
+function shellOptions() {
+  return {
+    nonce: "abc123",
+    cspSource: "vscode-webview://frame",
+    version: "0.3.0",
+    themeConfig: {
+      schemaVersion: "1.0",
+      source: "vscode",
+      nonce: "abc123",
+      followFontSize: true,
+      tokenMap: sync.TOKEN_MAP,
+      probedIds: sync.PROBED_COLOR_IDS,
+      extraTokens: {},
+      editorFamily: "Consolas",
+      editorSizePx: 14,
+      editorWeight: "400",
+      editorLineHeight: 1.5,
+    },
+  };
+}
+
+test("the shell is only the DSH content area: no header, no persistent status", () => {
+  const html = renderShell(shellOptions());
+  // The remediation removed the 26px header and its status dot/label/buttons.
+  assert.ok(!/<header[\s>]/u.test(html), "the shell must not render a <header>");
+  for (const id of ['id="dot"', 'id="label"', 'id="retry"', 'id="browser"', 'id="diagnostics"']) {
+    assert.equal(html.includes(id), false, `the shell must not render the removed status surface ${id}`);
+  }
+  // Connection state exists only in the overlay, which lives inside <main> over the
+  // iframe region (the same place the DSH document renders) and is the only one.
+  assert.ok(/<main>[\s\S]*?<iframe[^>]*id="frame"[\s\S]*?id="overlay"[\s\S]*?<\/main>/u.test(html), "the iframe and overlay must be children of <main>");
+  assert.equal((html.match(/class="overlay"/gu) ?? []).length, 1, "there must be exactly one state surface");
+  assert.equal((html.match(/class="spinner"/gu) ?? []).length, 1, "the connecting state keeps its spinner");
+  assert.ok(html.includes('id="overlay-retry"'), "the error state keeps its in-content Retry button");
+  // The frame is the whole content area: <main> flexes and the iframe fills it.
+  assert.ok(/main \{[^}]*display: flex[^}]*\}/u.test(html), "main must fill the remaining content area");
+  assert.ok(/iframe \{[^}]*width: 100%; height: 100%/u.test(html), "the iframe must fill main");
+  // The security boundary is unchanged by the simplification.
+  assert.ok(html.includes("default-src 'none'"), "the CSP must stay locked down");
+  assert.ok(html.includes("frame-src http://127.0.0.1:*"), "only the loopback adapter may be framed");
+  assert.ok(html.includes("script-src 'nonce-abc123'"), "the inline script must stay nonce-gated");
+  assert.ok(!/script-src[^;]*https:/u.test(html), "no remote script may be allowed");
+});
+
+test("the shell resets the VS Code default webview body padding that cost 40px", () => {
+  const html = renderShell(shellOptions());
+  // VS Code injects `body { margin: 0; padding: 0 20px }` in @layer vscode-default;
+  // the unlayered reset is what reclaims the width of the whole sidebar.
+  assert.ok(/html, body \{ height: 100%; margin: 0; padding: 0; \}/u.test(html), "html/body must reset margin and padding");
+  const rules = html.replace(/\/\*[\s\S]*?\*\//gu, "");
+  assert.ok(!/body \{[^}]*padding: 0 20px/u.test(rules), "the shell must not keep the default side padding");
+  assert.ok(!/(^|\n)\s*header\s*\{/u.test(rules), "the removed header styles must not come back");
+});
+
+test("the shell no longer sends the removed open-browser/diagnostics actions", () => {
+  // Only the overlay Retry still talks to the host; browser/diagnostics are
+  // Command Palette commands now.
+  assert.equal(MESSAGE.RETRY, "retry");
+  assert.equal(MESSAGE.OPEN_BROWSER, undefined);
+  assert.equal(MESSAGE.DIAGNOSTICS, undefined);
+  const html = renderShell(shellOptions());
+  assert.ok(html.includes(`type: "${MESSAGE.RETRY}"`), "the overlay retry must still post the retry message");
+  assert.ok(!html.includes("open-browser"), "no shell sender may remain for open-browser");
+});
+
 test("the shell payload carries the single-source token map and the schema fields", () => {
   const html = renderShell({
     nonce: "abc123",
@@ -490,6 +556,44 @@ test("the manifest contributes one surface and never forces the theme", () => {
   assert.equal(properties["skillStudio.dshChat.hostMode"], undefined);
   assert.equal(properties["skillStudio.dshChat.autoStart"], undefined);
   assert.ok(manifest.activationEvents.includes("onCommand:skillStudio.restoreDshChat"));
+});
+
+test("the manifest adds no duplicate DSH view/editor title actions and keeps the commands", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  const menus = manifest.contributes.menus ?? {};
+  // The three duplicate view/title actions (reconnect, open in browser, diagnostics)
+  // are gone; the shell has no header to carry them and they live in the palette.
+  assert.deepEqual(menus["view/title"] ?? [], [], "no view/title actions may be contributed");
+  assert.equal(menus["editor/title"] ?? undefined, undefined, "the native Markdown editor/title action must not be duplicated");
+  // Redundant `when: true` commandPalette entries are removed; contributed commands
+  // show in the palette by default.
+  for (const item of menus.commandPalette ?? []) {
+    assert.notEqual(item.when, "true", `${item.command} must not be a redundant palette entry`);
+  }
+  // But the operations the removed buttons invoked stay available as commands, and
+  // the shortcut/activation surface is untouched.
+  const commands = (manifest.contributes.commands ?? []).map((entry) => entry.command);
+  for (const command of ["skillStudio.reconnectDshChat", "skillStudio.openDshChatInBrowser", "skillStudio.dshChatDiagnostics"]) {
+    assert.ok(commands.includes(command), `${command} must stay contributed for the Command Palette`);
+    assert.ok(manifest.activationEvents.includes(`onCommand:${command}`), `${command} must stay activatable`);
+  }
+  assert.ok(
+    manifest.contributes.keybindings.some((binding) => binding.command === "skillStudio.openDshChat"),
+    "the Chat shortcut must survive the panel simplification",
+  );
+});
+
+test("the manifest relies on the native Markdown preview instead of a second one", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  const commands = (manifest.contributes.commands ?? []).map((entry) => entry.command);
+  // No custom renderer, no second preview webview, no competing command.
+  for (const command of commands) {
+    assert.ok(!/markdown|preview/iu.test(command), `the extension must not contribute its own preview command (${command})`);
+  }
+  assert.equal(manifest.contributes.views?.markdownPreview ?? undefined, undefined);
+  // The product styling still reaches the native preview through the documented
+  // contribution point.
+  assert.deepEqual(manifest.contributes["markdown.previewStyles"], ["./themes/skill-studio-markdown-preview.css"]);
 });
 
 test("the markdown preview style follows the theme instead of pinning light", () => {

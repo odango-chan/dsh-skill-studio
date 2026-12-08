@@ -531,12 +531,6 @@ class DshChatView {
       case MESSAGE.RETRY:
         await vscode.commands.executeCommand("skillStudio.reconnectDshChat");
         return;
-      case MESSAGE.OPEN_BROWSER:
-        await vscode.commands.executeCommand("skillStudio.openDshChatInBrowser");
-        return;
-      case MESSAGE.DIAGNOSTICS:
-        await vscode.commands.executeCommand("skillStudio.showDshChatDiagnostics");
-        return;
       default:
         this.log("dshChat.message.unknown", { type: message.type });
     }

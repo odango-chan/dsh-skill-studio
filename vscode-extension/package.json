@@ -172,43 +172,6 @@
         "when": "!terminalFocus"
       }
     ],
-    "menus": {
-      "commandPalette": [
-        {
-          "command": "skillStudio.restoreDshChat",
-          "when": "true"
-        },
-        {
-          "command": "skillStudio.openDshChat",
-          "when": "true"
-        },
-        {
-          "command": "skillStudio.restartDsh",
-          "when": "true"
-        },
-        {
-          "command": "skillStudio.stopDsh",
-          "when": "true"
-        }
-      ],
-      "view/title": [
-        {
-          "command": "skillStudio.reconnectDshChat",
-          "when": "view == skillStudio.dshChat",
-          "group": "navigation@1"
-        },
-        {
-          "command": "skillStudio.openDshChatInBrowser",
-          "when": "view == skillStudio.dshChat",
-          "group": "navigation@2"
-        },
-        {
-          "command": "skillStudio.dshChatDiagnostics",
-          "when": "view == skillStudio.dshChat",
-          "group": "navigation@3"
-        }
-      ]
-    },
     "viewsContainers": {
       "activitybar": [
         {

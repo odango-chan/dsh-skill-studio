@@ -33,6 +33,8 @@ const VIRTUAL_KEYS = {
   TAB: 9,
   SPACE: 32,
   BACKSPACE: 8,
+  END: 35,
+  HOME: 36,
   ARROWDOWN: 40,
   ARROWUP: 38,
 };
@@ -197,7 +199,9 @@ const FRAME_SCAN = `(() => {
     try { origin = new URL(el.src).origin; } catch {}
     const rect = el.getBoundingClientRect();
     frames.push({ src: (el.src || "").slice(0, 200), origin,
-      visible: rect.width > 0 && rect.height > 0, width: Math.round(rect.width), height: Math.round(rect.height) });
+      visible: rect.width > 0 && rect.height > 0,
+      width: Math.round(rect.width), height: Math.round(rect.height),
+      left: Math.round(rect.left), top: Math.round(rect.top) });
   }
   const part = document.getElementById("workbench.parts.auxiliarybar");
   const labels = Array.from(document.querySelectorAll(".auxiliarybar .composite.title .label-name, .auxiliarybar .composite.title .actions-container .action-label"))
@@ -303,6 +307,86 @@ async function runCommandPalette(title) {
   }
 }
 
+/**
+ * The webview documents that are their own CDP targets.
+ *
+ * A VS Code Webview (the DSH Chat shell, a Markdown preview) is an out-of-process
+ * iframe served from `vscode-webview://`; its document is therefore a separate
+ * target, not part of the workbench page. The DSH document inside the shell is a
+ * third target with the loopback adapter origin (`dshFrame` above).
+ */
+async function webviewTargets() {
+  const list = await listTargets();
+  return list.filter(
+    (entry) => (entry.type === "iframe" || entry.type === "page") && (entry.url || "").startsWith("vscode-webview://"),
+  );
+}
+
+/**
+ * Connect to the first webview document whose own DOM satisfies `probe`.
+ *
+ * @param {string} probe a boolean expression evaluated inside the webview document
+ * @param {{ timeoutMs?: number }} [options]
+ * @returns {Promise<{ target: { type: string, url: string }, evaluate: (expression: string) => Promise<any>, close: () => void } | null>}
+ */
+async function findWebview(probe, options = {}) {
+  const timeoutMs = Number(options.timeoutMs ?? 20000);
+  const deadline = Date.now() + timeoutMs;
+  do {
+    for (const target of await webviewTargets()) {
+      let connection = null;
+      try {
+        connection = await connect(target.webSocketDebuggerUrl);
+        await connection.send("Runtime.enable");
+        if (await connection.evaluate(probe)) {
+          return {
+            target: { type: target.type, url: target.url },
+            evaluate: (expression) => connection.evaluate(expression),
+            close: () => connection.close(),
+          };
+        }
+      } catch {
+        // the target closed or reloaded while probing: try the next one
+      }
+      if (connection) connection.close();
+    }
+    await sleep(500);
+  } while (Date.now() < deadline);
+  return null;
+}
+
+/** The DSH Chat shell document (recognizable by its `#frame` + `#overlay`). */
+async function webviewShell(options = {}) {
+  return await findWebview(`Boolean(document.getElementById("frame") && document.getElementById("overlay"))`, options);
+}
+
+/** The native Markdown preview webview document (its `<body class="vscode-body">`). */
+async function markdownPreview(options = {}) {
+  return await findWebview(`Boolean(document.body && document.body.classList.contains("vscode-body"))`, options);
+}
+
+/** Evaluate one expression inside the DSH Chat shell document. */
+async function evaluateInShell(expression) {
+  const shell = await webviewShell({ timeoutMs: 8000 });
+  if (!shell) throw new Error("no DSH Chat shell webview target; the shell document is not reachable over CDP");
+  try {
+    return await shell.evaluate(expression);
+  } finally {
+    shell.close();
+  }
+}
+
+/** Evaluate one expression inside the native Markdown preview document. */
+async function evaluateInMarkdownPreview(expression) {
+  const preview = await markdownPreview({ timeoutMs: 8000 });
+  if (!preview) throw new Error("no Markdown preview webview target");
+  try {
+    return await preview.evaluate(expression);
+  } finally {
+    preview.close();
+  }
+}
+
 async function screenshot(file) {
   const target = await workbenchTarget();
   const cdp = await connect(target.webSocketDebuggerUrl);
@@ -319,10 +403,15 @@ module.exports = {
   connect,
   dshFrame,
   evaluateInFrame,
+  evaluateInMarkdownPreview,
+  evaluateInShell,
   inspectPage,
   listTargets,
+  markdownPreview,
   runCommandPalette,
   screenshot,
   sleep,
+  webviewShell,
+  webviewTargets,
   workbenchTarget,
 };

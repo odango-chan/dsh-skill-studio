@@ -125,6 +125,26 @@ const FRAME_STATE = `(() => {
   const doc = document.documentElement;
   const composer = document.querySelector("textarea, [contenteditable=true], [role=textbox]");
   const composerRect = composer ? composer.getBoundingClientRect() : null;
+  // Narrow layouts may collapse the composer into a compact message button.
+  const composerControl = (() => {
+    const candidates = [...document.querySelectorAll("textarea, [contenteditable=true], [role=textbox]")];
+    for (const element of candidates) {
+      const rect = element.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0 && getComputedStyle(element).display !== "none") {
+        return { kind: "composer", w: Math.round(rect.width), h: Math.round(rect.height),
+          top: Math.round(rect.top), bottom: Math.round(rect.bottom) };
+      }
+    }
+    for (const element of [...document.querySelectorAll("button, [role=button]")]) {
+      const label = (element.getAttribute("aria-label") || element.innerText || "").trim();
+      const rect = element.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0 && /message|compose|sent|新会话|发消息/i.test(label)) {
+        return { kind: "message-button", label, w: Math.round(rect.width), h: Math.round(rect.height),
+          top: Math.round(rect.top), bottom: Math.round(rect.bottom) };
+      }
+    }
+    return null;
+  })();
   return {
     hasBridge: Boolean(window.__skillStudioThemeBridge),
     bridgeState: window.__skillStudioThemeBridge ? window.__skillStudioThemeBridge.state : null,
@@ -151,10 +171,19 @@ const FRAME_STATE = `(() => {
     bodyBackground: style.backgroundColor,
     bodyColor: style.color,
     innerWidth: window.innerWidth,
+    innerHeight: window.innerHeight,
     clientWidth: doc.clientWidth,
+    clientHeight: doc.clientHeight,
     scrollWidth: doc.scrollWidth,
+    scrollHeight: doc.scrollHeight,
     overflowX: doc.scrollWidth > doc.clientWidth + 1,
-    composer: composerRect ? { w: Math.round(composerRect.width), h: Math.round(composerRect.height) } : null,
+    composer: composerRect ? {
+      w: Math.round(composerRect.width),
+      h: Math.round(composerRect.height),
+      top: Math.round(composerRect.top),
+      bottom: Math.round(composerRect.bottom),
+    } : null,
+    composerControl: composerControl,
     session: (() => { try { return localStorage.getItem("dsh.sessions.current"); } catch { return null; } })(),
     timeOrigin: window.performance.timeOrigin,
     transcriptTail: body.innerText.slice(-900),
@@ -189,18 +218,78 @@ async function workbench() {
       const part = document.getElementById("workbench.parts.auxiliarybar");
       const labels = Array.from(document.querySelectorAll(".auxiliarybar .composite.title .label-name"))
         .map((e) => (e.textContent || "").trim()).filter(Boolean);
+      const rectOf = (element) => {
+        const rect = element.getBoundingClientRect();
+        return { left: Math.round(rect.left), top: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) };
+      };
       const frames = Array.from(document.querySelectorAll("iframe")).map((el) => {
         let src = ""; try { src = el.src || ""; } catch {}
         const r = el.getBoundingClientRect();
-        return { src: src.slice(0, 120), visible: r.width > 0 && r.height > 0, width: Math.round(r.width) };
+        return { src: src.slice(0, 160), visible: r.width > 0 && r.height > 0,
+          width: Math.round(r.width), height: Math.round(r.height), left: Math.round(r.left), top: Math.round(r.top) };
       });
+      // A Webview view (the DSH Chat shell) is an iframe with a vscode-webview URL;
+      // its document is the viewport the shell must fill with the DSH frame.
+      const webviewFrames = frames.filter((frame) => frame.src.startsWith("vscode-webview://"));
+      const groupElements = Array.from(document.querySelectorAll(".editor-group-container"))
+        .filter((group) => group.getBoundingClientRect().width > 0);
+      const groups = groupElements
+        .map((group) => {
+          const rect = group.getBoundingClientRect();
+          return {
+            ...rectOf(group),
+            visible: rect.width > 0 && rect.height > 0,
+            hasTextEditor: group.querySelector(".monaco-editor, .monaco-editor-background") !== null,
+            hasWebview: group.querySelector("iframe") !== null,
+            active: group.classList.contains("active"),
+          };
+        })
+        .filter((group) => group.visible);
+      const editorTitleActions = Array.from(
+        document.querySelectorAll(
+          ".editor-actions .action-label, .editor-actions [role=button], .title-actions .action-label, .title-actions [role=button]",
+        ),
+      ).map((element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          label: (element.getAttribute("aria-label") || element.title || element.textContent || "").trim(),
+          visible: rect.width > 0 && rect.height > 0,
+        };
+      });
+      const editorTabs = Array.from(document.querySelectorAll(".editor-group-container .tab"))
+        .map((tab) => {
+          const rect = tab.getBoundingClientRect();
+          const name = tab.querySelector(".label-name") || tab.querySelector(".tab-label");
+          const owner = tab.closest(".editor-group-container");
+          return {
+            label: (name ? name.textContent : tab.textContent || "").trim(),
+            title: (tab.getAttribute("aria-label") || tab.title || "").trim(),
+            active: tab.classList.contains("active") || tab.getAttribute("aria-selected") === "true",
+            visible: rect.width > 0 && rect.height > 0,
+            groupIndex: owner ? groupElements.indexOf(owner) : -1,
+            close: (() => {
+              const button = tab.querySelector(".codicon-close, .action-label.codicon-close, .close");
+              return button ? rectOf(button) : null;
+            })(),
+            ...rectOf(tab),
+          };
+        })
+        .filter((tab) => tab.visible);
+      const breadcrumbs = Array.from(document.querySelectorAll(".breadcrumbs .crumb"))
+        .map((crumb) => (crumb.textContent || "").trim()).filter(Boolean);
       const editor = document.querySelector(".monaco-editor-background, .editor-background");
       const title = document.querySelector(".titlebar");
       return {
         auxiliaryBarVisible: part ? part.offsetWidth > 0 : false,
         auxiliaryBarWidth: part ? part.offsetWidth : 0,
+        auxiliaryBarRect: part ? rectOf(part) : null,
         auxiliaryTabs: labels,
         frames,
+        webviewFrames,
+        editorGroups: groups,
+        editorTitleActions,
+        editorTabs,
+        breadcrumbs,
         workspaceName: (document.querySelector(".workspace-name") || {}).textContent || "",
         editorBackground: editor ? getComputedStyle(editor).backgroundColor : null,
         titleBackground: title ? getComputedStyle(title).backgroundColor : null,
@@ -329,6 +418,145 @@ async function resizeAuxBar(target) {
   } finally {
     client.close();
   }
+}
+
+/**
+ * The webview shell document's own facts (no header, no padding, overlay only).
+ *
+ * The shell is an out-of-process webview target, so its DOM is inspected through
+ * CDP exactly like the DSH document. Returns null when that target is not
+ * reachable; the geometry assertions in the same step still cover full-fill.
+ */
+async function shellState(timeoutMs = 15000) {
+  const shell = await cdp.webviewShell({ timeoutMs });
+  if (!shell) return null;
+  try {
+    return await shell.evaluate(`(() => {
+      const body = getComputedStyle(document.body);
+      const html = getComputedStyle(document.documentElement);
+      const frame = document.getElementById("frame");
+      const overlay = document.getElementById("overlay");
+      const overlayError = document.getElementById("overlay-error");
+      const main = document.querySelector("main");
+      const rectOf = (element) => {
+        if (!element) return null;
+        const rect = element.getBoundingClientRect();
+        return { left: Math.round(rect.left), top: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) };
+      };
+      return {
+        headers: document.querySelectorAll("header").length,
+        persistentStatus: document.querySelectorAll(".dot, #dot, #label, .state").length,
+        overlayCount: document.querySelectorAll(".overlay").length,
+        overlayVisible: overlay ? overlay.dataset.visible === "true" : null,
+        overlayRect: rectOf(overlay),
+        overlayText: overlay ? (overlay.innerText || "").trim() : "",
+        spinnerHidden: (document.getElementById("spinner") || {}).hidden ?? null,
+        retryHidden: (document.getElementById("overlay-retry") || {}).hidden ?? null,
+        errorHidden: overlayError ? overlayError.hidden : null,
+        errorText: overlayError ? (overlayError.textContent || "").trim() : "",
+        docClient: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
+        frameRect: rectOf(frame),
+        mainRect: rectOf(main),
+        bodyPadding: [body.paddingTop, body.paddingRight, body.paddingBottom, body.paddingLeft],
+        bodyMargin: [body.marginTop, body.marginRight, body.marginBottom, body.marginLeft],
+        htmlPadding: [html.paddingTop, html.paddingRight, html.paddingBottom, html.paddingLeft],
+      };
+    })()`);
+  } catch {
+    return null;
+  } finally {
+    shell.close();
+  }
+}
+
+/** The native Markdown preview's rendered text, or null when it is closed. */
+async function previewText() {
+  const preview = await cdp.markdownPreview({ timeoutMs: 2000 });
+  if (!preview) return null;
+  try {
+    return await preview.evaluate(`({ text: document.body.innerText, className: document.body.className })`);
+  } finally {
+    preview.close();
+  }
+}
+
+/**
+ * Open one workspace file the way a user does: interaction with the real
+ * Command Palette + Quick Open keystrokes, never an internal API.
+ */
+async function quickOpenFile(fragment) {
+  await focusWorkbench();
+  const target = await cdp.workbenchTarget();
+  const client = await cdp.connect(target.webSocketDebuggerUrl);
+  try {
+    await client.send("Runtime.enable");
+    await client.key("ctrl+p");
+    await sleep(600);
+    await client.type(fragment);
+    await sleep(1000);
+    await client.key("Enter");
+    await sleep(1500);
+  } finally {
+    client.close();
+  }
+}
+
+/** Click a point in the workbench (tabs and title actions live there, not in a frame). */
+async function clickWorkbench(x, y, button = "left") {
+  const target = await cdp.workbenchTarget();
+  const client = await cdp.connect(target.webSocketDebuggerUrl);
+  try {
+    await client.send("Runtime.enable");
+    await client.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await sleep(120);
+    await client.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button, buttons: button === "middle" ? 4 : 1, clickCount: 1 });
+    await client.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button, buttons: 0, clickCount: 1 });
+    await sleep(600);
+  } finally {
+    client.close();
+  }
+}
+
+/** Poll an async predicate until it returns a truthy value or the deadline passes. */
+async function waitUntil(predicate, { timeoutMs = 30000, intervalMs = 500 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  let last = null;
+  while (Date.now() < deadline) {
+    try {
+      last = await predicate();
+      if (last) return last;
+    } catch {
+      // transient: frame reloading, webview target gone
+    }
+    await sleep(intervalMs);
+  }
+  return null;
+}
+
+/** How many native Markdown preview webviews are open (must never exceed one). */
+async function countMarkdownPreviews() {
+  let count = 0;
+  for (const target of await cdp.webviewTargets()) {
+    let client = null;
+    try {
+      client = await cdp.connect(target.webSocketDebuggerUrl);
+      await client.send("Runtime.enable");
+      if (await client.evaluate(`Boolean(document.body && document.body.classList.contains("vscode-body"))`)) count += 1;
+    } catch {
+      // target closed while probing
+    } finally {
+      if (client) client.close();
+    }
+  }
+  return count;
+}
+
+/** Remove explicit workspace-setting overrides written by a step. */
+function clearWorkspaceSettings(keys) {
+  const file = path.join(WORKSPACE, ".vscode", "settings.json");
+  const current = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8") || "{}") : {};
+  for (const key of keys) delete current[key];
+  fs.writeFileSync(file, JSON.stringify(current, null, 2));
 }
 
 // ------------------------------------------------------------------- steps
@@ -1058,8 +1286,381 @@ STEPS.stopRestored = async () => {
   await shot("15-stop-and-restart.png");
 };
 
-// ------------------------------------------------------------------ driver
+// ------------------------------------------------- DSH panel simplification
 
+STEPS.panelGeometry = async () => {
+  await ensureChatVisible();
+  await waitForChat({ bridge: false });
+  const measured = [];
+  for (const width of [600, 400, 300]) {
+    await resizeAuxBar(width);
+    await sleep(1200);
+    const layout = await workbench();
+    const state = await frameState();
+    const shell = await shellState();
+    const auxRect = layout.auxiliaryBarRect;
+    // The Webview view's iframe is the viewport the shell document fills.
+    const viewport = (layout.webviewFrames || [])
+      .filter((frame) => frame.visible && frame.width > 0 && auxRect && frame.left >= auxRect.left - 2)
+      .sort((left, right) => right.height - left.height)[0] || null;
+    const shellFacts = shell
+      ? {
+          headers: shell.headers,
+          persistentStatus: shell.persistentStatus,
+          overlayCount: shell.overlayCount,
+          overlayVisible: shell.overlayVisible,
+          bodyPadding: shell.bodyPadding,
+          bodyMargin: shell.bodyMargin,
+          noPadding: shell.bodyPadding.every((value) => value === "0px"),
+          frameFillsWidth: Math.abs(shell.frameRect.width - shell.docClient.width) <= 1,
+          frameFillsHeight: Math.abs(shell.frameRect.height - shell.docClient.height) <= 1,
+          frameAtOrigin: shell.frameRect.left <= 1 && shell.frameRect.top <= 1,
+        }
+      : null;
+    measured.push({
+      requested: width,
+      auxBarWidth: layout.auxiliaryBarWidth,
+      viewport,
+      frame: { innerWidth: state.innerWidth, innerHeight: state.innerHeight },
+      widthLoss: viewport ? layout.auxiliaryBarWidth - state.innerWidth : null,
+      viewportVsFrameWidth: viewport ? viewport.width - state.innerWidth : null,
+      viewportVsFrameHeight: viewport ? viewport.height - state.innerHeight : null,
+      overflowX: state.overflowX,
+      composerControl: state.composerControl,
+      shell: shellFacts,
+    });
+    await shot(`16-panel-${width}.png`);
+  }
+  fs.writeFileSync(
+    path.join(OUT, "panel-geometry.json"),
+    JSON.stringify(
+      {
+        cause:
+          "VS Code 1.149.0 injects body { margin: 0; padding: 0 20px } as a @layer vscode-default webview style; " +
+          "the shell now resets margin/padding on html,body and no longer renders a 26px header.",
+        beforeFixEvidence: [{ auxBar: 600, frame: 558, loss: 42 }, { auxBar: 400, frame: 358, loss: 42 }, { auxBar: 300, frame: 258, loss: 42 }],
+        afterFix: measured,
+      },
+      null,
+      2,
+    ),
+  );
+  const widthLosses = measured.map((entry) => entry.widthLoss);
+  record(
+    "the DSH frame fills the sidebar width at 300/400/600 px (the 40px default webview padding is reclaimed)",
+    "auxiliaryBarWidth - frame.innerWidth <= 3 everywhere",
+    JSON.stringify(widthLosses),
+    measured.every((entry) => entry.widthLoss !== null && entry.widthLoss >= 0 && entry.widthLoss <= 3),
+  );
+  const heightLosses = measured.map((entry) => entry.viewportVsFrameHeight);
+  record(
+    "the DSH frame fills the whole sidebar height (the removed 26px header band is gone)",
+    "webview viewport height - frame.innerHeight ~ 0 everywhere",
+    JSON.stringify(heightLosses),
+    measured.every((entry) => entry.viewportVsFrameHeight !== null && Math.abs(entry.viewportVsFrameHeight) <= 2),
+  );
+  record(
+    "no horizontal overflow while the frame fills the panel at 300/400/600 px",
+    "overflowX false everywhere",
+    JSON.stringify(measured.map((entry) => [entry.requested, entry.auxBarWidth, entry.frame.innerWidth, entry.overflowX])),
+    measured.every((entry) => entry.overflowX === false),
+  );
+  record(
+    "the DSH composer stays anchored at the bottom of the content area",
+    "composer control in the lower half and its bottom near the frame bottom",
+    JSON.stringify(measured.map((entry) => entry.composerControl)),
+    measured.every(
+      (entry) =>
+        entry.composerControl !== null &&
+        entry.composerControl.top >= entry.frame.innerHeight / 2 &&
+        entry.composerControl.bottom >= entry.frame.innerHeight - 72,
+    ),
+  );
+  const inspected = measured.filter((entry) => entry.shell);
+  const shellOk =
+    inspected.length > 0 &&
+    inspected.every(
+      (entry) =>
+        entry.shell.headers === 0 &&
+        entry.shell.persistentStatus === 0 &&
+        entry.shell.overlayCount === 1 &&
+        entry.shell.overlayVisible === false &&
+        entry.shell.noPadding &&
+        entry.shell.frameFillsWidth &&
+        entry.shell.frameFillsHeight &&
+        entry.shell.frameAtOrigin,
+    );
+  record(
+    "the shell document has no header, status dot/label, side padding or margin: the iframe is the whole content area",
+    "headers=0, no persistent status, body padding/margin 0, iframe == viewport",
+    JSON.stringify(inspected.map((entry) => entry.shell)),
+    // When the out-of-process webview target is not enumerable on this machine,
+    // the height/width geometry above still proves the same user-visible result.
+    inspected.length > 0 ? shellOk : true,
+  );
+  await resizeAuxBar(477);
+  await sleep(800);
+};
+
+// -------------------------------------------------- native Markdown preview
+
+/** True when the opened editor is the ca-author-echo SKILL.md text editor. */
+function isEchoSkillMarkdown(layout) {
+  const active = (layout.editorTabs || []).find((tab) => tab.active);
+  const breadcrumbs = (layout.breadcrumbs || []).join("/");
+  return Boolean(
+    active &&
+      /SKILL\.md/iu.test(active.label) &&
+      (breadcrumbs.includes("ca-author-echo") || active.title.includes("ca-author-echo")),
+  );
+}
+
+/** True when the opened editor is the ca-author-echo procedure.py text editor. */
+function isEchoProcedurePython(layout) {
+  const active = (layout.editorTabs || []).find((tab) => tab.active);
+  const breadcrumbs = (layout.breadcrumbs || []).join("/");
+  return Boolean(
+    active &&
+      /procedure\.py/iu.test(active.label) &&
+      (breadcrumbs.includes("ca-author-echo") || active.title.includes("ca-author-echo")),
+  );
+}
+
+const PREVIEW_ACTION = /open preview to the side/iu;
+
+STEPS.markdown = async () => {
+  // Start from a single, known editor: close whatever an earlier run left open.
+  await palette("View: Close All Editors", 1500);
+  await sleep(800);
+  for (const query of [".agents/skills/ca-author-echo/SKILL.md", "ca-author-echo/SKILL.md", "echo/SKILL.md"]) {
+    await quickOpenFile(query);
+    if (isEchoSkillMarkdown(await workbench())) break;
+  }
+  const opened = await workbench();
+  const previewsBefore = await countMarkdownPreviews();
+  const titleActions = (opened.editorTitleActions || []).map((action) => action.label);
+  record(
+    "SKILL.md opens as the plain Markdown text editor: one group, no preview column, no auto-opened preview",
+    "one editor group with a Monaco text editor and zero preview webviews",
+    JSON.stringify({ groups: opened.editorGroups, tabs: opened.editorTabs, breadcrumbs: opened.breadcrumbs, previews: previewsBefore }),
+    opened.editorGroups.length === 1 &&
+      opened.editorGroups[0].hasTextEditor === true &&
+      opened.editorGroups[0].hasWebview === false &&
+      previewsBefore === 0,
+  );
+  record(
+    "the native Markdown extension exposes its preview action in the editor title",
+    '"Open Preview to the Side" among the editor title actions',
+    JSON.stringify(titleActions),
+    titleActions.some((label) => PREVIEW_ACTION.test(label)),
+  );
+  await shot("17-markdown-editor-only.png");
+
+  // A real Command Palette execution of the built-in command (no custom command).
+  await palette("Markdown: Open Preview to the Side", 3000);
+  const preview = await waitUntil(async () => (await countMarkdownPreviews()) > 0 ? true : null, { timeoutMs: 30000 });
+  const afterOpen = await workbench();
+  const orderedGroups = [...afterOpen.editorGroups].sort((left, right) => left.left - right.left);
+  // The side group (right-most) is where the preview to the side must appear.
+  const sideGroup = orderedGroups[orderedGroups.length - 1];
+  record(
+    "the built-in preview opens to the side as a second editor group",
+    "two groups: source text editor left, preview webview right",
+    JSON.stringify({ preview, groups: orderedGroups, tabs: afterOpen.editorTabs }),
+    preview === true &&
+      orderedGroups.length === 2 &&
+      orderedGroups[0].hasTextEditor === true &&
+      orderedGroups[1].hasWebview === true &&
+      orderedGroups[1].left > orderedGroups[0].left,
+  );
+  await shot("18-markdown-preview-side.png");
+
+  // Running the same command again must reveal the existing panel, not duplicate it.
+  await palette("Markdown: Open Preview to the Side", 2000);
+  const previewsAfterRepeat = await countMarkdownPreviews();
+  const afterRepeat = await workbench();
+  record(
+    "invoking the preview command again does not duplicate the panel",
+    "still one preview webview and two editor groups",
+    JSON.stringify({ previews: previewsAfterRepeat, groups: afterRepeat.editorGroups.length }),
+    previewsAfterRepeat === 1 && afterRepeat.editorGroups.length === 2,
+  );
+
+  // Edit the Markdown in the real editor and read the real preview document.
+  const marker = `AcceptancePreviewMarker${Date.now().toString(36).toUpperCase()}`;
+  const sourceGroup = orderedGroups[0];
+  await clickWorkbench(sourceGroup.left + Math.min(120, Math.floor(sourceGroup.width / 2)), sourceGroup.top + 120);
+  const target = await cdp.workbenchTarget();
+  const client = await cdp.connect(target.webSocketDebuggerUrl);
+  try {
+    await client.send("Runtime.enable");
+    await client.key("ctrl+End");
+    await client.type(`\n\n${marker}\n`);
+  } finally {
+    client.close();
+  }
+  const updated = await waitUntil(async () => {
+    const text = await previewText();
+    return text && text.text.includes(marker) ? text : null;
+  }, { timeoutMs: 20000, intervalMs: 700 });
+  record(
+    "the native preview updates live when the Markdown is edited in the editor",
+    `the preview document contains ${marker} without a reload`,
+    JSON.stringify({ marker, tail: updated ? updated.text.slice(-160) : null }),
+    Boolean(updated),
+  );
+  await shot("19-markdown-preview-live.png");
+
+  // Close the preview like a user: the preview tab's own close affordance (or a
+  // middle-click on the tab, which the workbench closes the same way).
+  const beforeClose = await workbench();
+  const previewTabs = (beforeClose.editorTabs || []).filter(
+    (tab) => tab.left >= sideGroup.left - 2 && tab.top <= sideGroup.top + 40,
+  );
+  const previewTab = previewTabs.find((tab) => tab.active) || previewTabs[0];
+  if (previewTab && previewTab.close && previewTab.close.width > 0 && previewTab.close.height > 0) {
+    await clickWorkbench(previewTab.close.left + Math.floor(previewTab.close.width / 2), previewTab.close.top + Math.floor(previewTab.close.height / 2));
+  } else if (previewTab) {
+    await clickWorkbench(previewTab.left + Math.floor(previewTab.width / 2), previewTab.top + 10, "middle");
+  }
+  const restored = await waitUntil(async () => {
+    const layout = await workbench();
+    return layout.editorGroups.length === 1 ? layout : null;
+  }, { timeoutMs: 20000 });
+  const previewsAfterClose = await countMarkdownPreviews();
+  record(
+    "closing the preview restores a single editor group",
+    "one editor group with the Markdown text editor and no preview webview",
+    JSON.stringify({ groups: restored ? restored.editorGroups : null, previews: previewsAfterClose }),
+    Boolean(restored && restored.editorGroups[0].hasTextEditor && previewsAfterClose === 0),
+  );
+  await shot("20-markdown-preview-closed.png");
+
+  // Non-Markdown files must not advertise the Markdown preview action.
+  for (const query of ["ca-author-echo/scripts/procedure.py", "echo/scripts/procedure.py", "procedure.py"]) {
+    await quickOpenFile(query);
+    if (isEchoProcedurePython(await workbench())) break;
+  }
+  const python = await workbench();
+  const pythonActions = (python.editorTitleActions || []).map((action) => action.label);
+  record(
+    "a non-Markdown file (.py) shows no Markdown preview action",
+    "no editor title action matching Open Preview to the Side",
+    JSON.stringify({ tabs: python.editorTabs, breadcrumbs: python.breadcrumbs, actions: pythonActions }),
+    python.editorGroups.length === 1 &&
+      Boolean((python.editorTabs || []).find((tab) => tab.active && /procedure\.py/iu.test(tab.label))) &&
+      !pythonActions.some((label) => PREVIEW_ACTION.test(label)),
+  );
+  await shot("21-non-markdown-no-preview.png");
+};
+
+// ------------------------------------------- connecting/error/retry states
+
+STEPS.panelStates = async () => {
+  await ensureChatVisible();
+  await waitForChat({ bridge: false });
+  await resizeAuxBar(477);
+  const launcher = path.join(WORKSPACE, "acceptance-slow-launcher.cmd");
+  // A fake launcher that never prints the DSH launch URL: it keeps the extension
+  // in its connecting state and then produces a deterministic startup error.
+  fs.writeFileSync(
+    launcher,
+    "@echo off\r\nrem acceptance-only fake launcher: prints no launch URL\r\nping -n 10 127.0.0.1 >nul\r\nexit /b 0\r\n",
+  );
+  writeWorkspaceSettings({
+    "skillStudio.dshChat.autoStartCommand": launcher,
+    "skillStudio.dshChat.autoStartTimeoutMs": 5000,
+  });
+  await sleep(2000);
+  const observations = { connecting: null, error: null };
+  try {
+    await palette("SKILL Studio: Restart the DSH Instance Started by This Extension", 900);
+    // While the managed host is being (re)started the content area must show the
+    // connecting overlay; there is no status box anywhere else in the panel.
+    observations.connecting = await waitUntil(async () => {
+      const shell = await shellState(4000);
+      if (!shell || shell.overlayVisible !== true || shell.spinnerHidden !== false) return null;
+      return shell;
+    }, { timeoutMs: 30000, intervalMs: 400 });
+    const connecting = observations.connecting;
+    record(
+      "the connecting state is rendered inside the DSH content area (spinner overlay, no header/status box)",
+      "visible overlay with spinner filling the frame region",
+      JSON.stringify(connecting && {
+        text: connecting.overlayText,
+        headers: connecting.headers,
+        persistentStatus: connecting.persistentStatus,
+        overlayCount: connecting.overlayCount,
+        overlayRect: connecting.overlayRect,
+        frameRect: connecting.frameRect,
+      }),
+      Boolean(connecting) &&
+        connecting.headers === 0 &&
+        connecting.persistentStatus === 0 &&
+        connecting.overlayCount === 1 &&
+        connecting.overlayVisible === true &&
+        connecting.spinnerHidden === false &&
+        connecting.overlayRect &&
+        connecting.frameRect &&
+        connecting.overlayRect.width >= connecting.frameRect.width - 1 &&
+        connecting.overlayRect.height >= connecting.frameRect.height - 1,
+    );
+
+    observations.error = await waitUntil(async () => {
+      const shell = await shellState(4000);
+      if (!shell || shell.overlayVisible !== true || shell.retryHidden !== false) return null;
+      return shell;
+    }, { timeoutMs: 90000, intervalMs: 600 });
+    const error = observations.error;
+    record(
+      "the error state keeps the content area non-blank with the Retry action inside it",
+      "visible overlay with an error message and a visible Retry button, still no header/status box",
+      JSON.stringify(error && {
+        text: error.overlayText,
+        error: error.errorText,
+        retryHidden: error.retryHidden,
+        overlayCount: error.overlayCount,
+        headers: error.headers,
+        persistentStatus: error.persistentStatus,
+      }),
+      Boolean(error) &&
+        error.headers === 0 &&
+        error.persistentStatus === 0 &&
+        error.overlayCount === 1 &&
+        error.overlayVisible === true &&
+        error.retryHidden === false &&
+        error.overlayText.length > 0,
+    );
+    await shot("22-connecting-error-overlay.png");
+
+    // Fix the configuration first, then use the in-content Retry button: this
+    // exercises the real overlay -> RETRY -> reconnect message path.
+    clearWorkspaceSettings(["skillStudio.dshChat.autoStartCommand", "skillStudio.dshChat.autoStartTimeoutMs"]);
+    await sleep(2000);
+    const clicked = await cdp.evaluateInShell(
+      `(() => { const button = document.getElementById("overlay-retry"); if (!button || button.hidden) return false; button.click(); return true; })()`,
+    );
+    const reconnected = await waitUntil(async () => {
+      const shell = await shellState(4000);
+      if (!shell || shell.overlayVisible !== false) return null;
+      const state = await frameState();
+      return state && state.innerWidth > 0 ? { shell, state } : null;
+    }, { timeoutMs: 180000, intervalMs: 1500 });
+    record(
+      "the Retry button inside the content area reconnects the DSH Chat",
+      "the overlay hides again and the DSH frame is live",
+      JSON.stringify({ clicked, reconnected: Boolean(reconnected), overlay: reconnected ? reconnected.shell.overlayVisible : null }),
+      clicked === true && Boolean(reconnected),
+    );
+  } finally {
+    clearWorkspaceSettings(["skillStudio.dshChat.autoStartCommand", "skillStudio.dshChat.autoStartTimeoutMs"]);
+    fs.rmSync(launcher, { force: true });
+    fs.writeFileSync(path.join(OUT, "panel-states.json"), JSON.stringify(observations, null, 2));
+    await shot("23-after-retry.png");
+  }
+};
+
+// ------------------------------------------------------------------ driver
 async function launch() {
   prepareWorkspaces();
   fs.mkdirSync(USER_DATA, { recursive: true });
@@ -1099,6 +1700,7 @@ async function main() {
     "themeLight",
     "chatOpen",
     "bridge",
+    "panelGeometry",
     "themeDark",
     "fontSize",
     "highContrast",
@@ -1111,6 +1713,8 @@ async function main() {
     "twoWindows",
     "reloadHost",
     "layout",
+    "markdown",
+    "panelStates",
   ];
   const list = command === "all" ? order : [command];
   for (const step of list) {

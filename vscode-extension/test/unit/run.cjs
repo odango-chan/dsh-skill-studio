@@ -326,6 +326,11 @@ test("the shell declares the frame contract and no remote script", () => {
   assert.ok(!/script-src[^;]*https:/u.test(html), "no remote script may be allowed");
   assert.ok(html.includes("nonce-abc123"));
   assert.ok(html.includes(MESSAGE.THEME_BRIDGE_READY));
+  // The shell is the content area only: the overlay Retry is the sole action that
+  // still posts to the host, and the removed header buttons must not linger.
+  assert.ok(html.includes(`type: "${MESSAGE.RETRY}"`), "the overlay retry must post the retry message");
+  assert.ok(!html.includes("open-browser"), "the open-in-browser sender must be gone");
+  assert.ok(!/<header[\s>]/u.test(html), "the shell must not render a header");
 });
 
 test("the shell cannot be broken out of by the version string", () => {

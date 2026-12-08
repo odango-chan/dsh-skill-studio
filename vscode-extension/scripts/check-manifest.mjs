@@ -188,10 +188,28 @@ const keybindings = manifest.contributes?.keybindings ?? [];
 if (!keybindings.some((binding) => binding.command === "skillStudio.openDshChat")) {
   fail("skillStudio.openDshChat needs a default keybinding for the unified Chat entry.");
 }
-// The view title bar entry must be contributed through a real menu id.
+// The view title bar must stay empty: the Chat shell has no header of its own and
+// reconnect/browser/diagnostics are Command Palette commands now. Re-adding a
+// view/title entry would put the duplicate status/actions back on the DSH panel.
 const viewTitle = manifest.contributes?.menus?.["view/title"] ?? [];
-if (!viewTitle.some((item) => item.when === "view == skillStudio.dshChat")) {
-  fail('The DSH Chat view needs a "view/title" menu entry scoped to view == skillStudio.dshChat.');
+if (viewTitle.some((item) => String(item.when ?? "").includes("skillStudio.dshChat"))) {
+  fail('The DSH Chat view must not contribute "view/title" actions; they duplicate the shell buttons this remediation removed.');
+}
+// A contributed command is in the Command Palette by default; a `when: true`
+// entry is redundant at best and can only drift from the command list.
+const commandPalette = manifest.contributes?.menus?.commandPalette ?? [];
+for (const item of commandPalette) {
+  if (item.when === true || item.when === "true") {
+    fail(`The redundant Command Palette entry for ${item.command} (when: true) must be removed; contributed commands show there by default.`);
+  }
+}
+// Markdown preview is supplied by the built-in Markdown extension. This manifest
+// must not duplicate its editor/title action or add a second preview surface.
+const editorTitle = manifest.contributes?.menus?.["editor/title"] ?? [];
+for (const item of editorTitle) {
+  if (/markdown|preview/iu.test(String(item.command ?? ""))) {
+    fail(`Do not duplicate the built-in Markdown preview action (found editor/title entry ${item.command}).`);
+  }
 }
 
 // The launcher, the instance manager and the theme modules must be in the bundle

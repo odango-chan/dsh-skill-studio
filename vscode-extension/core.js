@@ -414,7 +414,9 @@ function activateCore(context, options = {}) {
  *  - the Secondary Side Bar container (the same place as the native Chat),
  *  - `workbench.action.focusAuxiliaryBar` before revealing the view, because
  *    revealing a container alone leaves the bar collapsed when it is hidden,
- *  - a default keybinding, a Command Palette entry, and a view title bar menu.
+ *  - a default keybinding, a Command Palette entry. The Chat view itself has no
+ *    header or view-title actions: the real DSH UI fills the sidebar and the
+ *    operational commands (reconnect, browser, diagnostics) live in the palette.
  *
  * VS Code 1.149 exposes **no public API** to rebind the built-in Chat title-bar
  * or Activity Bar entry (verified: zero matches for any titlebar/activitybar

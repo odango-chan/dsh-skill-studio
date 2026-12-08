@@ -8,9 +8,11 @@
  * security-critical part of the view in one small, reviewable file.
  *
  * The shell has four jobs:
- *  1. Own the thin header and the loading/error overlay around the frame.
- *  2. Frame the adapter with a CSP that allows only the loopback origin.
- *  3. **Build and deliver the appearance payload.** Only a rendered Webview knows
+ *  1. Frame the adapter with a CSP that allows only the loopback origin, and own
+ *     the single **content-area** overlay that carries connecting/error/retry.
+ *     There is no persistent header or status box: when the Chat is connected the
+ *     iframe *is* the whole view, so the real DSH UI gets every available pixel.
+ *  2. **Build and deliver the appearance payload.** Only a rendered Webview knows
  *     the resolved `--vscode-*` colors and the computed UI font, so the shell
  *     measures them and builds the payload from the token map the extension host
  *     supplies (`theme/sync.js` is the single source of truth; nothing is
@@ -38,8 +40,6 @@ const MESSAGE = Object.freeze({
   FRAME_ERROR: "frame-error",
   STATE: "state",
   RETRY: "retry",
-  OPEN_BROWSER: "open-browser",
-  DIAGNOSTICS: "diagnostics",
   /** Host -> shell: the theme inputs changed; re-apply live. */
   THEME: "theme",
   /** Shell -> host: the live appearance it applied, for diagnostics. */
@@ -64,8 +64,12 @@ function scriptLiteral(value) {
 }
 
 /**
- * Render the shell: a thin header with connection state plus the iframe that
- * carries the real, unmodified DSH Web UI.
+ * Render the shell: the iframe that carries the real, unmodified DSH Web UI plus
+ * the one content-area overlay used for connecting/error/retry.
+ *
+ * There is deliberately no header, status dot, label or toolbar here. The DSH
+ * client owns its own UI; a second status container would only take space from
+ * it and duplicate the Command Palette.
  *
  * @param {{
  *   nonce: string,
@@ -130,7 +134,13 @@ function renderShell(options) {
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <title>DSH Chat</title>
 <style>
-  html, body { height: 100%; margin: 0; }
+  /* VS Code 1.149.0 injects its default webview styles in @layer vscode-default
+     (body { margin: 0; padding: 0 20px; ... }). Unlayered rules win over a layer
+     regardless of specificity, so resetting margin/padding here is what reclaims
+     the 40px the document otherwise loses on both sides: measured before the fix
+     a 600px Secondary Side Bar produced a 558px frame (600 - 40 = 560, -2 host
+     chrome); after it produces 598. The 2px is host/iframe chrome, not ours. */
+  html, body { height: 100%; margin: 0; padding: 0; }
   body {
     display: flex; flex-direction: column; min-width: 0; overflow: hidden;
     color: var(--vscode-foreground);
@@ -138,34 +148,13 @@ function renderShell(options) {
     font-family: var(--vscode-font-family);
     font-size: var(--vscode-font-size);
   }
-  header {
-    display: flex; align-items: center; gap: 6px; flex: 0 0 auto;
-    min-height: 26px; padding: 0 2px 0 8px; min-width: 0;
-    border-bottom: 1px solid var(--vscode-panel-border);
-    background: var(--vscode-sideBar-background);
-  }
-  .state { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; }
-  .dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; background: var(--vscode-descriptionForeground); }
-  .dot[data-state="connected"] { background: #2ea043; }
-  .dot[data-state="connecting"] { background: #d29922; }
-  .dot[data-state="error"] { background: #f85149; }
-  .label {
-    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    color: var(--vscode-descriptionForeground);
-  }
-  .actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
-  button {
-    display: grid; place-items: center; width: 20px; height: 20px; padding: 0;
-    color: var(--vscode-icon-foreground); background: transparent;
-    border: none; border-radius: 4px; cursor: pointer; font-size: 12px; line-height: 1;
-    font-family: inherit;
-  }
-  button:hover { background: var(--vscode-toolbar-hoverBackground); }
-  button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
-  main { position: relative; flex: 1 1 auto; min-height: 0; min-width: 0; }
+  /* No header, no status bar: the DSH document is the entire view content. */
+  main { position: relative; display: flex; flex: 1 1 auto; min-height: 0; min-width: 0; }
   /* The iframe paints the VS Code canvas while the DSH document loads, which is
      the only "first paint" work done outside DSH's own theme service. */
-  iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--vscode-editor-background); }
+  iframe { display: block; flex: 1 1 auto; width: 100%; height: 100%; border: 0; background: var(--vscode-editor-background); }
+  /* The one and only state surface: it overlays the content area, inside <main>,
+     and disappears as soon as the frame has loaded. It is never a separate box. */
   .overlay {
     position: absolute; inset: 0; display: none; flex-direction: column;
     align-items: center; justify-content: center; gap: 10px; padding: 16px;
@@ -180,11 +169,13 @@ function renderShell(options) {
     background: var(--vscode-textBlockQuote-background); color: var(--vscode-descriptionForeground);
     font-family: var(--vscode-editor-font-family); font-size: 11px;
   }
-  .overlay button.primary {
+  .overlay button {
     width: auto; height: auto; padding: 4px 12px; font-size: 12px;
+    border: none; border-radius: 4px; cursor: pointer; font-family: inherit; line-height: 1.4;
     color: var(--vscode-button-foreground); background: var(--vscode-button-background);
   }
-  .overlay button.primary:hover { background: var(--vscode-button-hoverBackground); }
+  .overlay button:hover { background: var(--vscode-button-hoverBackground); }
+  .overlay button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
   .spinner {
     width: 18px; height: 18px; border-radius: 50%;
     border: 2px solid var(--vscode-descriptionForeground); border-top-color: transparent;
@@ -192,26 +183,9 @@ function renderShell(options) {
   }
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
-  /* The header must not push the frame at narrow widths: the DSH client owns the
-     layout down to 300px, so the header compresses instead of wrapping. */
-  @media (max-width: 340px) {
-    header { padding-left: 4px; gap: 4px; }
-    .label { display: none; }
-  }
 </style>
 </head>
 <body>
-<header>
-  <div class="state">
-    <span class="dot" id="dot" data-state="connecting"></span>
-    <span class="label" id="label">正在连接本机 DSH…</span>
-  </div>
-  <div class="actions">
-    <button id="retry" type="button" title="重新连接 DSH">&#8635;</button>
-    <button id="browser" type="button" title="在浏览器中打开 DSH">&#8599;</button>
-    <button id="diagnostics" type="button" title="DSH Chat 诊断">?</button>
-  </div>
-</header>
 <main>
   <iframe id="frame" title="DeepSeek Harness" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox allow-modals"></iframe>
   <div class="overlay" id="overlay" data-visible="true">
@@ -232,8 +206,6 @@ function renderShell(options) {
     dark: { canvas: "#1f1f1f", surface: "#252526", foreground: "#cccccc", secondary: "#9d9d9d", border: "#3c3c3c", accent: "#2fb39c" },
   })};
   const frame = document.getElementById("frame");
-  const dot = document.getElementById("dot");
-  const label = document.getElementById("label");
   const overlay = document.getElementById("overlay");
   const spinner = document.getElementById("spinner");
   const overlayTitle = document.getElementById("overlay-title");
@@ -244,7 +216,6 @@ function renderShell(options) {
   let frameOrigin = null;
   let lastApplied = null;
   let revision = 0;
-  let bridgeReady = false;
   let editorFont = {
     family: THEME.editorFamily || "",
     sizePx: Number(THEME.editorSizePx) || 14,
@@ -252,12 +223,6 @@ function renderShell(options) {
     lineHeight: Number(THEME.editorLineHeight) || 0,
   };
   let extraTokens = THEME.extraTokens && typeof THEME.extraTokens === "object" ? THEME.extraTokens : {};
-
-  function setState(state, text) {
-    dot.dataset.state = state;
-    label.textContent = text;
-    label.title = text;
-  }
 
   function showOverlay(title, detail, error, retryable) {
     overlay.dataset.visible = "true";
@@ -267,6 +232,10 @@ function renderShell(options) {
     overlayError.textContent = error || "";
     overlayRetry.hidden = retryable !== true;
     spinner.hidden = retryable === true;
+  }
+
+  function hideOverlay() {
+    overlay.dataset.visible = "false";
   }
 
   function load(url) {
@@ -504,8 +473,7 @@ function renderShell(options) {
 
   frame.addEventListener("load", () => {
     if (!frame.src || frame.src === "about:blank") return;
-    overlay.dataset.visible = "false";
-    setState("connected", "DSH 已连接");
+    hideOverlay();
     vscode.postMessage({ type: "${MESSAGE.FRAME_LOADED}" });
     reportMetrics();
     // Apply now, then again after the DSH client has mounted: the companion
@@ -541,19 +509,11 @@ function renderShell(options) {
   }
 
   function retry() {
-    setState("connecting", "正在重新连接…");
     showOverlay("正在重新连接…", "重新连接这个窗口的 DSH 实例。", null, false);
     vscode.postMessage({ type: "${MESSAGE.RETRY}" });
   }
 
-  document.getElementById("retry").addEventListener("click", retry);
   overlayRetry.addEventListener("click", retry);
-  document.getElementById("browser").addEventListener("click", function () {
-    vscode.postMessage({ type: "${MESSAGE.OPEN_BROWSER}" });
-  });
-  document.getElementById("diagnostics").addEventListener("click", function () {
-    vscode.postMessage({ type: "${MESSAGE.DIAGNOSTICS}" });
-  });
 
   window.addEventListener("message", function (event) {
     const message = event.data;
@@ -572,18 +532,12 @@ function renderShell(options) {
     }
     if (message.type === "${MESSAGE.STATE}") {
       if (message.status === "connecting") {
-        setState("connecting", message.label || "正在连接本机 DSH…");
+        // Connection states live only here, inside the content area.
         showOverlay(message.label || "正在连接本机 DSH…", message.detail || "", null, false);
       } else if (message.status === "connected") {
-        setState("connected", message.label || "DSH 已连接");
         if (message.url && message.url !== currentUrl) load(message.url);
-        if (message.themeSync) {
-          label.title = (message.label || "DSH 已连接") + (message.themeSync.enabled === false
-            ? " · DSH 主题跟随已关闭"
-            : " · 主题通道：" + (message.themeSync.channel === "official-override-tokens" ? "官方主题服务" : "等待主题插件"));
-        }
+        else if (frame.src && frame.src !== "about:blank") hideOverlay();
       } else if (message.status === "error") {
-        setState("error", message.label || "DSH 未连接");
         showOverlay(message.label || "无法连接本机 DSH", message.detail || "", message.error || "", true);
       }
       return;
@@ -591,7 +545,7 @@ function renderShell(options) {
 
     // ---- DSH frame -> shell. Accept only the frame itself: both the origin and
     // the source window must match, so a nested frame, a DSH plugin or a stray
-    // page-level postMessage cannot drive this header or the relay.
+    // page-level postMessage cannot drive the relay.
     if (frameOrigin === null || event.origin !== frameOrigin) return;
     if (frame.contentWindow === null || event.source !== frame.contentWindow) return;
     if (message.type === "skill-studio/theme-state") {
@@ -599,7 +553,6 @@ function renderShell(options) {
       return;
     }
     if (message.type === "skill-studio/theme-bridge-ready") {
-      bridgeReady = true;
       vscode.postMessage({ type: "${MESSAGE.THEME_BRIDGE_READY}", version: message.version || null });
       return;
     }
