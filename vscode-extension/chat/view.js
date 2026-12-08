@@ -56,6 +56,7 @@ const {
   launchSecretKey,
   probeProcessAlive,
   probeWindowsProcess,
+  recordSafeToForget,
   stopVerified,
   verifyInstance,
   workspaceKey,
@@ -947,6 +948,11 @@ class DshChatView {
       cwd: this.workspaceCwd(),
     });
     const processInfo = await probeWindowsProcess(launched.pid);
+    // A failed probe (PROBE_FAILED sentinel) is not a process: keep the record's
+    // identity facts empty rather than serialising the sentinel. Such a record can
+    // never be verified later, so `stopVerified` will leave it alone instead of
+    // guessing from the PID.
+    const identity = processInfo && processInfo.probeFailed !== true ? processInfo : null;
     const record = {
       schema: RECORD_SCHEMA,
       instanceId,
@@ -957,8 +963,8 @@ class DshChatView {
       workspaceKey: this.workspaceKey,
       workspaceFolders: (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.toString()),
       pid: launched.pid,
-      processCreationTime: processInfo ? processInfo.creationTime : null,
-      executablePath: processInfo ? processInfo.executablePath : launcher.command,
+      processCreationTime: identity ? identity.creationTime : null,
+      executablePath: identity ? identity.executablePath : launcher.command,
       launcher: launched.launcher,
       commandFingerprint: commandFingerprint({ launcher: launcher.command, args }),
       args,
@@ -1224,14 +1230,16 @@ class DshChatView {
     this.disposeAdapter();
 
     let hostInfo = null;
-    // Restore this window's own instance first (Chat reopen, extension-host
-    // reload). Ownership is verified before anything is adopted.
-    if (!force || true) {
-      try {
-        hostInfo = await this.restoreOwnedHost();
-      } catch (error) {
-        this.log("dshChat.connect.restore-failed", { error: String(error && error.message ? error.message : error) });
-      }
+    // Always attempt to restore before starting anything new: restore covers the
+    // Chat-reopen and extension-host-reload paths, and it re-verifies ownership
+    // before adopting. `force` only bypasses the in-memory reuse shortcut above
+    // (used by reconnect/restart so the adapter is rebuilt), it does NOT skip
+    // restore — otherwise a manual reconnect/restart would duplicate the
+    // verified instance the extension already owns.
+    try {
+      hostInfo = await this.restoreOwnedHost();
+    } catch (error) {
+      this.log("dshChat.connect.restore-failed", { error: String(error && error.message ? error.message : error) });
     }
 
     if (!hostInfo) {
@@ -1312,32 +1320,42 @@ class DshChatView {
 
   /** Stop the DSH host this extension started, if any. */
   async stopOwnHost() {
-    let result = await this.launchedHost.stop();
-    let stopAction = null;
-    // A restored instance has no live DshHostProcess in this extension host, so
-    // "never-started" does not mean "nothing to stop": stop the recorded process
-    // only under the verified-stop policy. A recycled PID is left marked stale
-    // instead of killed.
-    if (result.reason === "never-started" && this.record) {
-      const stop = await this.stopRecord(this.record, "stop-command");
-      stopAction = stop.action;
+    const liveChildStop = await this.launchedHost.stop();
+    // `never-started` means this extension host has no live ChildProcess handle.
+    // For a restored instance that does not mean "nothing to stop": the recorded
+    // process is stopped through the verified-stop policy. A recycled PID is left
+    // marked stale instead of killed.
+    const viaLiveChild = liveChildStop.reason !== "never-started";
+    let result = liveChildStop;
+    let stop = null;
+    if (!viaLiveChild && this.record) {
+      stop = await this.stopRecord(this.record, "stop-command");
       result = {
         stopped: stop.killed || stop.cleaned,
         reason: stop.action === "kill" ? "stopped-verified" : stop.action === "cleanup" ? "process-gone" : "identity-unverified",
         status: stop.status,
+        cleaned: stop.cleaned,
       };
     }
     this.stopHeartbeat();
     this.log("dshChat.host.stop", result);
     if (this.record) {
-      if (stopAction !== "leave") {
-        // Either this extension host owned the live child (its exact handle was
-        // stopped above) or the record only describes a process proven gone.
+      // Drop the identity record + launch secret only once the process is proven
+      // gone. A verified kill whose exit was not confirmed (cleaned === false) and
+      // an unknown/leave decision keep the record: removing it would orphan a
+      // still-running process with no identity left to re-verify or stop.
+      if (recordSafeToForget({ liveChild: viaLiveChild, stop })) {
         this.registry.remove(this.record.instanceId);
         await this.forgetLaunchUrl(this.record.instanceId);
+      } else {
+        this.log("dshChat.instance.stop.unproven", {
+          instanceId: this.record.instanceId,
+          pid: this.record.pid,
+          action: stop ? stop.action : null,
+          status: stop ? stop.status : null,
+          cleaned: stop ? stop.cleaned : null,
+        });
       }
-      // On "leave" the record was marked stale and kept: the PID could not be
-      // proven to be ours, so nothing about that process may be touched.
       this.record = null;
     }
     this.patch({ dshChatHostPid: null, dshInstanceId: null });

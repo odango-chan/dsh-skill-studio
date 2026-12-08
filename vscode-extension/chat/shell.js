@@ -600,7 +600,13 @@ function renderShell(options) {
     if (frameOrigin === null || event.origin !== frameOrigin) return;
     if (frame.contentWindow === null || event.source !== frame.contentWindow) return;
     if (message.type === "skill-studio/theme-state") {
-      vscode.postMessage({ type: "${MESSAGE.THEME_STATE}", ...message });
+      // The companion and the host use different envelope types for the same
+      // state. Build the host message by spreading the companion payload FIRST and
+      // stamping the host protocol type last: "{ type, ...message }" would let the
+      // companion's "skill-studio/theme-state" overwrite the host "theme-state",
+      // so the host fell through to its unknown-message branch and every
+      // themeState/themeDropped/themeRefused/themeFrameError diagnostic was dead.
+      vscode.postMessage({ ...message, type: "${MESSAGE.THEME_STATE}" });
       return;
     }
     if (message.type === "skill-studio/theme-bridge-ready") {

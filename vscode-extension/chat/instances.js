@@ -88,6 +88,16 @@ const STOP_ACTION = Object.freeze({
   LEAVE: "leave",
 });
 
+/**
+ * Sentinel returned by process probes when the probe itself failed.
+ *
+ * It is deliberately NOT `null`: `null` means "the process does not exist"
+ * (`MISSING`), which legitimately decides cleanup/stop, while a failed probe must
+ * be treated as UNKNOWN so a transient PowerShell error, timeout or unparseable
+ * answer can never delete the record of a live instance or authorise a kill.
+ */
+const PROBE_FAILED = Object.freeze({ probeFailed: true });
+
 /** Token used by the extension-diagnostics code to name a launch token secret. */
 function launchSecretKey(instanceId) {
   return `skillStudio.dshInstance.${instanceId}.launchToken`;
@@ -118,9 +128,14 @@ function workspaceKey(folders) {
  * PowerShell CIM API because `wmic` is removed from current Windows 11 builds and
  * `tasklist` does not expose a creation time.
  *
+ * Three outcomes are distinct: a process object (identity facts), `null` (the PID
+ * does not exist — `MISSING`), and `PROBE_FAILED` (the probe itself failed:
+ * exec error, timeout or unparseable output). Only `null` may lead to cleanup;
+ * `PROBE_FAILED` must map to UNKNOWN.
+ *
  * @param {number} pid
  * @param {{ execFile?: Function, timeoutMs?: number, platform?: NodeJS.Platform }} [options]
- * @returns {Promise<{ pid: number, creationTime: string, executablePath: string } | null>}
+ * @returns {Promise<{ pid: number, creationTime: string, executablePath: string } | null | { probeFailed: true }>}
  */
 async function probeWindowsProcess(pid, options = {}) {
   if (!Number.isInteger(pid) || pid <= 0) return null;
@@ -138,10 +153,12 @@ async function probeWindowsProcess(pid, options = {}) {
       (error, stdout) => resolve({ error, stdout: String(stdout ?? "") }),
     );
   });
+  // An exec error / timeout means the process state is unknown, not gone.
+  if (output.error) return PROBE_FAILED;
   const text = output.stdout.trim();
-  if (text === "" || text === "MISSING") return null;
+  if (text === "MISSING") return null;
   const separator = text.lastIndexOf("|");
-  if (separator < 0) return null;
+  if (separator < 0) return PROBE_FAILED;
   return { pid, creationTime: text.slice(0, separator), executablePath: text.slice(separator + 1) };
 }
 
@@ -234,6 +251,11 @@ async function probeRecordIdentity(record, options = {}) {
       error: String(error && error.message ? error.message : error),
     };
   }
+  // A failed probe is unknown, never "gone": cleanup/stop decisions must not act
+  // on it, or a transient PowerShell failure would drop a live instance's record.
+  if (current && current.probeFailed === true) {
+    return { status: PROCESS_IDENTITY.UNKNOWN, reason: "probe-error" };
+  }
   if (!current) return { status: PROCESS_IDENTITY.GONE, reason: "process-gone" };
   if (!record.processCreationTime) {
     return { status: PROCESS_IDENTITY.UNKNOWN, reason: "no-recorded-creation-time", process: current };
@@ -292,6 +314,7 @@ async function waitForProcessGone(record, options = {}) {
       probeFailed = true;
     }
     if (probeFailed) return false;
+    if (current && current.probeFailed === true) return false;
     if (!current) return true;
     if (record.processCreationTime && current.creationTime !== record.processCreationTime) return true;
     if (Date.now() >= deadline) return false;
@@ -417,6 +440,29 @@ async function stopVerified(record, options = {}) {
   await cleanup();
   log("instance.stop.killed", { instanceId: result.instanceId, pid: result.pid });
   return result;
+}
+
+/**
+ * Whether a registry record (and its launch-token secret) may be forgotten after a
+ * stop attempt.
+ *
+ * A record may only be dropped once the process it describes is proven gone:
+ *  - `liveChild: true` — this extension host owns the `ChildProcess` handle it just
+ *    stopped/exited, so the handle itself is the proof; or
+ *  - the `stopVerified` result reports `cleaned: true`, i.e. the process was
+ *    already gone or a verified kill was followed by a confirmed exit.
+ *
+ * A verified kill whose wait timed out (`action:"kill", killed:true,
+ * cleaned:false`) keeps the record: dropping it would leave a still-running
+ * process with no identity left to re-verify or stop later (an orphan). The same
+ * applies to a `leave`/unknown decision.
+ *
+ * @param {{ liveChild?: boolean, stop?: { cleaned?: boolean } | null }} [options]
+ * @returns {boolean}
+ */
+function recordSafeToForget(options = {}) {
+  if (options.liveChild === true) return true;
+  return Boolean(options.stop && options.stop.cleaned === true);
 }
 
 /**
@@ -681,6 +727,7 @@ module.exports = {
   OWNER_ENV,
   OWNER_ID,
   OWNER_VALUE,
+  PROBE_FAILED,
   PROCESS_IDENTITY,
   STALE_HEARTBEAT_MS,
   STOP_ACTION,
@@ -698,6 +745,7 @@ module.exports = {
   probeProcessAlive,
   probeRecordIdentity,
   probeWindowsProcess,
+  recordSafeToForget,
   stopVerified,
   verifyInstance,
   waitForProcessGone,

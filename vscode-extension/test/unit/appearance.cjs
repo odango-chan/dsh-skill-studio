@@ -14,6 +14,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const vm = require("node:vm");
 
 const sync = require("../../theme/sync.js");
 const launcher = require("../../chat/launcher.js");
@@ -419,6 +420,27 @@ test("verified stops kill only a proven identity; a recycled PID or failed probe
   assert.equal(unknown.cleaned, false);
   assert.equal(unknownMarks, 0);
 
+  // 3b. The default probe's PROBE_FAILED sentinel is UNKNOWN too: a transient
+  // PowerShell failure must never delete the record/secret of a live instance.
+  let sentinelCleanups = 0;
+  const sentinel = await instances.stopVerified(record, {
+    probeProcess: async () => instances.PROBE_FAILED,
+    killTree: async () => {
+      throw new Error("killTree must not be called on a failed probe");
+    },
+    removeRecord: () => {
+      sentinelCleanups += 1;
+    },
+    forgetSecret: () => {
+      sentinelCleanups += 1;
+    },
+  });
+  assert.equal(sentinel.action, "leave");
+  assert.equal(sentinel.status, "unknown");
+  assert.equal(sentinel.cleaned, false);
+  assert.equal(sentinelCleanups, 0, "a failed probe must never clean up the record/secret");
+  assert.equal((await instances.decideStop(record, { probeProcess: async () => instances.PROBE_FAILED })).action, "leave");
+
   // 4. Process already gone: remove the stale record/secret without any kill.
   let cleanupKills = 0;
   const gone = await instances.stopVerified(record, {
@@ -459,6 +481,54 @@ test("verified stops kill only a proven identity; a recycled PID or failed probe
   assert.equal(removedAfterStuckKill, 0);
 });
 
+test("a stop that could not prove the process gone keeps the identity record", async () => {
+  const record = {
+    instanceId: "abc123",
+    owner: instances.OWNER_ID,
+    pid: 4242,
+    processCreationTime: "2026-01-01T00:00:00.0000000Z",
+    executablePath: "C:\\Windows\\System32\\cmd.exe",
+  };
+  const exact = async () => ({ pid: 4242, creationTime: record.processCreationTime, executablePath: record.executablePath });
+
+  // Verified kill whose wait timed out: killed, but not cleaned -> record must stay.
+  let removals = 0;
+  const stuck = await instances.stopVerified(record, {
+    probeProcess: exact,
+    killTree: async () => {},
+    waitForGone: async () => false,
+    removeRecord: () => {
+      removals += 1;
+    },
+    forgetSecret: () => {},
+  });
+  assert.equal(stuck.action, "kill");
+  assert.equal(stuck.killed, true);
+  assert.equal(stuck.cleaned, false);
+  assert.equal(removals, 0);
+  assert.equal(
+    instances.recordSafeToForget({ liveChild: false, stop: stuck }),
+    false,
+    "an unproven kill must keep the record: dropping it would orphan a live process",
+  );
+
+  // A cleanup (already gone) or a kill followed by a confirmed exit may forget it.
+  const cleanup = await instances.stopVerified(record, {
+    probeProcess: async () => null,
+    removeRecord: () => {},
+    forgetSecret: () => {},
+  });
+  assert.equal(cleanup.cleaned, true);
+  assert.equal(instances.recordSafeToForget({ liveChild: false, stop: cleanup }), true);
+
+  // Mismatch/unknown leave decisions never forget the record.
+  assert.equal(instances.recordSafeToForget({ liveChild: false, stop: { action: "leave", cleaned: false } }), false);
+  assert.equal(instances.recordSafeToForget({ liveChild: false, stop: null }), false);
+  assert.equal(instances.recordSafeToForget({}), false);
+  // The live ChildProcess handle path is proof by itself (it was just stopped).
+  assert.equal(instances.recordSafeToForget({ liveChild: true, stop: null }), true);
+});
+
 test("window liveness is tri-state: only a proven-missing PID counts as dead", async () => {
   const aliveProbe = async (command, args, options, callback) => callback(null, "ALIVE\r\n");
   const missingProbe = async (command, args, options, callback) => callback(null, "MISSING\r\n");
@@ -470,7 +540,7 @@ test("window liveness is tri-state: only a proven-missing PID counts as dead", a
   assert.equal(await instances.probeProcessAlive(0, { platform: "win32" }), null);
 });
 
-test("the process probe parses the Windows CIM answer", async () => {
+test("the process probe distinguishes a missing PID from a failed probe", async () => {
   const probe = async (command, args, options, callback) => {
     assert.equal(command, "powershell.exe");
     callback(null, "2026-01-01T00:00:00.0000000Z|C:\\Windows\\System32\\cmd.exe\r\n");
@@ -479,7 +549,31 @@ test("the process probe parses the Windows CIM answer", async () => {
   assert.deepEqual(result, { pid: 4242, creationTime: "2026-01-01T00:00:00.0000000Z", executablePath: "C:\\Windows\\System32\\cmd.exe" });
   const missing = async (command, args, options, callback) => callback(null, "MISSING\r\n");
   assert.equal(await instances.probeWindowsProcess(4242, { execFile: missing, platform: "win32" }), null);
+  // A failed/timed-out probe must be PROBE_FAILED (unknown), never null (gone):
+  // null authorises cleanup of the record, which would orphan a live instance.
+  const failed = async (command, args, options, callback) => callback(new Error("powershell timeout"), "");
+  assert.deepEqual(
+    await instances.probeWindowsProcess(4242, { execFile: failed, platform: "win32" }),
+    instances.PROBE_FAILED,
+  );
+  const garbage = async (command, args, options, callback) => callback(null, "not a process answer\r\n");
+  assert.deepEqual(
+    await instances.probeWindowsProcess(4242, { execFile: garbage, platform: "win32" }),
+    instances.PROBE_FAILED,
+  );
   assert.equal(await instances.probeWindowsProcess(4242, { platform: "linux" }), null);
+  // And the identity classifier maps the sentinel to UNKNOWN, not GONE.
+  const record = {
+    instanceId: "p",
+    owner: instances.OWNER_ID,
+    pid: 4242,
+    processCreationTime: "2026-01-01T00:00:00.0000000Z",
+    executablePath: "C:\\Windows\\System32\\cmd.exe",
+  };
+  const identity = await instances.probeRecordIdentity(record, { probeProcess: async () => instances.PROBE_FAILED });
+  assert.equal(identity.status, instances.PROCESS_IDENTITY.UNKNOWN);
+  assert.equal(identity.reason, "probe-error");
+  assert.equal((await instances.verifyInstance(record, { probeProcess: async () => instances.PROBE_FAILED })).reason, "process-unknown");
 });
 
 test("the registry persists, heartbeats and removes instance records", () => {
@@ -603,6 +697,110 @@ function shellOptions() {
   };
 }
 
+/**
+ * Run the shell script emitted by `renderShell()` in a minimal fake Webview DOM.
+ *
+ * The shell's relay logic (host <-> frame envelopes) only exists inside the
+ * generated `<script>`, so a source grep cannot prove it works — a behavioural
+ * harness is the honest test. It exposes:
+ *  - `sendHost(data)` — a message from the extension host into the Webview;
+ *  - `connectFrame(url)` — the host "connected" state that sets the frame origin;
+ *  - `sendFrame(data)` — a message the DSH frame posts to the shell;
+ *  - `posted` / `framePosts` — what the shell sent to the host / into the frame.
+ */
+function loadShell(html) {
+  const script = /<script nonce="[^"]*">([\s\S]*?)<\/script>/u.exec(html);
+  assert.ok(script, "renderShell must emit exactly one inline script");
+  const posted = [];
+  const framePosts = [];
+  let messageHandler = null;
+  let observerObserves = 0;
+  let observerDisconnects = 0;
+  const styleValues = { "--vscode-font-size": "13px", "--vscode-font-family": "Segoe UI" };
+
+  function fakeElement(extra = {}) {
+    return Object.assign(
+      {
+        style: { colorScheme: "", setProperty() {}, removeProperty() {} },
+        dataset: {},
+        classList: { contains: () => false },
+        hidden: true,
+        textContent: "",
+        addEventListener() {},
+        setAttribute() {},
+        removeAttribute() {},
+        hasAttribute: () => false,
+      },
+      extra,
+    );
+  }
+
+  const body = fakeElement({
+    style: {
+      colorScheme: "",
+      setProperty() {},
+      removeProperty() {},
+      getPropertyValue: (name) => styleValues[name] || "",
+    },
+  });
+  const frame = fakeElement({
+    src: "",
+    contentWindow: { postMessage: (message, origin) => framePosts.push({ message, origin }) },
+  });
+  const elements = {
+    frame,
+    overlay: fakeElement(),
+    spinner: fakeElement(),
+    "overlay-title": fakeElement(),
+    "overlay-detail": fakeElement(),
+    "overlay-error": fakeElement(),
+    "overlay-retry": fakeElement(),
+  };
+  const document_ = { body, documentElement: fakeElement(), getElementById: (id) => elements[id] ?? null };
+  const window_ = {
+    parent: null,
+    location: { origin: "vscode-webview://frame" },
+    addEventListener(type, handler) {
+      if (type === "message") messageHandler = handler;
+    },
+  };
+  window_.parent = window_;
+  const sandbox = {
+    acquireVsCodeApi: () => ({ postMessage: (message) => posted.push(message) }),
+    console,
+    document: document_,
+    getComputedStyle: (element) => element.style,
+    location: window_.location,
+    matchMedia: () => ({ addEventListener() {}, matches: false }),
+    MutationObserver: class {
+      observe() {
+        observerObserves += 1;
+      }
+      disconnect() {
+        observerDisconnects += 1;
+      }
+    },
+    setTimeout,
+    clearTimeout,
+    URL,
+    window: window_,
+  };
+  vm.runInNewContext(script[1], sandbox, { filename: "skill-studio-shell-inline.js" });
+  const sendHost = (data) => messageHandler({ data, origin: "vscode-webview://frame", source: null });
+  const connectFrame = (url = "http://127.0.0.1:5555/") => sendHost({ type: "state", status: "connected", url });
+  const sendFrame = (data, origin = "http://127.0.0.1:5555") =>
+    messageHandler({ data, origin, source: frame.contentWindow });
+  return {
+    posted,
+    framePosts,
+    sendHost,
+    connectFrame,
+    sendFrame,
+    observerObserves: () => observerObserves,
+    observerDisconnects: () => observerDisconnects,
+  };
+}
+
 test("the shell is only the DSH content area: no header, no persistent status", () => {
   const html = renderShell(shellOptions());
   // The remediation removed the 26px header and its status dot/label/buttons.
@@ -701,18 +899,71 @@ test("the shell separates the measured UI font from the editor font", () => {
   assert.ok(html.includes("18"), "the editor size must come from the editor setting");
 });
 
+test("the shell relays the companion theme state under the host protocol type", () => {
+  // Behavioural, not a source grep: the relay envelope is the defect (spreading the
+  // companion message last overwrote the host "theme-state" type with
+  // "skill-studio/theme-state", which the host never matches).
+  assert.equal(MESSAGE.THEME_STATE, "theme-state");
+  const shell = loadShell(renderShell(shellOptions()));
+  shell.connectFrame();
+  const companionState = {
+    type: "skill-studio/theme-state",
+    strategy: "official-override-tokens",
+    applied: 42,
+    revision: 7,
+    tokens: 42,
+    dropped: 1,
+    refused: "stale-revision",
+    ok: false,
+    typography: { sizes: { text: 13 } },
+    clearError: "clear failed",
+    dark: true,
+  };
+  shell.sendFrame(companionState);
+  const relayed = shell.posted.filter((message) => typeof message?.type === "string" && message.type.includes("theme-state"));
+  assert.equal(relayed.length, 1, "the companion state must be relayed exactly once");
+  assert.equal(relayed[0].type, "theme-state", "the host protocol type must win over the companion envelope type");
+  for (const [field, value] of Object.entries(companionState)) {
+    if (field === "type") continue;
+    assert.deepEqual(relayed[0][field], value, `the relay must preserve the companion field "${field}"`);
+  }
+  // The bridge-ready relay stays on its own host protocol type.
+  shell.sendFrame({ type: "skill-studio/theme-bridge-ready", version: "0.4.0" });
+  const ready = shell.posted.find((message) => message.type === "theme-bridge-ready");
+  assert.ok(ready, "the bridge-ready message must still be relayed");
+  assert.equal(ready.version, "0.4.0");
+});
+
 test("the shell retracts the applied palette when theme sync is disabled", () => {
-  const html = renderShell({ ...shellOptions(), themeSyncEnabled: false });
-  // The clear command must be a real relay into the frame, not a no-op return.
-  assert.ok(html.includes("skill-studio/theme-clear"), "the shell must forward the clear message type");
-  assert.ok(html.includes("function clearTheme("), "the shell must define the clear relay");
-  assert.ok(html.includes("message.enabled === false"), "the shell must honour a host enabled:false message");
-  assert.ok(html.includes("let themeSyncEnabled = false;"), "the initial disabled state must be carried into the shell");
-  // Disabling stops the repaint observer from re-applying, and re-enabling restarts
-  // it before applying a fresh payload.
-  assert.ok(html.includes("function stopRepaintObserver("), "the repaint observer must be stoppable");
-  assert.ok(html.includes("stopRepaintObserver();"), "clearing must stop the repaint observer");
-  assert.ok(html.includes("startRepaintObserver();"), "re-enabling must restart live repaint pushes");
+  const shell = loadShell(renderShell(shellOptions()));
+  shell.connectFrame();
+  const disconnectsBefore = shell.observerDisconnects();
+  shell.sendHost({ type: "theme", enabled: false, reason: "disabled-by-setting" });
+  const clear = shell.framePosts.find((entry) => entry.message.type === "skill-studio/theme-clear");
+  assert.ok(clear, "the shell must forward the clear message into the frame");
+  assert.equal(clear.origin, "http://127.0.0.1:5555", "the clear must target the frame origin");
+  assert.equal(clear.message.nonce, "abc123", "the clear must keep the per-instance nonce");
+  assert.ok(shell.observerDisconnects() > disconnectsBefore, "disabling must stop the repaint observer");
+  const cleared = shell.posted.find((message) => message.type === "theme-applied" && message.state?.cleared === true);
+  assert.ok(cleared, "the clear must be reported to the host");
+
+  // Re-enabling restarts the repaint observer and applies a fresh payload.
+  const appliesBefore = shell.framePosts.filter((entry) => entry.message.type === "skill-studio/theme").length;
+  const observesBefore = shell.observerObserves();
+  shell.sendHost({
+    type: "theme",
+    enabled: true,
+    editorFontFamily: "Consolas",
+    editorFontSizePx: 14,
+    editorFontWeight: "400",
+    editorLineHeight: 1.5,
+    extraTokens: {},
+  });
+  const applies = shell.framePosts.filter((entry) => entry.message.type === "skill-studio/theme");
+  assert.equal(applies.length, appliesBefore + 1, "re-enabling must re-apply a fresh payload");
+  assert.ok(applies[applies.length - 1].message.payload.revision > 0, "the fresh payload must carry a new revision");
+  assert.ok(shell.observerObserves() > observesBefore, "re-enabling must restart live repaint pushes");
+
   // One literal on both sides: the companion cannot import extension code, so the
   // shared value is asserted rather than assumed.
   const companion = fs.readFileSync(path.join(root, "dsh-companion", "client.js"), "utf8");
@@ -722,7 +973,7 @@ test("the shell retracts the applied palette when theme sync is disabled", () =>
   assert.equal(sync.FRAME_MESSAGE.THEME_CLEAR, "skill-studio/theme-clear");
   assert.equal(sync.FRAME_MESSAGE.THEME_RESET, undefined);
   assert.ok(!companion.includes("theme-reset"), "the retired clear type must be gone from the companion");
-  assert.ok(!html.includes("theme-reset"), "the retired clear type must be gone from the shell");
+  assert.ok(!renderShell(shellOptions()).includes("theme-reset"), "the retired clear type must be gone from the shell");
 });
 
 test("the host sends the clear message when theme sync is disabled or inactive", () => {
@@ -736,13 +987,19 @@ test("the host sends the clear message when theme sync is disabled or inactive",
 });
 
 test("theme diagnostics expose the companion's complete state", () => {
+  // Host side of the relay contract: the shell now forwards `type: "theme-state"`
+  // (behaviourally tested above), and this is the branch that must consume it.
+  assert.equal(MESSAGE.THEME_STATE, "theme-state");
   const view = fs.readFileSync(path.join(root, "chat", "view.js"), "utf8");
+  assert.ok(view.includes("case MESSAGE.THEME_STATE:"), "the host must handle the relayed theme-state message");
   // The companion reports dropped/refused/ok/clearError/typography; the host must
   // merge the full message instead of keeping five fields.
   assert.ok(/this\.themeState = \{\s*\.\.\./u.test(view), "the full companion state must be merged");
   for (const field of ["dropped", "refused", "ok", "clearError", "typography", "bridgeState: this.themeState"]) {
     assert.ok(view.includes(field), `diagnostics must expose the companion field "${field}"`);
   }
+  assert.ok(/themeDropped: this\.themeState\.dropped/u.test(view), "the dropped count must reach diagnostics state");
+  assert.ok(/themeRefused: this\.themeState\.refused/u.test(view), "the refused reason must reach diagnostics state");
 });
 
 // --------------------------------------------------------------- companion
@@ -815,6 +1072,21 @@ test("every extension kill goes through the verified-stop policy", () => {
   const view = fs.readFileSync(path.join(root, "chat", "view.js"), "utf8");
   assert.ok(view.includes("stopVerified("), "the view must stop recorded processes through stopVerified");
   assert.ok(!/execFile\(/u.test(view), "the view must not spawn taskkill itself");
+});
+
+test("the connect path always attempts a verified restore before a fresh start", () => {
+  const view = fs.readFileSync(path.join(root, "chat", "view.js"), "utf8");
+  // The old `if (!force || true)` condition was a dead gate that made the
+  // restore-first intent look conditional; it must be gone.
+  assert.ok(!view.includes("if (!force || true)"), "the dead always-true condition must be removed");
+  const start = view.indexOf("let hostInfo = null;");
+  const end = view.indexOf("if (!hostInfo)", start);
+  assert.ok(start >= 0 && end > start, "the restore/start section must be locatable");
+  const block = view.slice(start, end);
+  assert.ok(block.includes("await this.restoreOwnedHost()"), "restore must be attempted before starting a new instance");
+  assert.ok(!/if\s*\([^)]*force/u.test(block), "restore must not be gated on force (force only bypasses in-memory reuse)");
+  // And a record is only forgotten when the stop actually proved the process gone.
+  assert.ok(view.includes("recordSafeToForget("), "stopOwnHost must use the proven-gone retention policy");
 });
 
 test("the Web entry registers restoreDshChat like its siblings", () => {
