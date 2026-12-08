@@ -1,6 +1,6 @@
 # F03 Preview & Inspector
 
-> 版本：0.1.4 · 状态：DRAFT · 日期：2026-12-04
+> 版本：0.3.0 · 状态：DRAFT · 日期：2026-12-08
 
 关联需求见 [SR-002](../SR/SR-002-PythonSkill%E5%B7%A5%E4%BD%9C%E5%8C%BA%E4%B8%8E%E6%BA%90%E7%A0%81%E7%BC%96%E8%BE%91.md)。
 
@@ -8,7 +8,9 @@
 
 > 2026-12-04 整改（Bundle 0.2.0）：首版 Preview 已改为 DSH 官方 Document Preview，并删除自制 Markdown 解析器；可编辑缓冲驱动预览仍按后续章节设计。
 
-## F03.00 首版 Preview 选型与双栏宿主（已实现）
+## F03.00 DSH Web / Cordis Client 首版 Preview 选型与双栏宿主（已实现）
+
+> 本节只描述 DSH Web / Cordis Client：Preview 使用 DSH 官方 Document Preview 与 DSH 原生 Dock。它不是 VS Code Desktop Extension 的 Markdown Preview 实现；后者见 F03.04。
 
 - Preview 是 DSH 右侧栏的官方 `text` 类型 Tab（`@deepseek-ai/dsh-client-ui-sidebar-documentpreview`），由 `ctx.sidebarRight.openResource(address, { kind: 'text' })` 打开。Markdown、frontmatter、代码块高亮、相对图片、分页与自动刷新都由该官方组件提供；Studio 不解析 Markdown。
 - 双栏来自原生 Dock 布局：Studio 先打开自己的 Source Tab，再 `ctx.sidebarRight.split(sourcePaneId)` 生成右侧 Pane，并用 `replaceTab` 把该 Pane 的默认 guide Tab 换成官方 Preview。两个 Pane 的顺序为 Source → Preview。固定 DSH 版本中，Session 级 Right Sidebar 仅在 Conversation 占据主工作区时挂载；若把 Source 放入全局 main panel，官方 Preview 就无法同时显示。故本阶段不采用“Source 在全局主面板、Preview 在右侧栏”的组合，也不修改 DSH 上游。Preview 是唯一提供原生 Workspace 文件树的 Pane，避免 Source 与 Preview 各自出现一套导航入口。
@@ -17,7 +19,7 @@
 - 所有 Tab 都按 Session 存储：切换 Session 后右侧栏显示该 Session 自己的 Tab，Studio 不跨 Session 共享布局或文件状态。
 - 固定版本限制：官方 Document Preview 的 MarkdownBody 没有提供 `openFile` delegate，因此本版本的 Preview 不暴露相对文件链接导航；这不代表 DSH 整个 Markdown 渲染体系不支持本地链接。Studio 不另写链接改写器；Workspace 文件切换使用官方 Preview 文件树，相对引用目标仍可从 Source 原文读取。
 
-## F03.01 Markdown Preview
+## F03.01 DSH Web / Cordis Client Markdown Preview
 
 选择 Markdown 后，在右栏渲染当前文档；编辑后使用同一缓冲区内容更新预览。测试时核对标题、段落和相对链接。
 
@@ -25,9 +27,47 @@
 
 Inspector 跟随当前 Source 和版本。类型不支持或资源缺失时显示具体原因，预览交互不会写入源文件。
 
-## F03.03 固定双栏布局（不增加第三个 Studio 编辑栏）
+## F03.03 DSH Web / Cordis Client 固定双 Pane 布局（不增加第三个 Studio 编辑栏）
 
 Source 在左、Preview 在右。文件导航与 Agent Chat 使用 DSH 原生侧栏。切换文件、聊天与预览时保留编辑内容。
+
+> 这是当前 DSH Web / Cordis Client 的宿主布局约束，不是所有宿主的全局规则。VS Code Desktop Extension 不强制双栏，遵循 F03.04 的源码优先、按需预览模式。
+
+## F03.04 VS Code Desktop Extension：源码优先、按需预览（设计已确认，待实施）
+
+### 默认编辑行为
+
+- 打开支持预览的文件时，默认仍使用 VS Code 原生 **Text Editor**；不自动打开预览、不自动创建第二个 Editor Group。
+- 仅对存在有效预览实现的资源，在 VS Code 编辑器右上角提供 Preview 操作。没有预览能力的文件不显示无效按钮。
+- 普通点击打开当前资源的预览；适用时通过备用命令（例如 Alt / Preview to Side）并排打开。布局、Editor Group、标签和宽度由 VS Code 管理。
+- 用户可通过 VS Code 原生 `View: Reopen Editor With...` 回到 Text Editor 或选择当前资源已注册的其他编辑器。
+
+### 按文件类型选择预览实现
+
+1. **Markdown / SKILL.md / Reference.md**：优先使用 VS Code 内置 Markdown Preview；只通过 `contributes.markdown.previewStyles` 注入 SKILL Studio 样式，不自建 Markdown Parser / Renderer。
+2. **YAML / JSON / OpenAPI**：默认源码编辑。只有当领域结构视图能提供明确增益时，才注册可选 Custom Editor；不能仅因文件可视化就强制预览。
+3. **SKILL 结构 / Schema / Package / Procedure Flow**：先验证是否确实需要领域视图。文本资源优先评估 `CustomTextEditorProvider` 并以 VS Code `TextDocument` 为唯一数据源；只读或非文本资源按数据模型评估 `CustomReadonlyEditorProvider`。
+4. **临时分析结果**：只有不对应持久文件资源、也不需要进入 Reopen Editor With 时，才考虑 `WebviewPanel`。WebviewPanel 不等同于 Custom Editor。
+
+### 稳定 API 与非目标
+
+- 预览按钮通过 `contributes.commands` + `contributes.menus.editor/title` 注册，并使用资源类型 `when` 条件；适用时用 `alt` 指定 Preview to Side 命令。
+- 自定义文件编辑器通过 `contributes.customEditors` 注册，使用 `priority: "option"` 保留 Text Editor 为默认选项。
+- Markdown Editor 的 Breadcrumbs 编辑器类型下拉属于 Markdown 专属实验性 UI，不作为扩展稳定 API 依赖。我们的自定义预览选择依靠 Custom Editor + Reopen Editor With。
+- 不自建编辑器标签栏、Editor Group、分栏管理器、通用 Preview Framework 或第三栏；不 Patch VS Code Workbench。
+- DSH Web / Cordis Client 的官方 Document Preview 与本节 VS Code 内置 Markdown Preview 是两种不同宿主能力，不得混用 API 或宣称一套实现覆盖两端。
+
+### 数据与生命周期要求
+
+- 源码 / VS Code TextDocument 是唯一事实来源；Preview 默认只读，不维护第二份业务数据。
+- 预览必须读取当前未保存 buffer；监听文档变化并刷新。异步渲染携带资源身份和版本/编辑序号，丢弃过期结果。
+- 解析错误应显示明确原因和可用的行列位置，不静默显示旧结果、不修改源码。
+- 正确处理外部文件变化、文档关闭、编辑器切换、Webview dispose 和事件监听释放。
+- 主题、键盘导航、无障碍名称和 VS Code 原生编辑器行为必须保持一致。
+
+### 建议试点与验收
+
+先用 SKILL 结构预览作为首个 Custom Editor 试点，验证 Reopen Editor With、只读数据模型、主题、未保存内容和资源生命周期；通过真实 VS Code Desktop 验收后，再推广到 Schema / OpenAPI / Package / Procedure Flow。详细实施任务和验收清单见 [Issue #15](https://github.com/odango-chan/dsh-skill-studio/issues/15)。
 
 ## 工作区布局与键盘操作
 
@@ -85,3 +125,5 @@ Markdown 按活动文件所在目录解析相对链接，经 Host 校验后复�
 2026-12-04 · 0.2.0 · 首版 Preview 改为官方 Document Preview，记录原生 Dock 双栏、全屏呈现、双向同步与相对链接限制。
 
 2026-12-04 · 0.2.1 · 全屏改为用户显式操作；Preview 成为唯一文件树入口；补充 Tab 所有权与用户普通文档保护规则。
+
+2026-12-08 · 0.3.0 · 区分 DSH Web / Cordis Client 官方 Document Preview 与 VS Code Desktop 源码优先、按需预览；明确稳定 API、Custom Editor 边界和验收要求（Issue #15）。
