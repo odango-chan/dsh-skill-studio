@@ -40,6 +40,7 @@ const DSH_LAUNCHER =
 const PORT = Number(process.env.CDP_PORT || 9434);
 
 const cdp = require("./cdp.cjs");
+const { evaluateToolCardEvidence } = require("./tool-evidence.cjs");
 const { sleep } = cdp;
 
 // The primary window is the workspace window. `File: New Window` opens a second
@@ -1228,17 +1229,28 @@ async function probeToolCards() {
   })()`);
 }
 
-/** Click the first tool row so its expanded body (the read content) renders. */
-async function expandFirstToolRow() {
+/**
+ * Expand one specific read row that actually succeeded so its result body renders.
+ *
+ * Only `[data-tool=read][data-state=ok]` rows are acceptable: an `error`/`stopped`
+ * row or a different tool must never become the evidence. The call id comes from
+ * a probe, so this never guesses a row.
+ */
+async function expandOkReadToolRow(callId) {
   return await cdp.evaluateInFrame(`(() => {
-    const tool = document.querySelector("[data-chat-call-id] [data-tool]");
-    if (!tool) return false;
+    const wanted = ${JSON.stringify(callId)};
+    const row = [...document.querySelectorAll("[data-chat-call-id]")].find(
+      (candidate) => candidate.getAttribute("data-chat-call-id") === wanted,
+    );
+    if (!row) return null;
+    const tool = row.querySelector("[data-tool]");
+    if (!tool || tool.getAttribute("data-tool") !== "read" || tool.getAttribute("data-state") !== "ok") return null;
     const target = tool.querySelector("button, [role=button]") || tool;
     target.click();
-    // A second click on the row root covers disclosure rows whose clickable
+    // A second click on the view root covers disclosure rows whose clickable
     // region is the root element rather than an inner button.
     if (tool !== target) tool.click();
-    return true;
+    return wanted;
   })()`);
 }
 
@@ -1282,9 +1294,10 @@ STEPS.themeToolCard = async () => {
   let probe = null;
   let approvalSeen = false;
   let approvalShot = false;
-  let settled = false;
+  const expandedCallIds = new Set();
   // The managed instance runs the user's own model; a real tool round can take a
-  // while. Never PASS on a timeout: the verdict below stays NOT_VERIFIED.
+  // while. The loop only waits for a `read` row that actually succeeded, expands
+  // it and re-probes. Anything weaker leaves the verdict NOT_VERIFIED on timeout.
   for (let attempt = 0; attempt < 80; attempt += 1) {
     await sleep(2500);
     probe = await probeToolCards();
@@ -1307,48 +1320,45 @@ STEPS.themeToolCard = async () => {
       await sleep(1500);
       continue;
     }
-    const settledCalls = probe.calls.filter((call) => call.tool && ["ok", "error", "stopped"].includes(call.state));
-    if (settledCalls.length > 0) {
-      // The read body renders only while the row is expanded.
-      await expandFirstToolRow();
-      await sleep(900);
-      probe = await probeToolCards();
-      if (probe.calls.some((call) => call.text.includes(sentinel))) {
-        settled = true;
-        break;
-      }
-      // Some tool views virtualize their body; a settled `read` row naming the
-      // sentinel file is still the real tool result container.
-      if (probe.calls.some((call) => call.tool === "read" && (call.text.includes("tool-sentinel.txt") || call.labels.some((label) => label.includes("tool-sentinel.txt"))))) {
-        settled = true;
-        break;
+    // An `error`/`stopped` read row is a terminal failure and no other tool row
+    // can stand in for the read, so only ok read rows may be the basis. Keep
+    // polling until at least one real ok read row exists.
+    const okReadRows = probe.calls.filter((call) => call.tool === "read" && call.state === "ok");
+    if (okReadRows.length === 0) continue;
+    // The read body renders only while its row is expanded; expand each ok read
+    // row exactly once so a re-probe cannot turn the expand click into a collapse.
+    for (const okRead of okReadRows) {
+      if (expandedCallIds.has(okRead.callId)) continue;
+      if (await expandOkReadToolRow(okRead.callId)) {
+        expandedCallIds.add(okRead.callId);
+        await sleep(900);
+        probe = await probeToolCards();
       }
     }
+    // Break only when the SAME ok read row's textContent contains the sentinel;
+    // the row keeps streaming, so otherwise keep polling.
+    if (evaluateToolCardEvidence(probe.calls, sentinel).pass) break;
   }
 
-  const toolRows = probe ? probe.calls.filter((call) => call.tool) : [];
-  const readCalls = toolRows.filter((call) => call.tool === "read");
-  const settledRead = readCalls.some((call) => ["ok", "error", "stopped"].includes(call.state));
-  const sentinelInToolRow = probe
-    ? probe.calls.some((call) => call.text.includes(sentinel) || call.labels.some((label) => label.includes(sentinel)))
-    : false;
-  const pathInToolRow = readCalls.some(
-    (call) => call.text.includes("tool-sentinel.txt") || call.labels.some((label) => label.includes("tool-sentinel.txt")),
-  );
-  const realToolResult = toolRows.length > 0 && settledRead && (sentinelInToolRow || pathInToolRow);
+  const calls = probe ? probe.calls : [];
+  const evidence = evaluateToolCardEvidence(calls, sentinel);
+  const toolRows = calls.filter((call) => call.tool);
   fs.writeFileSync(
     path.join(OUT, "theme-tool-card.json"),
     JSON.stringify(
       {
-        verdict: realToolResult ? "PASS" : "NOT_VERIFIED",
+        verdict: evidence.pass ? "PASS" : "NOT_VERIFIED",
         prompt,
         sentinelFile: sentinelFile,
         sentinel,
         approvalSeen,
         toolRows: toolRows.map((call) => ({ callId: call.callId, tool: call.tool, state: call.state })),
-        sentinelInToolRow,
-        pathInToolRow,
-        expanded: settled,
+        matchedCallId: evidence.matchedCallId,
+        readRowCount: evidence.readRowCount,
+        okReadRowCount: evidence.okReadRowCount,
+        rejectedReadStates: evidence.rejectedReadStates,
+        expanded: expandedCallIds.size > 0,
+        expandedCallIds: [...expandedCallIds],
         tail: toolRows.map((call) => call.text.slice(-400)),
       },
       null,
@@ -1357,14 +1367,16 @@ STEPS.themeToolCard = async () => {
   );
   record(
     "a real read-tool result renders in a tool card (DOM tool row, not page text)",
-    "a [data-chat-call-id] row whose [data-tool=read] settled and exposes the sentinel file/content",
+    "the same [data-tool=read] row with data-state=ok whose own result text contains the file-only sentinel",
     JSON.stringify({
       toolRows: toolRows.map((call) => ({ tool: call.tool, state: call.state })),
-      sentinelInToolRow,
-      pathInToolRow,
+      matchedCallId: evidence.matchedCallId,
+      readRowCount: evidence.readRowCount,
+      okReadRowCount: evidence.okReadRowCount,
+      rejectedReadStates: evidence.rejectedReadStates,
       approvalSeen,
     }),
-    realToolResult,
+    evidence.pass,
   );
   if (approvalSeen) {
     record(
@@ -2840,14 +2852,21 @@ STEPS.diagnostics = async () => {
 };
 
 /**
- * P2-06 real-runtime proof.
+ * P2-06 / P2-07 real-runtime proof.
  *
  * The positive path is the live shell traffic above: every applied payload is
- * accepted only because it carries the configured nonce. The negative path is
- * driven through the diagnostic surface: `__dshTheme.apply()` sends NO envelope
- * nonce, so with the nonce configured it must be refused. Before the fix
- * `nonceConfigured` was false and this call would have succeeded, which is
- * exactly the "check is skipped" defect.
+ * accepted only because it carries the configured nonce. The negative path
+ * dispatches REAL `message` events with `source = window.parent`, so it goes
+ * through the companion's actual listener → origin → envelope gates — not
+ * through the same-document diagnostic helpers. It proves:
+ *
+ *  - an apply without the nonce is refused and cannot advance the revision;
+ *  - a clear without the nonce is refused and cannot retract the theme layer;
+ *  - a clear with the correct nonce but a foreign declared origin is refused;
+ *  - a clear with the correct nonce and origin retracts the layer.
+ *
+ * The expected nonce is read only inside the evaluated frame expression and is
+ * never returned, logged or written to evidence.
  */
 STEPS.nonce = async () => {
   await ensureChatVisible();
@@ -2863,31 +2882,129 @@ STEPS.nonce = async () => {
   const probe = await cdp.evaluateInFrame(`(() => {
     const api = window.__dshTheme;
     if (!api) return null;
-    const before = api.state.revision;
-    api.apply({
+    const origin = location.origin;
+    const readBrand = () => getComputedStyle(document.body).getPropertyValue("--dsw-alias-brand-primary").trim();
+    const dispatch = (data, eventOrigin) => window.dispatchEvent(new MessageEvent("message", {
+      data: data,
+      origin: eventOrigin || origin,
+      source: window.parent,
+    }));
+    const payload = {
       schemaVersion: "1.0",
       source: "vscode",
-      revision: before + 1000,
+      revision: api.state.revision + 1000,
       themeKind: "light",
       dark: false,
       highContrast: false,
       colors: {},
       tokens: {},
       fonts: null,
-    });
-    return {
+    };
+    const before = {
+      revision: api.state.revision,
+      applied: api.state.applied,
+      strategy: api.state.strategy,
+      brand: readBrand(),
+    };
+    // 1. Apply WITHOUT the envelope nonce: refused, revision frozen.
+    dispatch({ type: "skill-studio/theme", parentOrigin: origin, payload: payload });
+    const applyRefused = {
       refused: api.state.refused,
-      revisionBefore: before,
-      revisionAfter: api.state.revision,
+      revision: api.state.revision,
+      applied: api.state.applied,
+      strategy: api.state.strategy,
+    };
+    // 2. Clear WITHOUT the nonce: refused, the applied layer must survive.
+    dispatch({ type: "skill-studio/theme-clear", parentOrigin: origin });
+    const clearRefusedMissing = {
+      refused: api.state.refused,
+      applied: api.state.applied,
+      strategy: api.state.strategy,
+      brand: readBrand(),
+    };
+    // 3. Clear with the CORRECT nonce but a foreign declared origin: refused.
+    const nonce = window.dshSkillStudioThemeBridgeNonce;
+    dispatch({ type: "skill-studio/theme-clear", nonce: nonce, parentOrigin: "http://evil.example" }, origin);
+    const clearRefusedOrigin = {
+      refused: api.state.refused,
+      applied: api.state.applied,
+      strategy: api.state.strategy,
+    };
+    // 4. Clear with the correct nonce and origin: the only accepted variant.
+    dispatch({ type: "skill-studio/theme-clear", nonce: nonce, parentOrigin: origin }, origin);
+    const clearAccepted = {
+      strategy: api.state.strategy,
+      applied: api.state.applied,
+      ok: api.state.ok,
+      brand: readBrand(),
+    };
+    return {
+      before: before,
+      applyRefused: applyRefused,
+      clearRefusedMissing: clearRefusedMissing,
+      clearRefusedOrigin: clearRefusedOrigin,
+      clearAccepted: clearAccepted,
       nonceConfigured: api.state.nonceConfigured,
       nonceSource: api.state.nonceSource,
     };
   })()`);
   record(
     "a theme message WITHOUT the nonce is refused at runtime",
-    "refused=nonce and the revision does not advance",
-    JSON.stringify(probe),
-    Boolean(probe && probe.refused === "nonce" && probe.revisionAfter === probe.revisionBefore),
+    "refused=nonce and neither the revision nor the applied layer changes",
+    JSON.stringify(probe && { refused: probe.applyRefused.refused, revision: [probe.before.revision, probe.applyRefused.revision] }),
+    Boolean(
+      probe &&
+        probe.applyRefused.refused === "nonce" &&
+        probe.applyRefused.revision === probe.before.revision &&
+        probe.applyRefused.applied === probe.before.applied,
+    ),
+  );
+  record(
+    "a theme-clear message WITHOUT the nonce is refused and the applied theme survives",
+    "refused=nonce, same applied token count and strategy, brand still applied",
+    JSON.stringify(
+      probe && {
+        refused: probe.clearRefusedMissing.refused,
+        applied: [probe.before.applied, probe.clearRefusedMissing.applied],
+        strategy: [probe.before.strategy, probe.clearRefusedMissing.strategy],
+      },
+    ),
+    Boolean(
+      probe &&
+        probe.clearRefusedMissing.refused === "nonce" &&
+        probe.clearRefusedMissing.applied === probe.before.applied &&
+        probe.clearRefusedMissing.strategy === probe.before.strategy &&
+        probe.clearRefusedMissing.brand === probe.before.brand,
+    ),
+  );
+  record(
+    "a theme-clear message with the correct nonce but a foreign origin is refused",
+    "refused=origin and the applied layer is untouched",
+    JSON.stringify(
+      probe && {
+        refused: probe.clearRefusedOrigin.refused,
+        applied: [probe.before.applied, probe.clearRefusedOrigin.applied],
+        strategy: [probe.before.strategy, probe.clearRefusedOrigin.strategy],
+      },
+    ),
+    Boolean(
+      probe &&
+        probe.clearRefusedOrigin.refused === "origin" &&
+        probe.clearRefusedOrigin.applied === probe.before.applied &&
+        probe.clearRefusedOrigin.strategy === probe.before.strategy,
+    ),
+  );
+  record(
+    "a theme-clear message with the correct nonce and origin retracts the override layer",
+    "strategy none, applied 0, and the brand token no longer equals the applied brand",
+    JSON.stringify(probe && { accepted: probe.clearAccepted, appliedBefore: probe.before.applied, brandBefore: probe.before.brand }),
+    Boolean(
+      probe &&
+        probe.clearAccepted.strategy === "none" &&
+        probe.clearAccepted.applied === 0 &&
+        probe.clearAccepted.ok === true &&
+        probe.clearAccepted.brand !== probe.before.brand,
+    ),
   );
   // Recover a healthy applied state with a real shell push (a user-level setting
   // change), then prove the correctly stamped message is still accepted.
@@ -2898,7 +3015,7 @@ STEPS.nonce = async () => {
   const recovered = await frameState();
   const recoveredState = recovered.bridgeState || {};
   record(
-    "a real shell payload carrying the nonce is still accepted after the negative probe",
+    "a real shell payload carrying the nonce is still accepted after the negative probes",
     "ok true, applied >= 40, refused cleared",
     JSON.stringify({ ok: recoveredState.ok, applied: recoveredState.applied, refused: recoveredState.refused ?? null }),
     recoveredState.ok === true && recoveredState.applied >= 40 && recoveredState.refused === undefined,
