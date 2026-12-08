@@ -1,0 +1,59 @@
+{
+  "openedBy": "cli-new-window",
+  "titles": {
+    "titles": [
+      "workspace-two - Visual Studio Code",
+      "procedure.py - workspace - Visual Studio Code"
+    ],
+    "primary": "procedure.py - workspace - Visual Studio Code",
+    "second": "workspace-two - Visual Studio Code"
+  },
+  "before": [
+    {
+      "id": "a5a2d1c52264972298d7accc",
+      "state": "running"
+    }
+  ],
+  "newRecord": {
+    "id": "ce93ed5c1fd0ef45b026c8b6",
+    "home": "c:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-final\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\ce93ed5c1fd0ef45b026c8b6\\home",
+    "port": 49811,
+    "workspaceFolders": [
+      "file:///c%3A/Users/z00587616/Documents/ConnectionAgent/dsh-skill-studio/.agents/tmp/ui-round-final/workspace-two"
+    ]
+  },
+  "running": [
+    {
+      "id": "a5a2d1c52264972298d7accc",
+      "home": "c:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-final\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\a5a2d1c52264972298d7accc\\home",
+      "port": 63555
+    },
+    {
+      "id": "ce93ed5c1fd0ef45b026c8b6",
+      "home": "c:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-final\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\ce93ed5c1fd0ef45b026c8b6\\home",
+      "port": 49811
+    }
+  ],
+  "liveFrames": [
+    {
+      "url": "http://127.0.0.1:49813/dsh-9bdcac8c076893895c773ce0/?__adapter=<redacted>",
+      "innerWidth": 474,
+      "innerHeight": 794,
+      "title": "DeepSeek Harness"
+    },
+    {
+      "url": "http://127.0.0.1:63557/dsh-adc74d69562ac1b74019111f/?__adapter=<redacted>",
+      "innerWidth": 474,
+      "innerHeight": 798,
+      "title": "DeepSeek Harness"
+    }
+  ],
+  "closed": null,
+  "firstStillThere": true,
+  "secondRecordRemoved": null,
+  "firstFrameFacts": {
+    "innerWidth": 474,
+    "innerHeight": 794,
+    "session": "{\"sessionId\":\"session-c0260c48-56ad-4703-ae28-796caabb4fe6\"}"
+  }
+}

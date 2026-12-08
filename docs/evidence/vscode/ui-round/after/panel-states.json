@@ -1,0 +1,104 @@
+{
+  "connecting": {
+    "headers": 0,
+    "persistentStatus": 0,
+    "overlayCount": 1,
+    "overlayVisible": true,
+    "overlayRect": {
+      "left": 0,
+      "top": 0,
+      "width": 474,
+      "height": 798
+    },
+    "overlayText": "正在启动本机 DSH…\n\n为这个 VS Code 窗口启动独立 DSH 实例。",
+    "spinnerHidden": false,
+    "retryHidden": true,
+    "errorHidden": true,
+    "errorText": "",
+    "docClient": {
+      "width": 474,
+      "height": 798
+    },
+    "frameRect": {
+      "left": 0,
+      "top": 0,
+      "width": 474,
+      "height": 798
+    },
+    "mainRect": {
+      "left": 0,
+      "top": 0,
+      "width": 474,
+      "height": 798
+    },
+    "bodyPadding": [
+      "0px",
+      "0px",
+      "0px",
+      "0px"
+    ],
+    "bodyMargin": [
+      "0px",
+      "0px",
+      "0px",
+      "0px"
+    ],
+    "htmlPadding": [
+      "0px",
+      "0px",
+      "0px",
+      "0px"
+    ]
+  },
+  "error": {
+    "headers": 0,
+    "persistentStatus": 0,
+    "overlayCount": 1,
+    "overlayVisible": true,
+    "overlayRect": {
+      "left": 0,
+      "top": 0,
+      "width": 474,
+      "height": 798
+    },
+    "overlayText": "无法启动本机 DSH\n\n检查 DSH 是否已安装，或查看输出面板中的 SKILL Studio 日志。\n\nDSH did not print a launch URL within 5000 ms. Its output was: (empty)\n重新连接",
+    "spinnerHidden": true,
+    "retryHidden": false,
+    "errorHidden": false,
+    "errorText": "DSH did not print a launch URL within 5000 ms. Its output was: (empty)",
+    "docClient": {
+      "width": 474,
+      "height": 798
+    },
+    "frameRect": {
+      "left": 0,
+      "top": 0,
+      "width": 474,
+      "height": 798
+    },
+    "mainRect": {
+      "left": 0,
+      "top": 0,
+      "width": 474,
+      "height": 798
+    },
+    "bodyPadding": [
+      "0px",
+      "0px",
+      "0px",
+      "0px"
+    ],
+    "bodyMargin": [
+      "0px",
+      "0px",
+      "0px",
+      "0px"
+    ],
+    "htmlPadding": [
+      "0px",
+      "0px",
+      "0px",
+      "0px"
+    ]
+  }
+}

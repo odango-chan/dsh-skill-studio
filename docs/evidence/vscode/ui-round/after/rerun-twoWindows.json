@@ -1,0 +1,30 @@
+{
+  "command": "twoWindows",
+  "startedAt": "2026-12-08T06:58:26.901Z",
+  "results": [
+    {
+      "check": "two VS Code windows are open on one machine",
+      "expected": "two workbench page targets",
+      "actual": "{\"openedBy\":\"cli-new-window\",\"before\":[\"procedure.py - workspace - Visual Studio Code\"],\"pages\":[\"workspace-two - Visual Studio Code\",\"procedure.py - workspace - Visual Studio Code\"]}",
+      "pass": true
+    },
+    {
+      "check": "each VS Code window starts its own DSH instance with its own isolated home and port",
+      "expected": "two records with distinct instance ids, homes and ports",
+      "actual": "{\"newRecord\":{\"id\":\"ce93ed5c1fd0ef45b026c8b6\",\"home\":\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-final\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\ce93ed5c1fd0ef45b026c8b6\\\\home\",\"port\":49811},\"ids\":[\"a5a2d1c52264972298d7accc\",\"ce93ed5c1fd0ef45b026c8b6\"],\"homes\":[\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-final\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\a5a2d1c52264972298d7accc\\\\home\",\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-final\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\ce93ed5c1fd0ef45b026c8b6\\\\home\"],\"ports\":[63555,49811]}",
+      "pass": true
+    },
+    {
+      "check": "both windows' DSH Chat frames are live",
+      "expected": "two live loopback DSH documents",
+      "actual": "[{\"url\":\"http://127.0.0.1:49813/dsh-9bdcac8c076893895c773ce0/?__adapter=<redacted>\",\"innerWidth\":474,\"innerHeight\":794,\"title\":\"DeepSeek Harness\"},{\"url\":\"http://127.0.0.1:63557/dsh-adc74d69562ac1b74019111f/?__adapter=<redacted>\",\"innerWidth\":474,\"innerHeight\":798,\"title\":\"DeepSeek Harness\"}]",
+      "pass": true
+    },
+    {
+      "check": "closing one window keeps the other window's instance alive and cleans up only its own",
+      "expected": "first instance still recorded and its frame live; second instance reaped",
+      "actual": "{\"first\":\"a5a2d1c52264972298d7accc\",\"firstStillThere\":true,\"second\":\"ce93ed5c1fd0ef45b026c8b6\",\"secondRecordRemoved\":null,\"closed\":null,\"firstFrameFacts\":{\"innerWidth\":474,\"innerHeight\":794,\"session\":\"{\\\"sessionId\\\":\\\"session-c0260c48-56ad-4703-ae28-796caabb4fe6\\\"}\"}}",
+      "pass": false
+    }
+  ]
+}

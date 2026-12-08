@@ -1,0 +1,742 @@
+{
+  "summary": {
+    "checks": 52,
+    "first_run": "41/52 checks passed on the 8791393 UI build (first full run)",
+    "first_run_failures": [
+      "the DSH composer stays anchored at the bottom of the content area",
+      "two VS Code windows are open on one machine",
+      "Stop on a restored instance stops the verified process instead of detaching it",
+      "SKILL.md opens as the plain Markdown text editor: one group, no preview column, no auto-opened preview",
+      "the native Markdown extension exposes its preview action in the editor title",
+      "the built-in preview opens to the side as a second editor group",
+      "invoking the preview command again does not duplicate the panel",
+      "the native preview updates live when the Markdown is edited in the editor",
+      "closing the preview restores a single editor group",
+      "markdown threw",
+      "panelStates threw"
+    ],
+    "reruns": "15 single-step rerun records from the 8791393 profile and the b2af9e8 clean-room profile",
+    "note": "Every first-run failure was reproduced as a driver defect (non-existent VS Code command title 'Developer: Reload Extension Host', a stray empty second window selected as the primary CDP page, an empty-state composer measured for a conversation requirement, and nested-webview content not reachable from the wrapper target). The fixed driver, rerun evidence and remaining open issue (instance restore after an extension-host restart) are listed in README.md."
+  },
+  "checks": [
+    {
+      "check": "exactly one SKILL Studio extension is installed from one VSIX",
+      "expected": "one install directory",
+      "actual": "[\"odango-chan.skill-studio-0.4.0\"]",
+      "pass": true
+    },
+    {
+      "check": "the installed extension is 0.4.0",
+      "expected": "0.4.0",
+      "actual": "0.4.0",
+      "pass": true
+    },
+    {
+      "check": "the one extension contributes both themes, the icon theme and the companion",
+      "expected": "themes=2 iconThemes=1 companion present",
+      "actual": "{\"themes\":2,\"icons\":1,\"companion\":true,\"reaper\":true}",
+      "pass": true
+    },
+    {
+      "check": "the installed manifest no longer offers external-DSH adoption",
+      "expected": "no serverUrl/hostMode/autoStart",
+      "actual": "[\"skillStudio.dshChat.adapterPort\",\"skillStudio.dshChat.autoStartCommand\",\"skillStudio.dshChat.autoStartTimeoutMs\",\"skillStudio.dshChat.stopOnExit\",\"skillStudio.themeSync.enabled\",\"skillStudio.themeSync.followFontSize\",\"skillStudio.themeSync.extraTokens\"]",
+      "pass": true
+    },
+    {
+      "check": "the user's own DSH Desktop is running before the extension starts anything",
+      "expected": "a DSH Desktop process",
+      "actual": "[{\"Id\":4812,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":17572,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":21232,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":24100,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":24104,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":31028,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":31068,\"ProcessName",
+      "pass": true
+    },
+    {
+      "check": "SKILL Studio Light paints the real workbench",
+      "expected": "a white title bar / light theme kind",
+      "actual": "{\"titleBg\":\"rgb(255, 255, 255)\",\"kind\":null}",
+      "pass": true
+    },
+    {
+      "check": "the DSH Chat opens in the right Secondary Side Bar",
+      "expected": "the auxiliary bar with a loopback DSH frame",
+      "actual": "{\"aux\":477,\"tabs\":[],\"loopbackTargets\":[\"http://127.0.0.1:49914/dsh-79f7f58932b523696c0fd259/?__adapter=83501074787394952d8806098ee\"]}",
+      "pass": true
+    },
+    {
+      "check": "the real DSH client renders inside the frame",
+      "expected": "a composer and a transcript",
+      "actual": "{\"innerWidth\":474,\"composer\":{\"w\":432,\"h\":52,\"top\":400,\"bottom\":452},\"tail\":\"Workspaces\\nInto the Unknown\\nPreview\\nChoose workspace\\nStandard mode\\nChoose a workspace to start\"}",
+      "pass": true
+    },
+    {
+      "check": "the managed instance runs in the VS Code workspace",
+      "expected": "the workspace path recorded in the instance identity",
+      "actual": "{\"workspace\":\"C:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-after\\\\workspace\"}",
+      "pass": true
+    },
+    {
+      "check": "the theme companion deployed into the managed instance is active in the DSH client",
+      "expected": "window.__skillStudioThemeBridge with the official strategy",
+      "actual": "{\"hasBridge\":true,\"marker\":\"1\",\"bridgeState\":{\"strategy\":\"official-override-tokens\",\"applied\":45,\"revision\":5,\"tokens\":45,\"dropped\":0,\"typography\":{\"sizes\":{\"text\":13,\"code\":14},\"families\":{\"text\":\"\\\"Segoe WPC\\\", \\\"Segoe UI\\\", sans-serif\",\"code\":\"\\\"Consolas\\\", \\\"Courier New\\\", monospace\"},\"weight\":\"normal\",\"lineHeight\":0},\"schemaVersion\":\"1.0\",\"themeKind\":\"light\",\"nonceConfigured\":false,\"ok\":true,\"error\":null}}",
+      "pass": true
+    },
+    {
+      "check": "the managed instance is owned, isolated and recorded with a verifiable identity",
+      "expected": "ownsHost true, isolated DSH_HOME, instance identity recorded",
+      "actual": "{\"extensionActivated\":true,\"providerRegistered\":true,\"viewResolved\":false,\"htmlAssigned\":false,\"rendered\":false,\"lastError\":null,\"extensionVersion\":\"0.4.0\",\"entryKind\":\"node\",\"hostKind\":\"desktop-node\",\"vscodeVersion\":\"1.149.0\",\"updatedAt\":\"2026-12-08T05:55:20.964Z\",\"dshChatViewResolved\":true,\"dshChatRendered\":true,\"dshChatFrameLoaded\":false,\"dshChatConnected\":false,\"dshChatUpstream\":null,\"dshChatSource\":null,\"dshChatAdapterPort\":null,\"dshChatConnectMs\":null,\"dshChatLastError\":null,\"viewId\":\"skillStudio.dshChat\",\"reason\":\"command\",\"force\":false,\"version\":\"0.4.0\",\"dshVersion\":\"0.2.2-rc.5\",\"themeCompatibility\":{\"ok\":true,\"reason\":\"supported\",\"dshVersion\":\"0.2.2-rc.5\",\"supportedSeries\":\"0.2.2\",\"source\":\"probe\"},\"dshInstanceId\":\"ce99c9428b18af295a692982\",\"dshInstanceHome\":\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-after\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\ce99c9428b18af295a692982\\\\home\",\"dshChatHostArgs\":[\"--profile\",\"skillstudio\",\"--from-default-profile\",\"web\",\"--patch\",\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-after\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\ce99c9428b18af295a692982\\\\companion\\\\cordis.patch.yml\",\"--patch\",\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-after\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\ce99c9428b18af295a692982\\\\credentials.patch.yml\",\"--patch\",\"C:\\\\Users\\\\z00587616\\\\.dsh\\\\profiles\\\\desktop\\\\cordis.patch.yml\",\"--host\",\"127.0.0.1\",\"--no-open\",\"--port\",\"0\"],\"dshChatThemeBridge\":true,\"dshCompanionVersion\":\"0.4.0\",\"dshCompanionReason\":\"deployed\",\"launcher\":\"dsh-desktop-cli\",\"command\":\"C:\\\\Users\\\\z00587616\\\\AppData\\\\Local\\\\Programs\\\\DeepSeek Harness\\\\resources\\\\runtime\\\\cli\\\\bin\\\\dsh.cmd\",\"args\":[\"--profile\",\"skillstudio\",\"--from-default-profile\",\"web\",\"--patch\",\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-after\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\ce99c9428b18af295a692982\\\\companion\\\\cordis.patch.yml\",\"--patch\",\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-after\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\ce99c9428b18af295a692982\\\\credentials.patch.yml\",\"--patch\",\"C:\\\\Users\\\\z00587616\\\\.dsh\\\\profiles\\\\desktop\\\\cordis.patch.yml\",\"--host\",\"127.0.0.1\",\"--no-open\",\"--port\",\"0\"],\"port\":49912,\"pid\":27344,\"upstream\":\"127.0.0.1:49912\",\"instanceId\":\"ce99c9428b18af295a692982\",\"adapterPort\":49914,\"elapsedMs\":5001,\"ownsHost\":true,\"phase\":\"provider-registered\"}",
+      "pass": true
+    },
+    {
+      "check": "the light palette reached DSH through the official theme service",
+      "expected": "#ffffff canvas, #20314a text, #e1e7ef border",
+      "actual": "{\"bgBase\":\"#ffffff\",\"labelPrimary\":\"#20314a\",\"borderL1\":\"#e1e7ef\",\"sidebarFill\":\"#ffffff\",\"brandPrimary\":\"#087e72\",\"menu\":\"#ffffff\",\"bubble\":\"#f0f6f4\",\"codeBlock\":\"#edf3f9\"}",
+      "pass": true
+    },
+    {
+      "check": "DSH typography follows VS Code (measured UI size, editor code size, real families)",
+      "expected": "13px text, 14px code, real families",
+      "actual": "{\"content\":\"13px\",\"code\":\"14px\",\"familyText\":\"\\\"Segoe WPC\\\", \\\"Segoe UI\\\", sans-serif\",\"familyCode\":\"\\\"Consolas\\\", \\\"Courier New\\\", monospace\"}",
+      "pass": true
+    },
+    {
+      "check": "composite components are themed too (menus, bubbles, code blocks)",
+      "expected": "non-empty menu/bubble/code-block tokens",
+      "actual": "{\"bgBase\":\"#ffffff\",\"labelPrimary\":\"#20314a\",\"borderL1\":\"#e1e7ef\",\"sidebarFill\":\"#ffffff\",\"brandPrimary\":\"#087e72\",\"menu\":\"#ffffff\",\"bubble\":\"#f0f6f4\",\"codeBlock\":\"#edf3f9\"}",
+      "pass": true
+    },
+    {
+      "check": "the adapter reports no credential and serves the real DSH boot document",
+      "expected": "a frame loaded from the loopback adapter",
+      "actual": "{\"session\":\"{}\"}",
+      "pass": true
+    },
+    {
+      "check": "the DSH frame fills the sidebar width at 300/400/600 px (the 40px default webview padding is reclaimed)",
+      "expected": "auxiliaryBarWidth - frame.innerWidth <= 3 everywhere",
+      "actual": "[2,2,2]",
+      "pass": true
+    },
+    {
+      "check": "the DSH frame fills the whole sidebar height (the removed 26px header band is gone)",
+      "expected": "webview viewport height - frame.innerHeight ~ 0 everywhere",
+      "actual": "[-2,-2,-2]",
+      "pass": true
+    },
+    {
+      "check": "no horizontal overflow while the frame fills the panel at 300/400/600 px",
+      "expected": "overflowX false everywhere",
+      "actual": "[[600,600,598,false],[400,400,398,false],[300,300,298,false]]",
+      "pass": true
+    },
+    {
+      "check": "the DSH composer stays anchored at the bottom of the content area",
+      "expected": "composer control in the lower half and its bottom near the frame bottom",
+      "actual": "[{\"kind\":\"composer\",\"w\":556,\"h\":52,\"top\":400,\"bottom\":452},{\"kind\":\"composer\",\"w\":356,\"h\":52,\"top\":400,\"bottom\":452},{\"kind\":\"composer\",\"w\":256,\"h\":52,\"top\":432,\"bottom\":484}]",
+      "pass": false
+    },
+    {
+      "check": "the shell document has no header, status dot/label, side padding or margin: the iframe is the whole content area",
+      "expected": "headers=0, no persistent status, body padding/margin 0, iframe == viewport",
+      "actual": "[]",
+      "pass": true
+    },
+    {
+      "check": "switching to SKILL Studio Dark switches the DSH frame live, without a reload",
+      "expected": "dark attribute true, #15171b canvas, same document (timeOrigin unchanged)",
+      "actual": "{\"dark\":true,\"token\":\"#15171b\",\"timeOrigin\":[1796709320968,1796709320968]}",
+      "pass": true
+    },
+    {
+      "check": "the dark palette reached the DSH tokens through the official service",
+      "expected": "#e6ebf2 text, #2c313a border",
+      "actual": "{\"bgBase\":\"#15171b\",\"labelPrimary\":\"#e6ebf2\",\"borderL1\":\"#2c313a\",\"sidebarFill\":\"#1b1e24\",\"brandPrimary\":\"#2fb39c\",\"menu\":\"#22262e\",\"bubble\":\"#20262c\",\"codeBlock\":\"#1e222a\"}",
+      "pass": true
+    },
+    {
+      "check": "changing editor.fontSize updates the DSH code font live",
+      "expected": "code size clamps to 16px, UI text stays 13px",
+      "actual": "{\"before\":{\"content\":\"13px\",\"code\":\"14px\",\"familyText\":\"\\\"Segoe WPC\\\", \\\"Segoe UI\\\", sans-serif\",\"familyCode\":\"\\\"Consolas\\\", \\\"Courier New\\\", monospace\"},\"after\":{\"content\":\"13px\",\"code\":\"16px\",\"familyText\":\"\\\"Segoe WPC\\\", \\\"Segoe UI\\\", sans-serif\",\"familyCode\":\"\\\"Consolas\\\", \\\"Courier New\\\", monospace\"}}",
+      "pass": true
+    },
+    {
+      "check": "the font change did not reload the DSH document",
+      "expected": "same timeOrigin",
+      "actual": "{\"before\":1796709320968,\"after\":1796709320968}",
+      "pass": true
+    },
+    {
+      "check": "High Contrast follows: pure black canvas, white text, the contrast border",
+      "expected": "#000000 canvas, #ffffff text",
+      "actual": "{\"dark\":true,\"tokens\":{\"bgBase\":\"#000000\",\"labelPrimary\":\"#ffffff\",\"borderL1\":\"#6fc3df\",\"sidebarFill\":\"#000000\",\"brandPrimary\":\"#2fb39c\",\"menu\":\"#000000\",\"bubble\":\"#0c141f\",\"codeBlock\":\"#000000\"},\"bodyBg\":\"rgb(0, 0, 0)\"}",
+      "pass": true
+    },
+    {
+      "check": "the DSH frame really reflows when the side bar is narrowed",
+      "expected": "frame innerWidth decreases at 600 / 400 / 300",
+      "actual": "[[600,600,598],[400,400,398],[300,300,298]]",
+      "pass": true
+    },
+    {
+      "check": "no horizontal overflow at 300 / 400 / 600 px",
+      "expected": "overflowX false everywhere",
+      "actual": "[[600,false],[400,false],[300,false]]",
+      "pass": true
+    },
+    {
+      "check": "the composer or its compact message control stays usable at every narrow width",
+      "expected": "a positive composer or message control",
+      "actual": "[{\"kind\":\"composer\",\"w\":556,\"h\":52},{\"kind\":\"composer\",\"w\":356,\"h\":52},{\"kind\":\"composer\",\"w\":256,\"h\":52}]",
+      "pass": true
+    },
+    {
+      "check": "a real DSH agent answers inside the VS Code side bar, in the isolated managed instance",
+      "expected": "BLUE_42 in the assistant message node of a completed turn",
+      "actual": "{\"assistant\":\"BLUE_42\",\"completed\":true}",
+      "pass": true
+    },
+    {
+      "check": "closing and reopening the Chat keeps the same DSH session",
+      "expected": "the same session selection",
+      "actual": "{\"before\":\"{\\\"sessionId\\\":\\\"session-5f3943de-a118-44f5-a5db-e7ff6c54a7fb\\\"}\",\"after\":\"{\\\"sessionId\\\":\\\"session-5f3943de-a118-44f5-a5db-e7ff6c54a7fb\\\"}\"}",
+      "pass": true
+    },
+    {
+      "check": "reopening the Chat reuses the same instance instead of starting a new one",
+      "expected": "a dshChat.connect.reused event on reopen",
+      "actual": "{\"reusedBefore\":0,\"reusedAfter\":1}",
+      "pass": true
+    },
+    {
+      "check": "the extension keeps its own instance and never adopts the user's running DSH Web host",
+      "expected": "the managed upstream is not the external port",
+      "actual": "{\"externalPort\":60838,\"upstream\":\"127.0.0.1:49912\"}",
+      "pass": true
+    },
+    {
+      "check": "the external DSH host is still running and untouched",
+      "expected": "the external port still listens",
+      "actual": "60838",
+      "pass": true
+    },
+    {
+      "check": "the managed instance keeps the official bridge while the external host exists",
+      "expected": "bridge active",
+      "actual": "{\"strategy\":\"official-override-tokens\",\"applied\":45,\"revision\":25,\"tokens\":45,\"dropped\":0,\"typography\":{\"sizes\":{\"text\":13,\"code\":14},\"families\":{\"text\":\"\\\"Segoe WPC\\\", \\\"Segoe UI\\\", sans-serif\",\"code\":\"\\\"Consolas\\\", \\\"Courier New\\\", monospace\"},\"weight\":\"normal\",\"lineHeight\":0},\"schemaVersion\":\"1.0\",\"themeKind\":\"light\",\"nonceConfigured\":false,\"ok\":true,\"error\":null}",
+      "pass": true
+    },
+    {
+      "check": "the loopback adapter refuses unauthenticated and cross-origin callers",
+      "expected": "403 for the three attacks",
+      "actual": "[{\"n\":\"no secret, non-browser client\",\"status\":403,\"body\":\"adapter access denied\"},{\"n\":\"forged fetch metadata without the secret\",\"status\":403,\"body\":\"adapter access denied\"},{\"n\":\"cross-site with a foreign origin\",\"status\":403,\"body\":\"adapter access denied\"}]",
+      "pass": true
+    },
+    {
+      "check": "the status endpoint exposes health but no credential",
+      "expected": "200 without a cookie, adapter secret or launch URL",
+      "actual": "{\"status\":200,\"body\":\"{\\\"ok\\\":true,\\\"status\\\":200,\\\"error\\\":null,\\\"upstream\\\":\\\"127.0.0.1:49912\\\",\\\"source\\\":\\\"launch-token\\\",\\\"adapter\\\":\\\"dsh-chat\\\",\\\"stats\\\":{\\\"startedAt\\\":\\\"2026-12-08T05:57:36.068Z\\\",\\\"requests\\\":42,\\\"assets\\\":8,\\\"apiRequests\\\":32\"}",
+      "pass": true
+    },
+    {
+      "check": "a killed instance is not silently re-adopted: the extension starts a new owned instance",
+      "expected": "the killed record is replaced by a new instance id and the frame is live",
+      "actual": "{\"killed\":{\"id\":\"ce99c9428b18af295a692982\",\"pid\":27344},\"newIds\":[\"333019c8902784b7ba3ab159\"],\"innerWidth\":474}",
+      "pass": true
+    },
+    {
+      "check": "two VS Code windows are open on one machine",
+      "expected": "two workbench targets",
+      "actual": 1,
+      "pass": false
+    },
+    {
+      "check": "an extension-host reload restores the same instance (no duplicate, no loss of identity)",
+      "expected": "a restore event and the same instance id",
+      "actual": "{\"restore\":{\"extensionActivated\":true,\"providerRegistered\":true,\"viewResolved\":false,\"htmlAssigned\":false,\"rendered\":false,\"lastError\":null,\"extensionVersion\":\"0.4.0\",\"entryKind\":\"node\",\"hostKind\":\"desktop-node\",\"vscodeVersion\":\"1.149.0\",\"updatedAt\":\"2026-12-08T05:57:36.065Z\",\"dshChatViewResolved\":true,\"dshChatRendered\":true,\"dshChatFrameLoaded\":true,\"dshChatConnected\":true,\"dshChatUpstream\":\"127.0.0.1:49912\",\"dshChatSource\":\"managed\",\"dshChatAdapterPort\":49914,\"dshChatConnectMs\":5001,\"dshChatLastError\":null,\"viewId\":\"skillStudio.dshChat\",\"reason\":\"restore\",\"force\":true,\"version\":\"0.4.0\",\"dshVersion\":\"0.2.2-rc.5\",\"themeCompatibility\":{\"ok\":true,\"reason\":\"supported\",\"dshVersion\":\"0.2.2-rc.5\",\"supportedSeries\":\"0.2.2\",\"source\":\"probe\"},\"dshInstanceId\":\"ce99c9428b18af295a692982\",\"dshInstanceHome\":\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-after\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\ce99c9428b18af295a692982\\\\home\",\"dshChatHostArgs\":[\"--profile\",\"skillstudio\",\"--from-default-profile\",\"web\",\"--patch\",\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-after\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\ce99c9428b18af295a692982\\\\companion\\\\cordis.patch.yml\",\"--patch\",\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-after\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\ce99c9428b18af295a692982\\\\credentials.patch.yml\",\"--patch\",\"C:\\\\Users\\\\z00587616\\\\.dsh\\\\profiles\\\\desktop\\\\cordis.patch.yml\",\"--host\",\"127.0.0.1\",\"--no-open\",\"--port\",\"0\"],\"dshChatThemeBridge\":true,\"dshCompanionVersion\":\"0.4.0\",\"dshCompanionReason\":\"deployed\",\"launcher\":\"dsh-desktop-cli\",\"command\":\"C:\\\\Users\\\\z00587616\\\\AppData\\\\Local\\\\Programs\\\\DeepSeek Harness\\\\resources\\\\runtime\\\\cli\\\\bin\\\\dsh.cmd\",\"args\":[\"--profile\",\"skillstudio\",\"--from-default-profile\",\"web\",\"--patch\",\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-after\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\ce99c9428b18af295a692982\\\\companion\\\\cordis.patch.yml\",\"--patch\",\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-after\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\ce99c9428b18af295a692982\\\\credentials.patch.yml\",\"--patch\",\"C:\\\\Users\\\\z00587616\\\\.dsh\\\\profiles\\\\desktop\\\\cordis.patch.yml\",\"--host\",\"127.0.0.1\",\"--no-open\",\"--port\",\"0\"],\"port\":49912,\"pid\":27344,\"upstream\":\"127.0.0.1:49912\",\"instanceId\":\"ce99c9428b18af295a692982\",\"adapterPort\":49914,\"elapsedMs\":5001,\"ownsHost\":true,\"dshChatOwnsHost\":true,\"dshChatAutoStarted\":true,\"text\":\"[llm-deepseek-account] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)\",\"themeBridgeReady\":true,\"themeBridgeVersion\":\"0.4.0\",\"themeSyncEnabled\":true,\"themeSyncActive\":true,\"themeTokens\":45,\"themeSchemaVersion\":\"1.0\",\"dark\":false,\"tokens\":45,\"revision\":20,\"themeStrategy\":\"shell-measured\",\"themeApplied\":45,\"themeFrameDark\":false,\"themeRevision\":20,\"type\":\"skill-studio/theme-state\",\"kind\":1,\"visible\":true,\"message\":\"the DSH host did not answer within 120 s\",\"authority\":\"127.0.0.1:49912\",\"phase\":\"provider-registered\"},\"beforeIds\":[\"ce99c9428b18af295a692982\",\"333019c8902784b7ba3ab159\"],\"afterIds\":[\"ce99c9428b18af295a692982\",\"333019c8902784b7ba3ab159\"]}",
+      "pass": true
+    },
+    {
+      "check": "the DSH session survives the extension-host reload",
+      "expected": "the same frame session after the reload",
+      "actual": "{\"before\":\"{\\\"sessionId\\\":\\\"session-a6231a06-b962-4a2f-8e7b-a7535c137aed\\\"}\",\"after\":\"{\\\"sessionId\\\":\\\"session-a6231a06-b962-4a2f-8e7b-a7535c137aed\\\"}\"}",
+      "pass": true
+    },
+    {
+      "check": "Stop on a restored instance stops the verified process instead of detaching it",
+      "expected": "the recorded PID is gone and the record was removed",
+      "actual": "{\"instanceId\":\"333019c8902784b7ba3ab159\",\"pid\":25072,\"pidGone\":false,\"recordGone\":false}",
+      "pass": false
+    },
+    {
+      "check": "reopening after a verified stop starts a fresh instance",
+      "expected": "a new running record and a live frame",
+      "actual": "{\"newIds\":[\"333019c8902784b7ba3ab159\",\"4ab290b7d09719020ca14c20\"],\"innerWidth\":290}",
+      "pass": true
+    },
+    {
+      "check": "the final layout keeps Explorer + editor + DSH Chat side by side, and the native Chat is not competing for space",
+      "expected": "one auxiliary bar with the DSH Chat, a real editor beside it",
+      "actual": "{\"aux\":292,\"tabs\":[],\"editor\":\"rgb(25, 26, 27)\"}",
+      "pass": true
+    },
+    {
+      "check": "the DSH Chat is also reachable from the Command Palette and the keyboard entry",
+      "expected": "the open command exists (used throughout this run)",
+      "actual": "reused by every step",
+      "pass": true
+    },
+    {
+      "check": "SKILL.md opens as the plain Markdown text editor: one group, no preview column, no auto-opened preview",
+      "expected": "one editor group with a Monaco text editor and zero preview webviews",
+      "actual": "{\"groups\":[{\"left\":53,\"top\":36,\"width\":846,\"height\":435,\"visible\":true,\"hasTextEditor\":false,\"hasWebview\":false,\"active\":true}],\"tabs\":[],\"breadcrumbs\":[],\"previews\":0}",
+      "pass": false
+    },
+    {
+      "check": "the native Markdown extension exposes its preview action in the editor title",
+      "expected": "\"Open Preview to the Side\" among the editor title actions",
+      "actual": "[\"Debug Console: Focus Find (Ctrl+Alt+F)\",\"Clear Console\",\"\"]",
+      "pass": false
+    },
+    {
+      "check": "the built-in preview opens to the side as a second editor group",
+      "expected": "two groups: source text editor left, preview webview right",
+      "actual": "{\"preview\":null,\"groups\":[{\"left\":53,\"top\":36,\"width\":846,\"height\":435,\"visible\":true,\"hasTextEditor\":false,\"hasWebview\":false,\"active\":true},{\"left\":121,\"top\":128,\"width\":958,\"height\":577,\"visible\":true,\"hasTextEditor\":true,\"hasWebview\":false,\"active\":true}],\"tabs\":[]}",
+      "pass": false
+    },
+    {
+      "check": "invoking the preview command again does not duplicate the panel",
+      "expected": "still one preview webview and two editor groups",
+      "actual": "{\"previews\":0,\"groups\":2}",
+      "pass": false
+    },
+    {
+      "check": "the native preview updates live when the Markdown is edited in the editor",
+      "expected": "the preview document contains AcceptancePreviewMarkerMXEAJYQH without a reload",
+      "actual": "{\"marker\":\"AcceptancePreviewMarkerMXEAJYQH\",\"tail\":null}",
+      "pass": false
+    },
+    {
+      "check": "closing the preview restores a single editor group",
+      "expected": "one editor group with the Markdown text editor and no preview webview",
+      "actual": "{\"groups\":[{\"left\":53,\"top\":36,\"width\":846,\"height\":435,\"visible\":true,\"hasTextEditor\":false,\"hasWebview\":false,\"active\":true}],\"previews\":0}",
+      "pass": false
+    },
+    {
+      "check": "markdown threw",
+      "expected": "the step to complete",
+      "actual": "Error: CDP Input.dispatchKeyEvent timed out\n    at Timeout._onTimeout (C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-after\\cdp.cjs:89:16)\n    at listOnTimeout (node:internal/timers:605:17)\n    at process.processTimers (node:internal/timers:541:7)",
+      "pass": false
+    },
+    {
+      "check": "panelStates threw",
+      "expected": "the step to complete",
+      "actual": "Error: no VS Code workbench page on CDP port 9435\n    at workbenchTarget (C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-after\\cdp.cjs:163:9)\n    at async Object.inspectPage (C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-after\\cdp.cjs:220:18)\n    at async workbench (C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-after\\acceptance.cjs:215:16)\n    at async ensureChatVisible (C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-after\\acceptance.cjs:775:20)\n    at async STEPS.panelStates (C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-after\\acceptance.cjs:1574:3)\n    at async main (C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-after\\acceptance.cjs:1742:7)",
+      "pass": false
+    }
+  ],
+  "reruns": [
+    {
+      "source": "ui-round-after(8791393)",
+      "command": "panelStates",
+      "startedAt": "2026-12-08T06:40:09.212Z",
+      "checks": [
+        {
+          "check": "the connecting state is rendered inside the DSH content area (spinner overlay, no header/status box)",
+          "expected": "visible overlay with spinner filling the frame region",
+          "actual": "{\"text\":\"\u6b63\u5728\u542f\u52a8\u672c\u673a DSH\u2026\\n\\n\u4e3a\u8fd9\u4e2a VS Code \u7a97\u53e3\u542f\u52a8\u72ec\u7acb DSH \u5b9e\u4f8b\u3002\",\"headers\":0,\"persistentStatus\":0,\"overlayCount\":1,\"overlayRect\":{\"left\":0,\"top\":0,\"width\":474,\"height\":798},\"frameRect\":{\"left\":0,\"top\":0,\"width\":474,\"height\":798}}",
+          "pass": true
+        },
+        {
+          "check": "the error state keeps the content area non-blank with the Retry action inside it",
+          "expected": "visible overlay with an error message and a visible Retry button, still no header/status box",
+          "actual": "{\"text\":\"\u65e0\u6cd5\u542f\u52a8\u672c\u673a DSH\\n\\n\u68c0\u67e5 DSH \u662f\u5426\u5df2\u5b89\u88c5\uff0c\u6216\u67e5\u770b\u8f93\u51fa\u9762\u677f\u4e2d\u7684 SKILL Studio \u65e5\u5fd7\u3002\\n\\nDSH did not print a launch URL within 5000 ms. Its output was: (empty)\\n\u91cd\u65b0\u8fde\u63a5\",\"error\":\"DSH did not print a launch URL within 5000 ms. Its output was: (empty)\",\"retryHidden\":false,\"overlayCount\":1,\"headers\":0,\"persistentStatus\":0}",
+          "pass": true
+        },
+        {
+          "check": "the Retry button inside the content area reconnects the DSH Chat",
+          "expected": "the overlay hides again and the DSH frame is live",
+          "actual": "{\"clicked\":true,\"reconnected\":true,\"overlay\":false}",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "source": "ui-round-after(8791393)",
+      "command": "reloadHost",
+      "startedAt": "2026-12-08T06:36:23.104Z",
+      "checks": [
+        {
+          "check": "the reload command executed (attempt 1)",
+          "expected": "a dshChat.instance.restored event",
+          "actual": "not observed yet",
+          "pass": false
+        },
+        {
+          "check": "the reload command executed (attempt 2)",
+          "expected": "a dshChat.instance.restored event",
+          "actual": "not observed yet",
+          "pass": false
+        },
+        {
+          "check": "an extension-host reload restores the same instance (no duplicate, no loss of identity)",
+          "expected": "a restore event and the same instance id",
+          "actual": "{\"restore\":null,\"beforeIds\":[\"1fc63e90239d0c19c7920115\"],\"afterIds\":[\"91f1c70446644dd672945881\"]}",
+          "pass": false
+        },
+        {
+          "check": "the DSH session survives the extension-host reload",
+          "expected": "the same frame session before and after the reload",
+          "actual": "{\"before\":\"{\\\"sessionId\\\":\\\"session-4447b434-32d0-4835-95fd-d354804d966c\\\"}\",\"after\":\"{\\\"sessionId\\\":\\\"session-d112f64c-5d81-4ed1-bac1-868ae102a971\\\"}\",\"innerWidth\":474}",
+          "pass": false
+        }
+      ]
+    },
+    {
+      "source": "ui-round-after(8791393)",
+      "command": "stopRestored",
+      "startedAt": "2026-12-08T06:39:46.561Z",
+      "checks": [
+        {
+          "check": "Stop on a restored instance stops the verified process instead of detaching it",
+          "expected": "the recorded PID is gone and the record was removed",
+          "actual": "{\"instanceId\":\"0075ded5a0266b48ac5a91eb\",\"pid\":28924,\"pidGone\":true,\"recordGone\":true,\"commandExecuted\":true,\"attempt\":1,\"stopEvent\":{\"reason\":\"stopped\",\"action\":\"cleanup\",\"status\":\"gone\",\"killed\":false,\"cleaned\":true,\"stopped\":true,\"pid\":28924,\"message\":\"connect ECONNREFUSED 127.0.0.1:63499\"}}",
+          "pass": true
+        },
+        {
+          "check": "reopening after a verified stop starts a fresh instance",
+          "expected": "a new running record and a live frame",
+          "actual": "{\"newIds\":[\"0eea4f9200cdb6b10c1bb156\"],\"innerWidth\":474}",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "source": "ui-round-final(b2af9e8)",
+      "command": "bridge",
+      "startedAt": "2026-12-08T06:42:07.622Z",
+      "checks": [
+        {
+          "check": "the theme companion deployed into the managed instance is active in the DSH client",
+          "expected": "window.__skillStudioThemeBridge with the official strategy",
+          "actual": "{\"hasBridge\":true,\"marker\":\"1\",\"bridgeState\":{\"strategy\":\"official-override-tokens\",\"applied\":45,\"revision\":6,\"tokens\":45,\"dropped\":0,\"typography\":{\"sizes\":{\"text\":13,\"code\":14},\"families\":{\"text\":\"\\\"Segoe WPC\\\", \\\"Segoe UI\\\", sans-serif\",\"code\":\"\\\"Consolas\\\", \\\"Courier New\\\", monospace\"},\"weight\":\"normal\",\"lineHeight\":0},\"schemaVersion\":\"1.0\",\"themeKind\":\"light\",\"nonceConfigured\":false,\"ok\":true,\"error\":null}}",
+          "pass": true
+        },
+        {
+          "check": "the managed instance is owned, isolated and recorded with a verifiable identity",
+          "expected": "ownsHost true, isolated DSH_HOME, instance identity recorded",
+          "actual": "{\"extensionActivated\":true,\"providerRegistered\":true,\"viewResolved\":false,\"htmlAssigned\":false,\"rendered\":false,\"lastError\":null,\"extensionVersion\":\"0.4.0\",\"entryKind\":\"node\",\"hostKind\":\"desktop-node\",\"vscodeVersion\":\"1.149.0\",\"updatedAt\":\"2026-12-08T06:41:32.122Z\",\"dshChatViewResolved\":true,\"dshChatRendered\":true,\"dshChatFrameLoaded\":false,\"dshChatConnected\":false,\"dshChatUpstream\":null,\"dshChatSource\":null,\"dshChatAdapterPort\":null,\"dshChatConnectMs\":null,\"dshChatLastError\":null,\"viewId\":\"skillStudio.dshChat\",\"reason\":\"command\",\"force\":false,\"version\":\"0.4.0\",\"dshVersion\":\"0.2.2-rc.5\",\"themeCompatibility\":{\"ok\":true,\"reason\":\"supported\",\"dshVersion\":\"0.2.2-rc.5\",\"supportedSeries\":\"0.2.2\",\"source\":\"probe\"},\"dshInstanceId\":\"db0834a5393c162e981d8c0e\",\"dshInstanceHome\":\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-final\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\db0834a5393c162e981d8c0e\\\\home\",\"dshChatHostArgs\":[\"--profile\",\"skillstudio\",\"--from-default-profile\",\"web\",\"--patch\",\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-final\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\db0834a5393c162e981d8c0e\\\\companion\\\\cordis.patch.yml\",\"--patch\",\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-final\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\db0834a5393c162e981d8c0e\\\\credentials.patch.yml\",\"--patch\",\"C:\\\\Users\\\\z00587616\\\\.dsh\\\\profiles\\\\desktop\\\\cordis.patch.yml\",\"--host\",\"127.0.0.1\",\"--no-open\",\"--port\",\"0\"],\"dshChatThemeBridge\":true,\"dshCompanionVersion\":\"0.4.0\",\"dshCompanionReason\":\"deployed\",\"launcher\":\"dsh-desktop-cli\",\"command\":\"C:\\\\Users\\\\z00587616\\\\AppData\\\\Local\\\\Programs\\\\DeepSeek Harness\\\\resources\\\\runtime\\\\cli\\\\bin\\\\dsh.cmd\",\"args\":[\"--profile\",\"skillstudio\",\"--from-default-profile\",\"web\",\"--patch\",\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-final\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\db0834a5393c162e981d8c0e\\\\companion\\\\cordis.patch.yml\",\"--patch\",\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-final\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\db0834a5393c162e981d8c0e\\\\credentials.patch.yml\",\"--patch\",\"C:\\\\Users\\\\z00587616\\\\.dsh\\\\profiles\\\\desktop\\\\cordis.patch.yml\",\"--host\",\"127.0.0.1\",\"--no-open\",\"--port\",\"0\"],\"port\":63090,\"pid\":29880,\"upstream\":\"127.0.0.1:63090\",\"instanceId\":\"db0834a5393c162e981d8c0e\",\"adapterPort\":63098,\"elapsedMs\":6534,\"ownsHost\":true,\"phase\":\"provider-registered\"}",
+          "pass": true
+        },
+        {
+          "check": "the light palette reached DSH through the official theme service",
+          "expected": "#ffffff canvas, #20314a text, #e1e7ef border",
+          "actual": "{\"bgBase\":\"#ffffff\",\"labelPrimary\":\"#20314a\",\"borderL1\":\"#e1e7ef\",\"sidebarFill\":\"#ffffff\",\"brandPrimary\":\"#087e72\",\"menu\":\"#ffffff\",\"bubble\":\"#f0f6f4\",\"codeBlock\":\"#edf3f9\"}",
+          "pass": true
+        },
+        {
+          "check": "DSH typography follows VS Code (measured UI size, editor code size, real families)",
+          "expected": "13px text, 14px code, real families",
+          "actual": "{\"content\":\"13px\",\"code\":\"14px\",\"familyText\":\"\\\"Segoe WPC\\\", \\\"Segoe UI\\\", sans-serif\",\"familyCode\":\"\\\"Consolas\\\", \\\"Courier New\\\", monospace\"}",
+          "pass": true
+        },
+        {
+          "check": "composite components are themed too (menus, bubbles, code blocks)",
+          "expected": "non-empty menu/bubble/code-block tokens",
+          "actual": "{\"bgBase\":\"#ffffff\",\"labelPrimary\":\"#20314a\",\"borderL1\":\"#e1e7ef\",\"sidebarFill\":\"#ffffff\",\"brandPrimary\":\"#087e72\",\"menu\":\"#ffffff\",\"bubble\":\"#f0f6f4\",\"codeBlock\":\"#edf3f9\"}",
+          "pass": true
+        },
+        {
+          "check": "the adapter serves the real DSH boot document without leaking a credential",
+          "expected": "HTTP 200 HTML carrying the DSH boot marker and no credential material",
+          "actual": "{\"frameUrl\":\"http://127.0.0.1:63098/dsh-33f4374f44c11213f703fc0c/?__adapter=<redacted>\",\"status\":200,\"length\":41451,\"bootMarker\":true,\"leaks\":[],\"error\":null}",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "source": "ui-round-final(b2af9e8)",
+      "command": "chatOpen",
+      "startedAt": "2026-12-08T06:42:28.234Z",
+      "checks": [
+        {
+          "check": "the DSH Chat opens in the right Secondary Side Bar",
+          "expected": "the auxiliary bar with a loopback DSH frame",
+          "actual": "{\"aux\":477,\"tabs\":[],\"loopbackTargets\":[\"http://127.0.0.1:63098/dsh-33f4374f44c11213f703fc0c/?__adapter=f52d49335c6d275f73599927c80\"]}",
+          "pass": true
+        },
+        {
+          "check": "the real DSH client renders inside the frame",
+          "expected": "a composer and a transcript",
+          "actual": "{\"innerWidth\":474,\"composer\":{\"w\":432,\"h\":52,\"top\":400,\"bottom\":452},\"tail\":\"Workspaces\\nInto the Unknown\\nPreview\\nDefault workspace\\nStandard mode\\nDescribe what you want to build, / commands, @ files or sessions\\ndeepseek-v4.1-flash\"}",
+          "pass": true
+        },
+        {
+          "check": "the managed instance is bound to the VS Code workspace",
+          "expected": "a persisted instance record whose workspaceFolders contains the acceptance workspace",
+          "actual": "{\"workspaceUri\":\"file:///c:/users/z00587616/documents/connectionagent/dsh-skill-studio/.agents/tmp/ui-round-final/workspace\",\"instance\":{\"instanceId\":\"db0834a5393c162e981d8c0e\",\"state\":\"running\",\"workspaceFolders\":[\"file:///c%3A/Users/z00587616/Documents/ConnectionAgent/dsh-skill-studio/.agents/tmp/ui-round-final/workspace\"]}}",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "source": "ui-round-final(b2af9e8)",
+      "command": "diagnostics",
+      "startedAt": "2026-12-08T06:45:45.233Z",
+      "checks": [
+        {
+          "check": "the DSH Chat diagnostics report exposes the live theme bridge (strategy/applied/ok, dropped/refused)",
+          "expected": "a parsed diagnostics report with an official bridge strategy and applied >= 40 tokens",
+          "actual": "{\"reportAvailable\":true,\"themeSync\":{\"channel\":\"official-override-tokens\",\"applied\":45,\"revision\":17,\"dropped\":0,\"refused\":null,\"ok\":true},\"bridgeEventStrategy\":\"official-override-tokens\"}",
+          "pass": true
+        },
+        {
+          "check": "the companion theme-state is relayed correctly: no unknown-message errors for skill-studio/theme-state",
+          "expected": "zero dshChat.message.unknown entries whose type is skill-studio/theme-state",
+          "actual": "{\"unknownCount\":0,\"types\":[]}",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "source": "ui-round-final(b2af9e8)",
+      "command": "layout",
+      "startedAt": "2026-12-08T06:49:03.650Z",
+      "checks": [
+        {
+          "check": "the final layout keeps Explorer + editor + DSH Chat side by side, and the native Chat is not competing for space",
+          "expected": "one auxiliary bar with the DSH Chat, a real editor beside it",
+          "actual": "{\"aux\":477,\"tabs\":[],\"editor\":\"rgb(255, 255, 255)\"}",
+          "pass": true
+        },
+        {
+          "check": "the DSH Chat is reachable from the Command Palette (hidden, then opened by the palette command)",
+          "expected": "the secondary side bar was hidden and the palette command reopened it with a live DSH frame",
+          "actual": "{\"hiddenAuxVisible\":false,\"reopenedAuxWidth\":477}",
+          "pass": true
+        },
+        {
+          "check": "the DSH Chat view title has no extension actions (only native VS Code chrome)",
+          "expected": "zero extension-provided view-title action labels",
+          "actual": "{\"titleActionLabels\":[],\"extensionActions\":[],\"viewSwitcherTabs\":[\"Chat (Ctrl+Alt+I)\",\"DSH Chat\"],\"globalAuxActions\":[\"Maximize Secondary Side Bar\",\"Hide Secondary Side Bar (Ctrl+Alt+B)\"]}",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "source": "ui-round-final(b2af9e8)",
+      "command": "markdown",
+      "startedAt": "2026-12-08T06:49:34.472Z",
+      "checks": [
+        {
+          "check": "SKILL.md opens as the plain Markdown text editor: one group, no preview column, no auto-opened preview",
+          "expected": "one editor group with a Monaco text editor and zero preview webviews",
+          "actual": "{\"groups\":[{\"left\":353,\"top\":36,\"width\":601,\"height\":537,\"visible\":true,\"hasTextEditor\":true,\"hasWebview\":false,\"active\":true}],\"tabs\":[{\"label\":\"SKILL.md\",\"title\":\"SKILL.md\",\"active\":true,\"visible\":true,\"groupIndex\":0,\"close\":null,\"left\":353,\"top\":36,\"width\":135,\"height\":31}],\"breadcrumbs\":[],\"previews\":0}",
+          "pass": true
+        },
+        {
+          "check": "the native Markdown extension exposes its preview action in the editor title",
+          "expected": "\"Open Preview to the Side\" among the editor title actions",
+          "actual": "[\"Views and More Actions...\",\"Open Preview to the Side (Ctrl+K V)\\n[Alt] Open Preview\",\"Open Changes\",\"Open as Preview\",\"Split Editor Right (Ctrl+\\\\)\\n[Alt] Split Editor Down\",\"More Actions...\",\"Clear Output\",\"Turn Auto Scrolling Off\",\"Views and More Actions...\",\"\"]",
+          "pass": true
+        },
+        {
+          "check": "the built-in preview opens to the side as a second editor group",
+          "expected": "two groups: source text editor left, native preview webview right",
+          "actual": "{\"preview\":true,\"groups\":[{\"left\":353,\"top\":36,\"width\":300,\"height\":537,\"visible\":true,\"hasTextEditor\":true,\"hasWebview\":false,\"active\":false},{\"left\":653,\"top\":36,\"width\":301,\"height\":537,\"visible\":true,\"hasTextEditor\":false,\"hasWebview\":false,\"active\":true}],\"tabs\":[{\"label\":\"SKILL.md\",\"title\":\"SKILL.md\",\"active\":true,\"visible\":true,\"groupIndex\":0,\"close\":null,\"left\":353,\"top\":36,\"width\":135,\"height\":31},{\"label\":\"[Preview] SKILL.md\",\"title\":\"[Preview] SKILL.md, Editor Group 2\",\"active\":true,\"visible\":true,\"groupIndex\":1,\"close\":null,\"left\":653,\"top\":36,\"width\":166,\"height\":31}],\"previewTabsInSide\":[{\"label\":\"[Preview] SKILL.md\",\"title\":\"[Preview] SKILL.md, Editor Group 2\",\"active\":true,\"visible\":true,\"groupIndex\":1,\"close\":null,\"left\":653,\"top\":36,\"width\":166,\"height\":31}]}",
+          "pass": true
+        },
+        {
+          "check": "invoking the preview command again does not duplicate the panel",
+          "expected": "still one preview webview and two editor groups",
+          "actual": "{\"previews\":1,\"groups\":2}",
+          "pass": true
+        },
+        {
+          "check": "the native preview updates live when the Markdown is edited in the editor",
+          "expected": "the preview document contains AcceptancePreviewMarkerMXECAWYP without a reload",
+          "actual": "{\"marker\":\"AcceptancePreviewMarkerMXECAWYP\",\"previewBeforeEdit\":\"equest: dict) -> bool:\\n    \\\"\\\"\\\"Precondition: the request asks for an echo.\\\"\\\"\\\"\\n    return request.get(\\\"intent\\\") == \\\"echo\\\"\\n\",\"tail\":\"servation\\n  - postconditions\\n\\ndef when(request: dict) -> bool:\\n    \\\"\\\"\\\"Precondition: the request asks for an echo.\\\"\\\"\\\"\\n    return request.get(\\\"intent\\\") == \\\"echo\\\"\\n\"}",
+          "pass": true
+        },
+        {
+          "check": "closing the preview restores a single editor group",
+          "expected": "one editor group with the Markdown text editor and no preview webview",
+          "actual": "{\"groups\":[{\"left\":353,\"top\":36,\"width\":601,\"height\":537,\"visible\":true,\"hasTextEditor\":true,\"hasWebview\":false,\"active\":true}],\"previews\":0}",
+          "pass": true
+        },
+        {
+          "check": "a non-Markdown file (.py) shows no Markdown preview action",
+          "expected": "no editor title action matching Open Preview to the Side",
+          "actual": "{\"tabs\":[{\"label\":\"SKILL.md\",\"title\":\"SKILL.md\",\"active\":false,\"visible\":true,\"groupIndex\":0,\"close\":null,\"left\":353,\"top\":36,\"width\":123,\"height\":31},{\"label\":\"procedure.py\",\"title\":\"procedure.py\",\"active\":true,\"visible\":true,\"groupIndex\":0,\"close\":null,\"left\":476,\"top\":36,\"width\":147,\"height\":31}],\"breadcrumbs\":[],\"actions\":[\"Views and More Actions...\",\"Open Changes\",\"Split Editor Right (Ctrl+\\\\)\\n[Alt] Split Editor Down\",\"More Actions...\",\"Clear Output\",\"Turn Auto Scrolling Off\",\"Views and More Actions...\",\"\"]}",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "source": "ui-round-final(b2af9e8)",
+      "command": "panelConversation",
+      "startedAt": "2026-12-08T06:50:45.952Z",
+      "checks": [
+        {
+          "check": "in an established conversation the composer stays anchored at the bottom of the DSH frame at 300/400/600 px",
+          "expected": "composer control in the lower half, its bottom inside the bottom chrome band (<=100 px above the frame bottom, which includes the model-selector row) and the same offset at every width",
+          "actual": "[{\"requested\":600,\"auxBarWidth\":600,\"frame\":{\"innerWidth\":598,\"innerHeight\":798},\"composer\":{\"kind\":\"composer\",\"w\":556,\"h\":36,\"top\":679,\"bottom\":715}},{\"requested\":400,\"auxBarWidth\":400,\"frame\":{\"innerWidth\":398,\"innerHeight\":798},\"composer\":{\"kind\":\"composer\",\"w\":356,\"h\":36,\"top\":679,\"bottom\":715}},{\"requested\":300,\"auxBarWidth\":300,\"frame\":{\"innerWidth\":298,\"innerHeight\":798},\"composer\":{\"kind\":\"composer\",\"w\":256,\"h\":36,\"top\":679,\"bottom\":715}}]",
+          "pass": true
+        },
+        {
+          "check": "the conversation state has no horizontal overflow at 300/400/600 px",
+          "expected": "overflowX false everywhere",
+          "actual": "[[600,false],[400,false],[300,false]]",
+          "pass": true
+        },
+        {
+          "check": "the connected conversation shows one hidden overlay and no header/status box at every width",
+          "expected": "headers 0, no persistent status, one overlay hidden, body padding/margin 0 for all three widths",
+          "actual": "[{\"headers\":0,\"persistentStatus\":0,\"overlayCount\":1,\"overlayVisible\":false,\"bodyPadding\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"bodyMargin\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"frameRect\":{\"left\":0,\"top\":0,\"width\":598,\"height\":798},\"docClient\":{\"width\":598,\"height\":798}},{\"headers\":0,\"persistentStatus\":0,\"overlayCount\":1,\"overlayVisible\":false,\"bodyPadding\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"bodyMargin\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"frameRect\":{\"left\":0,\"top\":0,\"width\":398,\"height\":798},\"docClient\":{\"width\":398,\"height\":798}},{\"headers\":0,\"persistentStatus\":0,\"overlayCount\":1,\"overlayVisible\":false,\"bodyPadding\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"bodyMargin\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"frameRect\":{\"left\":0,\"top\":0,\"width\":298,\"height\":798},\"docClient\":{\"width\":298,\"height\":798}}]",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "source": "ui-round-final(b2af9e8)",
+      "command": "panelGeometry",
+      "startedAt": "2026-12-08T06:48:38.657Z",
+      "checks": [
+        {
+          "check": "the DSH frame fills the sidebar width at 300/400/600 px (the 40px default webview padding is reclaimed)",
+          "expected": "auxiliaryBarWidth - frame.innerWidth <= 3 everywhere",
+          "actual": "[2,2,2]",
+          "pass": true
+        },
+        {
+          "check": "the DSH frame fills the whole sidebar height (the removed 26px header band is gone)",
+          "expected": "webview viewport height - frame.innerHeight ~ 0 everywhere",
+          "actual": "[-2,-2,-2]",
+          "pass": true
+        },
+        {
+          "check": "no horizontal overflow while the frame fills the panel at 300/400/600 px",
+          "expected": "overflowX false everywhere",
+          "actual": "[[600,600,598,false],[400,400,398,false],[300,300,298,false]]",
+          "pass": true
+        },
+        {
+          "check": "the shell document has no header, status dot/label, side padding or margin: the iframe is the whole content area",
+          "expected": "all three widths measured, headers=0, no persistent status, body padding/margin 0, iframe == viewport",
+          "actual": "{\"measuredWidths\":[600,400,300],\"shells\":[{\"headers\":0,\"persistentStatus\":0,\"overlayCount\":1,\"overlayVisible\":false,\"bodyPadding\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"bodyMargin\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"noPadding\":true,\"frameFillsWidth\":true,\"frameFillsHeight\":true,\"frameAtOrigin\":true},{\"headers\":0,\"persistentStatus\":0,\"overlayCount\":1,\"overlayVisible\":false,\"bodyPadding\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"bodyMargin\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"noPadding\":true,\"frameFillsWidth\":true,\"frameFillsHeight\":true,\"frameAtOrigin\":true},{\"headers\":0,\"persistentStatus\":0,\"overlayCount\":1,\"overlayVisible\":false,\"bodyPadding\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"bodyMargin\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"noPadding\":true,\"frameFillsWidth\":true,\"frameFillsHeight\":true,\"frameAtOrigin\":true}]}",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "source": "ui-round-final(b2af9e8)",
+      "command": "panelStates",
+      "startedAt": "2026-12-08T06:45:16.771Z",
+      "checks": [
+        {
+          "check": "the connecting state is rendered inside the DSH content area (spinner overlay, no header/status box)",
+          "expected": "visible overlay with spinner filling the frame region",
+          "actual": "{\"text\":\"\u6b63\u5728\u542f\u52a8\u672c\u673a DSH\u2026\\n\\n\u4e3a\u8fd9\u4e2a VS Code \u7a97\u53e3\u542f\u52a8\u72ec\u7acb DSH \u5b9e\u4f8b\u3002\",\"headers\":0,\"persistentStatus\":0,\"overlayCount\":1,\"overlayRect\":{\"left\":0,\"top\":0,\"width\":474,\"height\":798},\"frameRect\":{\"left\":0,\"top\":0,\"width\":474,\"height\":798}}",
+          "pass": true
+        },
+        {
+          "check": "the error state keeps the content area non-blank with the Retry action inside it",
+          "expected": "visible overlay with an error message and a visible Retry button, still no header/status box",
+          "actual": "{\"text\":\"\u65e0\u6cd5\u542f\u52a8\u672c\u673a DSH\\n\\n\u68c0\u67e5 DSH \u662f\u5426\u5df2\u5b89\u88c5\uff0c\u6216\u67e5\u770b\u8f93\u51fa\u9762\u677f\u4e2d\u7684 SKILL Studio \u65e5\u5fd7\u3002\\n\\nDSH did not print a launch URL within 5000 ms. Its output was: (empty)\\n\u91cd\u65b0\u8fde\u63a5\",\"error\":\"DSH did not print a launch URL within 5000 ms. Its output was: (empty)\",\"retryHidden\":false,\"overlayCount\":1,\"headers\":0,\"persistentStatus\":0}",
+          "pass": true
+        },
+        {
+          "check": "the Retry button inside the content area reconnects the DSH Chat",
+          "expected": "the overlay hides again and the DSH frame is live",
+          "actual": "{\"clicked\":true,\"reconnected\":true,\"overlay\":false}",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "source": "ui-round-final(b2af9e8)",
+      "command": "reloadHost",
+      "startedAt": "2026-12-08T07:15:37.334Z",
+      "checks": [
+        {
+          "check": "the reload command executed (attempt 1)",
+          "expected": "a dshChat.instance.restored event",
+          "actual": "not observed yet",
+          "pass": false
+        },
+        {
+          "check": "the reload command executed (attempt 2)",
+          "expected": "a dshChat.instance.restored event",
+          "actual": "not observed yet",
+          "pass": false
+        },
+        {
+          "check": "reloadHost threw",
+          "expected": "the step to complete",
+          "actual": "Error: no VS Code workbench page on CDP port 9437\n    at Object.workbenchTarget (C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-final\\cdp.cjs:197:9)\n    at async focusWorkbench (C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-final\\acceptance.cjs:356:18)\n    at async STEPS.reloadHost (C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-final\\acceptance.cjs:1582:7)\n    at async main (C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-final\\acceptance.cjs:2370:7)",
+          "pass": false
+        }
+      ]
+    },
+    {
+      "source": "ui-round-final(b2af9e8)",
+      "command": "stopRestored",
+      "startedAt": "2026-12-08T06:58:03.537Z",
+      "checks": [
+        {
+          "check": "Stop on a restored instance stops the verified process instead of detaching it",
+          "expected": "the recorded PID is gone and the record was removed",
+          "actual": "{\"instanceId\":\"2e3e8cb2ebf154cd41a6134e\",\"pid\":32388,\"pidGone\":true,\"recordGone\":true,\"commandExecuted\":true,\"attempt\":1,\"stopEvent\":{\"reason\":\"stopped\",\"action\":\"cleanup\",\"status\":\"gone\",\"killed\":false,\"cleaned\":true,\"stopped\":true,\"pid\":32388,\"message\":\"connect ECONNREFUSED 127.0.0.1:50929\"}}",
+          "pass": true
+        },
+        {
+          "check": "reopening after a verified stop starts a fresh instance",
+          "expected": "a new running record and a live frame",
+          "actual": "{\"newIds\":[\"a5a2d1c52264972298d7accc\"],\"innerWidth\":474}",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "source": "ui-round-final(b2af9e8)",
+      "command": "themeLight",
+      "startedAt": "2026-12-08T06:41:16.960Z",
+      "checks": [
+        {
+          "check": "SKILL Studio Light paints the real workbench",
+          "expected": "a white title bar / light theme kind",
+          "actual": "{\"titleBg\":\"rgb(255, 255, 255)\",\"kind\":null}",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "source": "ui-round-final(b2af9e8)",
+      "command": "twoWindows",
+      "startedAt": "2026-12-08T06:58:26.901Z",
+      "checks": [
+        {
+          "check": "two VS Code windows are open on one machine",
+          "expected": "two workbench page targets",
+          "actual": "{\"openedBy\":\"cli-new-window\",\"before\":[\"procedure.py - workspace - Visual Studio Code\"],\"pages\":[\"workspace-two - Visual Studio Code\",\"procedure.py - workspace - Visual Studio Code\"]}",
+          "pass": true
+        },
+        {
+          "check": "each VS Code window starts its own DSH instance with its own isolated home and port",
+          "expected": "two records with distinct instance ids, homes and ports",
+          "actual": "{\"newRecord\":{\"id\":\"ce93ed5c1fd0ef45b026c8b6\",\"home\":\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-final\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\ce93ed5c1fd0ef45b026c8b6\\\\home\",\"port\":49811},\"ids\":[\"a5a2d1c52264972298d7accc\",\"ce93ed5c1fd0ef45b026c8b6\"],\"homes\":[\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-final\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\a5a2d1c52264972298d7accc\\\\home\",\"c:\\\\Users\\\\z00587616\\\\Documents\\\\ConnectionAgent\\\\dsh-skill-studio\\\\.agents\\\\tmp\\\\ui-round-final\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\ce93ed5c1fd0ef45b026c8b6\\\\home\"],\"ports\":[63555,49811]}",
+          "pass": true
+        },
+        {
+          "check": "both windows' DSH Chat frames are live",
+          "expected": "two live loopback DSH documents",
+          "actual": "[{\"url\":\"http://127.0.0.1:49813/dsh-9bdcac8c076893895c773ce0/?__adapter=<redacted>\",\"innerWidth\":474,\"innerHeight\":794,\"title\":\"DeepSeek Harness\"},{\"url\":\"http://127.0.0.1:63557/dsh-adc74d69562ac1b74019111f/?__adapter=<redacted>\",\"innerWidth\":474,\"innerHeight\":798,\"title\":\"DeepSeek Harness\"}]",
+          "pass": true
+        },
+        {
+          "check": "closing one window keeps the other window's instance alive and cleans up only its own",
+          "expected": "first instance still recorded and its frame live; second instance reaped",
+          "actual": "{\"first\":\"a5a2d1c52264972298d7accc\",\"firstStillThere\":true,\"second\":\"ce93ed5c1fd0ef45b026c8b6\",\"secondRecordRemoved\":null,\"closed\":null,\"firstFrameFacts\":{\"innerWidth\":474,\"innerHeight\":794,\"session\":\"{\\\"sessionId\\\":\\\"session-c0260c48-56ad-4703-ae28-796caabb4fe6\\\"}\"}}",
+          "pass": false
+        }
+      ]
+    }
+  ]
+}

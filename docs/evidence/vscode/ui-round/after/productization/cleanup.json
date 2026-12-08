@@ -1,0 +1,43 @@
+{
+  "check": "cleanup",
+  "generatedAt": "2026-12-08T07:24:13.247Z",
+  "closedWindows": [],
+  "userDshUnchanged": true,
+  "userDshChecked": [
+    {
+      "pid": 21232,
+      "alive": true,
+      "sameCreationTime": true
+    },
+    {
+      "pid": 32096,
+      "alive": true,
+      "sameCreationTime": true
+    },
+    {
+      "pid": 4812,
+      "alive": true,
+      "sameCreationTime": true
+    },
+    {
+      "pid": 17572,
+      "alive": true,
+      "sameCreationTime": true
+    },
+    {
+      "pid": 24100,
+      "alive": true,
+      "sameCreationTime": true
+    }
+  ],
+  "desktopMainAlive": [
+    {
+      "pid": 21232,
+      "alive": true
+    }
+  ],
+  "ownLeftoverProcesses": [],
+  "cdp9436StillOpen": false,
+  "cdp9435StillOpen": false,
+  "note": "CDP 9435 was already closed by the sibling agent at cleanup time; this run never attached to or killed it. All kills in this run matched only the productization scratch profile paths."
+}

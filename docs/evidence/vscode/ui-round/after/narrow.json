@@ -1,0 +1,56 @@
+[
+  {
+    "requested": 600,
+    "auxBarWidth": 600,
+    "frameInnerWidth": 598,
+    "scrollWidth": 598,
+    "overflowX": false,
+    "composer": {
+      "w": 556,
+      "h": 52,
+      "top": 400,
+      "bottom": 452
+    },
+    "control": {
+      "kind": "composer",
+      "w": 556,
+      "h": 52
+    }
+  },
+  {
+    "requested": 400,
+    "auxBarWidth": 400,
+    "frameInnerWidth": 398,
+    "scrollWidth": 398,
+    "overflowX": false,
+    "composer": {
+      "w": 356,
+      "h": 52,
+      "top": 400,
+      "bottom": 452
+    },
+    "control": {
+      "kind": "composer",
+      "w": 356,
+      "h": 52
+    }
+  },
+  {
+    "requested": 300,
+    "auxBarWidth": 300,
+    "frameInnerWidth": 298,
+    "scrollWidth": 298,
+    "overflowX": false,
+    "composer": {
+      "w": 256,
+      "h": 52,
+      "top": 432,
+      "bottom": 484
+    },
+    "control": {
+      "kind": "composer",
+      "w": 256,
+      "h": 52
+    }
+  }
+]

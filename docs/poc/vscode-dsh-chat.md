@@ -3,10 +3,13 @@
 > **Superseded for current behaviour.** This is the 0.2.0 transport round. The current architecture
 > (0.4.0: one VSIX, per-window managed DSH instances, proof of ownership, the DSH theme companion deployed
 > per instance and the official theme service) is documented in
-> [`vscode-unified-studio.md`](./vscode-unified-studio.md). This file is kept as history; it describes the
-> adapter/authentication design that the current round still relies on.
+> [`vscode-unified-studio.md`](./vscode-unified-studio.md). This file is kept as history; the
+> Loopback Adapter / authentication / session-continuity sections still describe the transport the current
+> round relies on, **but §4 "Host discovery" is retired** — 0.4.0 removes external-DSH discovery/adoption
+> (`serverUrl`, `$DSH_WEB_URL`, loopback port scanning, credential-document reads). A DSH the user started
+> is never discovered, adopted, themed or stopped.
 
-Status: **IMPLEMENTED / VERIFIED on Windows 11 + VS Code Desktop**
+Status: **历史记录：0.2.0 传输轮 IMPLEMENTED / VERIFIED；行为已被 0.4.0 取代**
 Extension version: `0.2.0` · DSH `0.2.2-rc.5` (`3f85d88`) · VS Code `1.149.0` (x64)
 
 This document records what was built, why the transport needs an adapter, and the
@@ -131,7 +134,12 @@ dropped, or if the Node bundle loses the adapter markers.
 
 ---
 
-## 4. Host discovery
+## 4. Host discovery — RETIRED in 0.4.0
+
+> **This whole section is historical.** The 0.4.0 implementation removed external-DSH discovery and adoption:
+> there is no `skillStudio.dshChat.serverUrl`, no `$DSH_WEB_URL` probe, no loopback TCP-table scan and no
+> credential-document read. Every window gets its own managed, identity-verified DSH instance; see
+> [`vscode-unified-studio.md`](./vscode-unified-studio.md) §6. The text below records the 0.2.0 POC only.
 
 `chat/host.js` finds the host without configuration in this order:
 

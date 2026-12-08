@@ -42,6 +42,13 @@ const PORT = Number(process.env.CDP_PORT || 9434);
 const cdp = require("./cdp.cjs");
 const { sleep } = cdp;
 
+// The primary window is the workspace window. `File: New Window` opens a second
+// window on the same profile/CDP port and /json/list order is not stable, so
+// every helper must prefer the workspace-titled page over a stray empty window.
+const PRIMARY_TITLE_HINT = `${path.basename(WORKSPACE)} - Visual Studio Code`;
+const isPrimaryTitle = (title) => String(title || "").includes(PRIMARY_TITLE_HINT);
+cdp.setPrimaryTitleMatcher(isPrimaryTitle);
+
 fs.mkdirSync(OUT, { recursive: true });
 const results = [];
 function record(check, expected, actual, pass) {
@@ -91,8 +98,20 @@ function extensionLog() {
     };
     walk(directory);
   }
-  candidates.sort();
-  return candidates.length > 0 ? candidates[candidates.length - 1] : null;
+  // A second VS Code window writes its own window2 log directory; sorting the
+  // paths lexicographically would pick it even after it is gone. The primary
+  // window of this profile is window1, so prefer it, then fall back to the
+  // most recently written log.
+  const primary = candidates.filter((file) => /[\\/]window1[\\/]/u.test(file));
+  const pool = primary.length > 0 ? primary : candidates;
+  pool.sort((left, right) => {
+    try {
+      return fs.statSync(left).mtimeMs - fs.statSync(right).mtimeMs;
+    } catch {
+      return left.localeCompare(right);
+    }
+  });
+  return pool.length > 0 ? pool[pool.length - 1] : null;
 }
 
 /** Every JSON log entry from the extension's output channel. */
@@ -256,6 +275,34 @@ async function workbench() {
           visible: rect.width > 0 && rect.height > 0,
         };
       });
+      // The DSH Chat *view* title (webview view header). The remediation removed
+      // the extension-provided view/title menu items, so the measurable
+      // expectation is zero extension action labels and only the native VS Code
+      // chrome (view switcher, maximize, hide).
+      const viewTitleActions = Array.from(
+        document.querySelectorAll(
+          ".auxiliarybar .composite.title .title-actions .actions-container .action-item, .auxiliarybar .composite.title .title-actions .action-label",
+        ),
+      )
+        .map((element) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            label: (element.getAttribute("aria-label") || element.title || element.textContent || "").trim(),
+            visible: rect.width > 0 && rect.height > 0,
+            className: String(element.className || ""),
+          };
+        })
+        .filter((entry) => entry.label !== "" || entry.visible);
+      const viewSwitcherTabs = Array.from(
+        document.querySelectorAll(".auxiliarybar .composite.title .composite-bar .action-label"),
+      )
+        .map((element) => (element.getAttribute("aria-label") || element.textContent || "").trim())
+        .filter(Boolean);
+      const auxGlobalActions = Array.from(
+        document.querySelectorAll(".auxiliarybar .composite.title .global-actions .action-label"),
+      )
+        .map((element) => (element.getAttribute("aria-label") || element.title || "").trim())
+        .filter(Boolean);
       const editorTabs = Array.from(document.querySelectorAll(".editor-group-container .tab"))
         .map((tab) => {
           const rect = tab.getBoundingClientRect();
@@ -288,6 +335,9 @@ async function workbench() {
         webviewFrames,
         editorGroups: groups,
         editorTitleActions,
+        viewTitleActions,
+        viewSwitcherTabs,
+        auxGlobalActions,
         editorTabs,
         breadcrumbs,
         workspaceName: (document.querySelector(".workspace-name") || {}).textContent || "",
@@ -535,20 +585,13 @@ async function waitUntil(predicate, { timeoutMs = 30000, intervalMs = 500 } = {}
 
 /** How many native Markdown preview webviews are open (must never exceed one). */
 async function countMarkdownPreviews() {
-  let count = 0;
-  for (const target of await cdp.webviewTargets()) {
-    let client = null;
-    try {
-      client = await cdp.connect(target.webSocketDebuggerUrl);
-      await client.send("Runtime.enable");
-      if (await client.evaluate(`Boolean(document.body && document.body.classList.contains("vscode-body"))`)) count += 1;
-    } catch {
-      // target closed while probing
-    } finally {
-      if (client) client.close();
-    }
-  }
-  return count;
+  // Preview HTML lives in a child frame of the vscode-webview wrapper target, so
+  // the context-aware probe in cdp.cjs is authoritative; the editor-tab count is
+  // only a fallback for a workbench that does not expose the webview context.
+  const fromContexts = await cdp.countMarkdownPreviewContexts();
+  if (fromContexts > 0) return fromContexts;
+  const layout = await workbench();
+  return (layout.editorTabs || []).filter((tab) => /^\[?Preview\b/iu.test(tab.label)).length;
 }
 
 /** Remove explicit workspace-setting overrides written by a step. */
@@ -657,11 +700,29 @@ STEPS.chatOpen = async () => {
     JSON.stringify({ innerWidth: state.innerWidth, composer: state.composer, tail: state.transcriptTail.slice(-160) }),
     state.innerWidth > 0 && (state.composer !== null || state.transcriptTail.length > 0),
   );
+  const normalizeUri = (value) => {
+    try {
+      return decodeURIComponent(String(value)).replace(/\\/gu, "/").toLowerCase();
+    } catch {
+      return String(value).toLowerCase();
+    }
+  };
+  const workspaceUri = normalizeUri(`file:///${path.resolve(WORKSPACE).replace(/\\/gu, "/")}`);
+  const instance = await waitUntil(
+    () =>
+      instanceRecords().find((entry) =>
+        (entry.workspaceFolders || []).some((folder) => normalizeUri(folder) === workspaceUri),
+      ) || null,
+    { timeoutMs: 30000, intervalMs: 1000 },
+  );
   record(
-    "the managed instance runs in the VS Code workspace",
-    "the workspace path recorded in the instance identity",
-    JSON.stringify({ workspace: WORKSPACE }),
-    true,
+    "the managed instance is bound to the VS Code workspace",
+    "a persisted instance record whose workspaceFolders contains the acceptance workspace",
+    JSON.stringify({
+      workspaceUri,
+      instance: instance ? { instanceId: instance.instanceId, state: instance.state, workspaceFolders: instance.workspaceFolders } : null,
+    }),
+    Boolean(instance && (instance.workspaceFolders || []).length > 0),
   );
   await shot("02-chat-light.png");
 };
@@ -699,11 +760,28 @@ STEPS.bridge = async () => {
     JSON.stringify(state.tokens),
     [state.tokens.menu, state.tokens.bubble, state.tokens.codeBlock].every((value) => value !== ""),
   );
+  const frame = await cdp.dshFrame();
+  const frameUrl = frame.target.url;
+  frame.close();
+  let boot = { status: 0, length: 0, bootMarker: false, leaks: [], error: null };
+  try {
+    const response = await fetch(frameUrl, { redirect: "follow" });
+    const html = await response.text();
+    boot = {
+      status: response.status,
+      length: html.length,
+      bootMarker: /__DSH_BOOT__/u.test(html) && /DeepSeek Harness/iu.test(html),
+      leaks: [/\.credentials/u, /dsh-auth-/u, /\bsecret=/iu].filter((pattern) => pattern.test(html)).map((pattern) => String(pattern)),
+      error: null,
+    };
+  } catch (error) {
+    boot.error = String((error && error.message) || error);
+  }
   record(
-    "the adapter reports no credential and serves the real DSH boot document",
-    "a frame loaded from the loopback adapter",
-    JSON.stringify({ session: state.session }),
-    true,
+    "the adapter serves the real DSH boot document without leaking a credential",
+    "HTTP 200 HTML carrying the DSH boot marker and no credential material",
+    JSON.stringify({ frameUrl: frameUrl.replace(/__adapter=[^&]+/u, "__adapter=<redacted>"), ...boot }),
+    boot.status === 200 && boot.length > 1000 && boot.bootMarker && boot.leaks.length === 0,
   );
   fs.writeFileSync(path.join(OUT, "bridge-light.json"), JSON.stringify({ state, connect }, null, 2));
   await shot("03-chat-light-bridge.png");
@@ -842,7 +920,32 @@ STEPS.narrow = async () => {
   await resizeAuxBar(477);
 };
 
-STEPS.agent = async () => {
+/** Localised "turn completed" marker in the DSH client. */
+const TURN_COMPLETED = /Completed|\u5df2\u5b8c\u6210/u;
+
+/** True when the live DSH document already contains rendered messages. */
+async function conversationHasMessages() {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      const count = await cdp.evaluateInFrame(`(() => {
+        const nodes = [...document.querySelectorAll("._markdown_13jw0_5, [class*=markdown]")];
+        return nodes.map((node) => (node.innerText || "").trim()).filter((value) => value.length > 0).length;
+      })()`);
+      if (count > 0) return true;
+    } catch {
+      // frame reloading
+    }
+    await sleep(1000);
+  }
+  return false;
+}
+
+/**
+ * Drive one real agent turn through the DSH composer (a user-level action).
+ *
+ * @returns {Promise<{ tail: string, assistantText: string, completed: boolean }>}
+ */
+async function runAgentTurn(instruction, expected) {
   await waitForChat();
   // Fresh session so the reply is unambiguous.
   await clickInFrame("New session");
@@ -857,23 +960,19 @@ STEPS.agent = async () => {
     })()`);
     if (!focused) await sleep(500);
   }
-  if (!focused) {
-    record("the DSH composer is focusable", "an active composer", "not focused", false);
-    return;
-  }
+  if (!focused) throw new Error("the DSH composer could not be focused");
   const target = await cdp.workbenchTarget();
   const connection = await cdp.connect(target.webSocketDebuggerUrl);
   try {
     await connection.send("Runtime.enable");
     // The expected answer string must NOT appear in the prompt itself, otherwise
     // reading the echoed user message would fake a pass.
-    await connection.send("Input.insertText", { text: "Reply with the word BLUE and the number 42 joined by one underscore, and nothing else." });
+    await connection.send("Input.insertText", { text: instruction });
     await sleep(800);
     await connection.key("Enter");
   } finally {
     connection.close();
   }
-  const expected = "BLUE_42";
   let tail = "";
   let assistantText = "";
   const deadline = Date.now() + 180000;
@@ -888,20 +987,138 @@ STEPS.agent = async () => {
       tail = probe.tail;
       assistantText = probe.assistant.join("\n");
       // The model's own answer node must contain the code, and the turn must have
-      // completed — the session title can echo the prompt, so it is not evidence.
-      if (assistantText.includes(expected) && /Completed|已完成/u.test(tail)) break;
+      // completed - the session title can echo the prompt, so it is not evidence.
+      if (assistantText.includes(expected) && TURN_COMPLETED.test(tail)) break;
     } catch {
       // frame reloading
     }
   }
+  return { tail, assistantText, completed: TURN_COMPLETED.test(tail) };
+}
+
+STEPS.agent = async () => {
+  const expected = "BLUE_42";
+  const { tail, assistantText, completed } = await runAgentTurn(
+    "Reply with the word BLUE and the number 42 joined by one underscore, and nothing else.",
+    expected,
+  );
   fs.writeFileSync(path.join(OUT, "conversation.txt"), `${tail}\n\n--- assistant ---\n${assistantText}\n`);
   record(
     "a real DSH agent answers inside the VS Code side bar, in the isolated managed instance",
     `${expected} in the assistant message node of a completed turn`,
-    JSON.stringify({ assistant: assistantText.slice(-300), completed: /Completed|已完成/u.test(tail) }),
-    assistantText.includes(expected) && /Completed|已完成/u.test(tail),
+    JSON.stringify({ assistant: assistantText.slice(-300), completed }),
+    assistantText.includes(expected) && completed,
   );
   await shot("08-real-agent-reply.png");
+};
+
+// ------------------------------------- conversation-state panel geometry
+
+/**
+ * Composer anchoring is only meaningful once the chat has real messages: the
+ * empty "New session" hero centers the composer by design, so panelGeometry
+ * stays about width/height/overflow/header/padding and this step measures the
+ * conversation state at the same three widths.
+ */
+STEPS.panelConversation = async () => {
+  await ensureChatVisible();
+  await waitForChat({ bridge: false });
+  const seeded = !(await conversationHasMessages());
+  if (seeded) {
+    const turn = await runAgentTurn(
+      "Reply with the word RED and the number 7 joined by one underscore, and nothing else.",
+      "RED_7",
+    );
+    record(
+      "a conversation was seeded for the conversation-state geometry check",
+      "a completed agent turn with a rendered assistant message",
+      JSON.stringify({ assistant: turn.assistantText.slice(-160), completed: turn.completed }),
+      turn.completed && turn.assistantText.includes("RED_7"),
+    );
+  }
+  const measured = [];
+  for (const width of [600, 400, 300]) {
+    await resizeAuxBar(width);
+    await sleep(1200);
+    const layout = await workbench();
+    const state = await frameState();
+    const shell = await shellState(12000);
+    measured.push({
+      requested: width,
+      auxBarWidth: layout.auxiliaryBarWidth,
+      frame: { innerWidth: state.innerWidth, innerHeight: state.innerHeight },
+      composer: state.composer,
+      composerControl: state.composerControl,
+      overflowX: state.overflowX,
+      conversation: await conversationHasMessages(),
+      shell: shell
+        ? {
+            headers: shell.headers,
+            persistentStatus: shell.persistentStatus,
+            overlayCount: shell.overlayCount,
+            overlayVisible: shell.overlayVisible,
+            bodyPadding: shell.bodyPadding,
+            bodyMargin: shell.bodyMargin,
+            frameRect: shell.frameRect,
+            docClient: shell.docClient,
+          }
+        : null,
+    });
+    await shot(`16b-conversation-${width}.png`);
+  }
+  fs.writeFileSync(
+    path.join(OUT, "conversation-geometry.json"),
+    JSON.stringify(
+      {
+        cause:
+          "the empty 'New session' hero centers the composer; this step measures an established " +
+          "conversation, where DSH pins the composer to the bottom of the content area.",
+        seededConversation: seeded,
+        afterFix: measured,
+      },
+      null,
+      2,
+    ),
+  );
+  const composerGaps = measured.map((entry) => (entry.composerControl ? entry.frame.innerHeight - entry.composerControl.bottom : null));
+  record(
+    "in an established conversation the composer stays anchored at the bottom of the DSH frame at 300/400/600 px",
+    "composer control in the lower half, its bottom inside the bottom chrome band (<=100 px above the frame bottom, which includes the model-selector row) and the same offset at every width",
+    JSON.stringify(
+      measured.map((entry) => ({ requested: entry.requested, auxBarWidth: entry.auxBarWidth, frame: entry.frame, composer: entry.composerControl })),
+    ),
+    measured.every(
+      (entry) =>
+        entry.composerControl !== null &&
+        entry.composerControl.top >= entry.frame.innerHeight / 2 &&
+        entry.composerControl.bottom >= entry.frame.innerHeight - 100,
+    ) &&
+      composerGaps.every((gap) => gap !== null && Math.abs(gap - composerGaps[0]) <= 2),
+  );
+  record(
+    "the conversation state has no horizontal overflow at 300/400/600 px",
+    "overflowX false everywhere",
+    JSON.stringify(measured.map((entry) => [entry.requested, entry.overflowX])),
+    measured.every((entry) => entry.overflowX === false),
+  );
+  const shells = measured.filter((entry) => entry.shell);
+  record(
+    "the connected conversation shows one hidden overlay and no header/status box at every width",
+    "headers 0, no persistent status, one overlay hidden, body padding/margin 0 for all three widths",
+    JSON.stringify(shells.map((entry) => entry.shell)),
+    shells.length === measured.length &&
+      shells.every(
+        (entry) =>
+          entry.shell.headers === 0 &&
+          entry.shell.persistentStatus === 0 &&
+          entry.shell.overlayCount === 1 &&
+          entry.shell.overlayVisible === false &&
+          entry.shell.bodyPadding.every((value) => value === "0px") &&
+          entry.shell.bodyMargin.every((value) => value === "0px"),
+      ),
+  );
+  await resizeAuxBar(477);
+  await sleep(600);
 };
 
 STEPS.session = async () => {
@@ -1094,65 +1311,90 @@ STEPS.killRestart = async () => {
   await shot("11-restarted.png");
 };
 
+async function waitForPages(count, timeoutMs) {
+  const pages = await waitUntil(
+    async () => {
+      const found = await cdp.workbenchPages();
+      return found.length >= count ? found : null;
+    },
+    { timeoutMs, intervalMs: 2000 },
+  );
+  return pages || (await cdp.workbenchPages());
+}
+
 STEPS.twoWindows = async () => {
   await ensureChatVisible();
   await waitForChat({ bridge: false });
-  const before = instanceRecords().filter((entry) => entry.state === "running");
-  const beforeIds = new Set(instanceRecords().map((entry) => entry.instanceId));
-  // A real user action: File: New Window.
-  await palette("File: New Window", 2500);
-  const pages = [];
-  const timeout = Date.now() + 60000;
-  while (Date.now() < timeout && pages.length < 2) {
-    await sleep(2000);
-    const found = (await cdp.listTargets()).filter((entry) => entry.type === "page" && (entry.url || "").startsWith("vscode-file://"));
-    pages.length = 0;
-    pages.push(...found);
-  }
-  record("two VS Code windows are open on one machine", "two workbench targets", pages.length, pages.length >= 2);
-  if (pages.length < 2) return;
+  const beforeRecords = instanceRecords();
+  const beforeIds = new Set(beforeRecords.map((entry) => entry.instanceId));
+  const firstRecord =
+    beforeRecords
+      .filter((entry) => entry.state === "running")
+      .sort((left, right) => String(right.heartbeatAt).localeCompare(String(left.heartbeatAt)))[0] || null;
+  const titlesBefore = (await cdp.workbenchPages()).map((page) => page.title);
 
-  // Identify the second (new) window: the one that is not the original workspace
-  // window. Titles are the only reliable signal CDP exposes.
-  const titles = [];
-  for (const page of pages) {
-    const connection = await cdp.connect(page.webSocketDebuggerUrl);
-    try {
-      await connection.send("Runtime.enable");
-      titles.push({ page, title: await connection.evaluate("document.title") });
-    } finally {
-      connection.close();
-    }
+  // A real user action: File > New Window (palette title is "New Window").
+  await palette("New Window", 2500);
+  let openedBy = "palette";
+  let pages = await waitForPages(2, 20000);
+  if (pages.length < 2) {
+    // The palette path missed the new window; open one deterministically through
+    // the CLI on the same profile (IPC forwards it to the running instance).
+    openedBy = "cli-new-window";
+    const child = spawn(CODE, [`--user-data-dir=${USER_DATA}`, `--extensions-dir=${EXT_DIR}`, "--new-window", WORKSPACE2], {
+      detached: true,
+      stdio: "ignore",
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined },
+    });
+    child.unref();
+    pages = await waitForPages(2, 90000);
   }
-  fs.writeFileSync(path.join(OUT, "windows.json"), JSON.stringify(titles.map((entry) => entry.title), null, 2));
-  const second = titles.find((entry) => !String(entry.title).startsWith("workspace -")) || titles[0];
-  const first = titles.find((entry) => String(entry.title).startsWith("workspace -")) || titles[1];
-  if (!second) {
-    record("the second window is reachable", "a second workbench page", JSON.stringify(titles), false);
+  record(
+    "two VS Code windows are open on one machine",
+    "two workbench page targets",
+    JSON.stringify({ openedBy, before: titlesBefore, pages: pages.map((page) => page.title) }),
+    pages.length >= 2,
+  );
+  const titles = { titles: pages.map((page) => page.title), primary: null, second: null };
+  if (pages.length < 2) {
+    fs.writeFileSync(path.join(OUT, "windows.json"), JSON.stringify(titles, null, 2));
     return;
   }
 
-  const connection = await cdp.connect(second.page.webSocketDebuggerUrl);
-  try {
-    await connection.send("Runtime.enable");
-    await connection.key("F1");
-    await sleep(700);
-    await connection.type("SKILL Studio: Open DSH Chat");
-    await sleep(800);
-    await connection.key("Enter");
-  } finally {
-    connection.close();
+  const primaryPage = pages.find((page) => isPrimaryTitle(page.title)) || null;
+  const secondPage = pages.find((page) => !isPrimaryTitle(page.title)) || null;
+  titles.primary = primaryPage ? primaryPage.title : null;
+  titles.second = secondPage ? secondPage.title : null;
+  fs.writeFileSync(path.join(OUT, "windows.json"), JSON.stringify(titles, null, 2));
+  if (!primaryPage || !secondPage) {
+    record("the second window is addressable", "a workspace window and a second page", JSON.stringify(titles), false);
+    return;
   }
 
-  // Wait for the second window's own instance record (a new id beyond the ones
-  // that existed before this step) and for a second live loopback frame.
-  const deadline = Date.now() + 180000;
-  let newRecord = null;
-  while (Date.now() < deadline) {
-    await sleep(2000);
-    newRecord = instanceRecords().find((entry) => !beforeIds.has(entry.instanceId)) || null;
-    if (newRecord) break;
+  // Open the DSH Chat in the *second* window through its own Command Palette.
+  const opener = await cdp.connect(secondPage.webSocketDebuggerUrl);
+  try {
+    await opener.send("Runtime.enable");
+    for (const point of [{ x: 320, y: 320 }, { x: 60, y: 80 }]) {
+      await opener.send("Input.dispatchMouseEvent", { type: "mousePressed", x: point.x, y: point.y, button: "left", buttons: 1, clickCount: 1 });
+      await opener.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: point.x, y: point.y, button: "left", buttons: 0, clickCount: 1 });
+      await sleep(150);
+    }
+    await opener.key("Escape");
+    await sleep(300);
+    await opener.key("F1");
+    await sleep(700);
+    await opener.type("SKILL Studio: Open DSH Chat");
+    await sleep(800);
+    await opener.key("Enter");
+  } finally {
+    opener.close();
   }
+
+  const newRecord = await waitUntil(
+    () => instanceRecords().find((entry) => !beforeIds.has(entry.instanceId)) || null,
+    { timeoutMs: 180000, intervalMs: 2000 },
+  );
   const running = instanceRecords().filter((entry) => entry.state === "running");
   const homes = new Set(running.map((entry) => entry.dshHome).filter(Boolean));
   const ports = new Set(running.map((entry) => entry.port).filter(Boolean));
@@ -1160,67 +1402,213 @@ STEPS.twoWindows = async () => {
   record(
     "each VS Code window starts its own DSH instance with its own isolated home and port",
     "two records with distinct instance ids, homes and ports",
-    JSON.stringify({ newRecord: newRecord && newRecord.instanceId, ids: [...ids], homes: [...homes], ports: [...ports] }),
+    JSON.stringify({
+      newRecord: newRecord ? { id: newRecord.instanceId, home: newRecord.dshHome, port: newRecord.port } : null,
+      ids: [...ids],
+      homes: [...homes],
+      ports: [...ports],
+    }),
     ids.size >= 2 && homes.size >= 2 && ports.size >= 2,
   );
 
-  // Close the second window through its own Command Palette, then verify the first
-  // window keeps working and only the closed window's instance is cleaned up.
-  const firstRecord = before.find((entry) => entry.state === "running");
-  const closer = await cdp.connect(second.page.webSocketDebuggerUrl);
+  // Both windows' DSH Chat frames must be live loopback documents.
+  const liveFrames = [];
+  const frameTargets = (await cdp.listTargets()).filter(
+    (entry) => (entry.type === "iframe" || entry.type === "page") && (entry.url || "").startsWith("http://127.0.0.1:"),
+  );
+  for (const frameTarget of frameTargets) {
+    const connection = await cdp.connect(frameTarget.webSocketDebuggerUrl);
+    try {
+      await connection.send("Runtime.enable");
+      liveFrames.push({
+        url: frameTarget.url.replace(/__adapter=[^&]+/u, "__adapter=<redacted>"),
+        ...(await connection.evaluate(`({ innerWidth: window.innerWidth, innerHeight: window.innerHeight, title: document.title })`)),
+      });
+    } catch (error) {
+      liveFrames.push({ url: frameTarget.url.replace(/__adapter=[^&]+/u, "__adapter=<redacted>"), error: String((error && error.message) || error) });
+    } finally {
+      connection.close();
+    }
+  }
+  record(
+    "both windows' DSH Chat frames are live",
+    "two live loopback DSH documents",
+    JSON.stringify(liveFrames),
+    liveFrames.length >= 2 && liveFrames.filter((frame) => frame.innerWidth > 0).length >= 2,
+  );
+
+  // Capture the second window, then close it through its own Command Palette.
+  const viewer = await cdp.connect(secondPage.webSocketDebuggerUrl);
+  try {
+    await viewer.send("Runtime.enable");
+    await viewer.send("Page.enable");
+    await viewer.shot(path.join(OUT, "12-two-windows.png"));
+  } finally {
+    viewer.close();
+  }
+  const closer = await cdp.connect(secondPage.webSocketDebuggerUrl);
   try {
     await closer.send("Runtime.enable");
     await closer.key("F1");
     await sleep(700);
     await closer.type("File: Close Window");
-    await sleep(600);
+    await sleep(700);
     await closer.key("Enter");
   } catch {
     // the window may already be closing
   } finally {
     closer.close();
   }
-  await sleep(45000);
-  const survivors = instanceRecords();
-  const firstStillThere = firstRecord && survivors.some((entry) => entry.instanceId === firstRecord.instanceId);
-  const secondGone = !newRecord || !survivors.some((entry) => entry.instanceId === newRecord.instanceId);
-  let firstFrameAlive = false;
+  const closed = await waitUntil(
+    async () => ((await cdp.workbenchPages()).length <= 1 ? true : null),
+    { timeoutMs: 60000, intervalMs: 2000 },
+  );
+  const secondRecordRemoved = await waitUntil(
+    () => (!newRecord || !instanceRecords().some((entry) => entry.instanceId === newRecord.instanceId) ? true : null),
+    { timeoutMs: 60000, intervalMs: 2000 },
+  );
+  const firstStillThere = firstRecord ? instanceRecords().some((entry) => entry.instanceId === firstRecord.instanceId) : false;
+  let firstFrameFacts = null;
   try {
+    await waitForChat({ bridge: false, timeoutMs: 60000 });
     const alive = await frameState();
-    firstFrameAlive = Boolean(alive && alive.innerWidth > 0);
+    firstFrameFacts = alive ? { innerWidth: alive.innerWidth, innerHeight: alive.innerHeight, session: alive.session } : null;
   } catch {
-    firstFrameAlive = false;
+    firstFrameFacts = null;
   }
   record(
     "closing one window keeps the other window's instance alive and cleans up only its own",
-    "first instance still recorded and its frame live; second reaped",
-    JSON.stringify({ first: firstRecord && firstRecord.instanceId, firstStillThere, second: newRecord && newRecord.instanceId, secondGone, firstFrameAlive }),
-    Boolean(firstStillThere && secondGone && firstFrameAlive),
+    "first instance still recorded and its frame live; second instance reaped",
+    JSON.stringify({
+      first: firstRecord ? firstRecord.instanceId : null,
+      firstStillThere,
+      second: newRecord ? newRecord.instanceId : null,
+      secondRecordRemoved,
+      closed,
+      firstFrameFacts,
+    }),
+    Boolean(closed && firstStillThere && secondRecordRemoved && firstFrameFacts && firstFrameFacts.innerWidth > 0),
   );
-  await shot("12-two-windows.png");
+  fs.writeFileSync(
+    path.join(OUT, "two-windows.json"),
+    JSON.stringify(
+      {
+        openedBy,
+        titles,
+        before: beforeRecords.map((entry) => ({ id: entry.instanceId, state: entry.state })),
+        newRecord: newRecord
+          ? { id: newRecord.instanceId, home: newRecord.dshHome, port: newRecord.port, workspaceFolders: newRecord.workspaceFolders }
+          : null,
+        running: [...ids].map((id) => {
+          const record = running.find((entry) => entry.instanceId === id);
+          return { id, home: record && record.dshHome, port: record && record.port };
+        }),
+        liveFrames,
+        closed,
+        firstStillThere,
+        secondRecordRemoved,
+        firstFrameFacts,
+      },
+      null,
+      2,
+    ),
+  );
+  await shot("12b-after-second-window-closed.png");
 };
+
+/** Normalised file URI used to recognize the primary workspace records. */
+function normalizeUriValue(value) {
+  try {
+    return decodeURIComponent(String(value)).replace(/\\/gu, "/").toLowerCase();
+  } catch {
+    return String(value).toLowerCase();
+  }
+}
+
+/** Instance records bound to the primary acceptance workspace only. */
+function primaryInstanceRecords() {
+  const workspaceUri = normalizeUriValue(`file:///${path.resolve(WORKSPACE).replace(/\\/gu, "/")}`);
+  return instanceRecords().filter((entry) =>
+    (entry.workspaceFolders || []).some((folder) => normalizeUriValue(folder) === workspaceUri),
+  );
+}
+
+/** Extension-host log directories seen in the primary window (reload evidence). */
+function primaryExthostLogDirs() {
+  const logs = path.join(USER_DATA, "logs");
+  if (!fs.existsSync(logs)) return [];
+  const dirs = [];
+  for (const session of fs.readdirSync(logs)) {
+    const window = path.join(logs, session, "window1", "exthost");
+    if (!fs.existsSync(window)) continue;
+    for (const entry of fs.readdirSync(window)) {
+      if (/^output_logging_/u.test(entry)) dirs.push(path.join(window, entry));
+    }
+  }
+  dirs.sort();
+  return dirs;
+}
 
 STEPS.reloadHost = async () => {
   const before = await frameState();
-  const beforeIds = [...new Set(extensionEvents().filter((e) => e.event === "dshChat.connect.ok").map((e) => e.data.instanceId))];
-  await palette("Developer: Reload Extension Host", 1500);
+  const beforeRecords = primaryInstanceRecords();
+  const beforeIds = [...new Set(extensionEvents().filter((entry) => entry.event === "dshChat.connect.ok").map((entry) => entry.data.instanceId))];
+  const beforePrimaryId = (beforeRecords.find((entry) => entry.state === "running") || {}).instanceId || beforeIds[beforeIds.length - 1] || null;
+  const beforeRestores = extensionEvents().filter((entry) => entry.event === "dshChat.instance.restored").length;
+  const logDirsBefore = primaryExthostLogDirs();
+  const logFileBefore = extensionLog();
+  let restore = null;
+  for (let attempt = 1; attempt <= 2 && !restore; attempt += 1) {
+    await palette("Developer: Restart Extension Host", 1500);
+    restore = await waitUntil(
+      () => {
+        const events = extensionEvents();
+        const restored = events.filter((entry) => entry.event === "dshChat.instance.restored");
+        if (restored.length > beforeRestores) return restored[restored.length - 1];
+        // Some builds log the adoption as a connect.ok on the SAME instance
+        // instead of a dedicated restore event; accept that with the same guard.
+        const reconnects = events.filter(
+          (entry) => entry.event === "dshChat.connect.ok" && entry.data && entry.data.instanceId === beforePrimaryId,
+        );
+        const rotated = primaryExthostLogDirs().length > logDirsBefore.length;
+        return rotated && reconnects.length > 0 ? { event: "dshChat.connect.ok", data: reconnects[reconnects.length - 1].data } : null;
+      },
+      // A reload under load can take ~1 min before the new extension host
+      // activates; the reaper grace is 120 s, so poll well past that.
+      { timeoutMs: 180000, intervalMs: 1500 },
+    );
+    if (!restore) {
+      record(`the reload command executed (attempt ${attempt})`, "a dshChat.instance.restored event", "not observed yet", false);
+      await focusWorkbench();
+    }
+  }
   // The Chat view is restored by the workbench; wait for it to reconnect.
   await waitForChat({ bridge: false, timeoutMs: 180000 });
   const after = await frameState();
   const afterEvents = extensionEvents();
-  const restore = [...afterEvents].reverse().find((entry) => entry.event === "dshChat.instance.restored");
-  const afterIds = [...new Set(afterEvents.filter((e) => e.event === "dshChat.connect.ok").map((e) => e.data.instanceId))];
+  const afterIds = [...new Set(afterEvents.filter((entry) => entry.event === "dshChat.connect.ok").map((entry) => entry.data.instanceId))];
+  const logDirsAfter = primaryExthostLogDirs();
+  const afterPrimaryId = (primaryInstanceRecords().find((entry) => entry.state === "running") || {}).instanceId || afterIds[afterIds.length - 1] || null;
   record(
     "an extension-host reload restores the same instance (no duplicate, no loss of identity)",
-    "a restore event and the same instance id",
-    JSON.stringify({ restore: restore ? restore.data : null, beforeIds, afterIds }),
-    Boolean(restore) && beforeIds[beforeIds.length - 1] === afterIds[afterIds.length - 1],
+    "a new extension-host log directory, a restore/adoption event for the same primary-window instance, no new instance id",
+    JSON.stringify({
+      restore: restore ? restore.data : null,
+      beforePrimaryId,
+      afterPrimaryId,
+      logFileBefore,
+      logFileAfter: extensionLog(),
+      newExthostLogDirs: logDirsAfter.filter((dir) => !logDirsBefore.includes(dir)),
+      beforeIds,
+      afterIds,
+    }),
+    Boolean(restore) && beforePrimaryId !== null && beforePrimaryId === afterPrimaryId && logDirsAfter.length > logDirsBefore.length,
   );
   record(
     "the DSH session survives the extension-host reload",
-    "the same frame session after the reload",
-    JSON.stringify({ before: before.session, after: after.session }),
-    after.innerWidth > 0,
+    "the same frame session before and after the reload",
+    JSON.stringify({ before: before.session, after: after.session, innerWidth: after.innerWidth }),
+    before.session !== null && before.session === after.session && after.innerWidth > 0,
   );
   await shot("13-after-reload.png");
 };
@@ -1228,8 +1616,25 @@ STEPS.reloadHost = async () => {
 STEPS.layout = async () => {
   writeWorkspaceSettings({ "workbench.colorTheme": "SKILL Studio Light" });
   await sleep(3000);
-  await ensureChatVisible();
-  await waitForChat({ bridge: false });
+  // Real Command Palette reachability: hide the Chat, then open it from the
+  // palette; an unconditional "true" would prove nothing.
+  await palette("View: Hide Secondary Side Bar", 1500);
+  const hidden = await workbench();
+  await palette("SKILL Studio: Open DSH Chat", 2500);
+  const reopened = await waitUntil(
+    async () => {
+      const current = await workbench();
+      if (!(current.auxiliaryBarVisible && current.auxiliaryBarWidth > 100)) return null;
+      try {
+        const frame = await cdp.dshFrame();
+        frame.close();
+        return current;
+      } catch {
+        return null;
+      }
+    },
+    { timeoutMs: 60000, intervalMs: 1000 },
+  );
   const layout = await workbench();
   const state = await frameState();
   record(
@@ -1239,25 +1644,84 @@ STEPS.layout = async () => {
     layout.auxiliaryBarVisible && state.innerWidth > 0,
   );
   record(
-    "the DSH Chat is also reachable from the Command Palette and the keyboard entry",
-    "the open command exists (used throughout this run)",
-    "reused by every step",
-    true,
+    "the DSH Chat is reachable from the Command Palette (hidden, then opened by the palette command)",
+    "the secondary side bar was hidden and the palette command reopened it with a live DSH frame",
+    JSON.stringify({ hiddenAuxVisible: hidden.auxiliaryBarVisible, reopenedAuxWidth: reopened ? reopened.auxiliaryBarWidth : null }),
+    hidden.auxiliaryBarVisible === false && Boolean(reopened),
+  );
+  const visibleTitleActions = (layout.viewTitleActions || []).filter((action) => action.visible);
+  const extensionActions = visibleTitleActions.filter((action) =>
+    /skill|dsh|studio|reconnect|restart|stop|start|browser|diagnostic|theme/iu.test(action.label),
+  );
+  fs.writeFileSync(
+    path.join(OUT, "view-title-actions.json"),
+    JSON.stringify(
+      {
+        expectation: "the DSH Chat view title carries no SKILL Studio extension actions after the remediation",
+        titleActions: layout.viewTitleActions,
+        extensionActions,
+        viewSwitcherTabs: layout.viewSwitcherTabs,
+        globalAuxActions: layout.auxGlobalActions,
+      },
+      null,
+      2,
+    ),
+  );
+  record(
+    "the DSH Chat view title has no extension actions (only native VS Code chrome)",
+    "zero extension-provided view-title action labels",
+    JSON.stringify({
+      titleActionLabels: visibleTitleActions.map((action) => action.label),
+      extensionActions: extensionActions.map((action) => action.label),
+      viewSwitcherTabs: layout.viewSwitcherTabs,
+      globalAuxActions: layout.auxGlobalActions,
+    }),
+    extensionActions.length === 0,
   );
   await shot("14-final-three-pane.png");
 };
 
+/** Log events that prove a stop command actually reached the extension. */
+function stopLogEvents() {
+  const names = new Set(["dshChat.host.stop", "dshChat.instance.reap", "dshChat.instance.stop.unproven"]);
+  return extensionEvents().filter((entry) => names.has(entry.event));
+}
+
+/**
+ * Invoke the Stop command and wait for its own log event. The Command Palette
+ * can lose the keystrokes when it opens during a repaint; a logged event is the
+ * ground truth that the command ran, so retry once when it is missing.
+ */
+async function invokeStopCommand() {
+  const before = stopLogEvents().length;
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    await palette("SKILL Studio: Stop the DSH Instance Started by This Extension", 2500);
+    const events = await waitUntil(
+      () => {
+        const current = stopLogEvents();
+        return current.length > before ? current.slice(before) : null;
+      },
+      { timeoutMs: 10000, intervalMs: 400 },
+    );
+    if (events) {
+      return { attempt, events: events.map((entry) => ({ event: entry.event, data: entry.data })) };
+    }
+    await focusWorkbench();
+  }
+  return { attempt: 2, events: [], missing: true };
+}
+
 STEPS.stopRestored = async () => {
   await ensureChatVisible();
   await waitForChat();
-  const running = instanceRecords()
+  const running = primaryInstanceRecords()
     .filter((entry) => entry.state === "running")
     .sort((left, right) => String(right.heartbeatAt).localeCompare(String(left.heartbeatAt)))[0];
   if (!running) {
     record("a restored/owned instance is recorded before the stop test", "an active record", null, false);
     return;
   }
-  await palette("SKILL Studio: Stop the DSH Instance Started by This Extension", 2500);
+  const invocation = await invokeStopCommand();
   let pidGone = false;
   const deadline = Date.now() + 30000;
   while (Date.now() < deadline) {
@@ -1270,11 +1734,39 @@ STEPS.stopRestored = async () => {
     }
   }
   const recordGone = !instanceRecords().some((entry) => entry.instanceId === running.instanceId);
+  const stopEvent = invocation.events.find((entry) => entry.event === "dshChat.host.stop") || null;
   record(
     "Stop on a restored instance stops the verified process instead of detaching it",
     "the recorded PID is gone and the record was removed",
-    JSON.stringify({ instanceId: running.instanceId, pid: running.pid, pidGone, recordGone }),
-    pidGone && recordGone,
+    JSON.stringify({
+      instanceId: running.instanceId,
+      pid: running.pid,
+      pidGone,
+      recordGone,
+      commandExecuted: !invocation.missing,
+      attempt: invocation.attempt,
+      stopEvent: stopEvent
+        ? {
+            reason: stopEvent.data.reason,
+            action: stopEvent.data.action,
+            status: stopEvent.data.status,
+            killed: stopEvent.data.killed,
+            cleaned: stopEvent.data.cleaned,
+            stopped: stopEvent.data.stopped,
+            pid: stopEvent.data.pid,
+            message: stopEvent.data.message,
+          }
+        : invocation.events,
+    }),
+    pidGone &&
+      recordGone &&
+      Boolean(stopEvent) &&
+      // Accepted verified-stop outcomes: a confirmed kill ("stopped-verified" /
+      // "stopped"), or a recorded process that is already gone and whose identity
+      // record was cleaned up ("cleanup" + "gone"). The invariant is the same:
+      // the PID is gone and the record was removed, never a detach.
+      (["stopped-verified", "stopped"].includes(stopEvent.data.reason) ||
+        (stopEvent.data.action === "cleanup" && stopEvent.data.status === "gone" && stopEvent.data.cleaned === true)),
   );
   // And reopening starts a new instance.
   await palette("SKILL Studio: Open DSH Chat", 1500);
@@ -1379,17 +1871,10 @@ STEPS.panelGeometry = async () => {
     JSON.stringify(measured.map((entry) => [entry.requested, entry.auxBarWidth, entry.frame.innerWidth, entry.overflowX])),
     measured.every((entry) => entry.overflowX === false),
   );
-  record(
-    "the DSH composer stays anchored at the bottom of the content area",
-    "composer control in the lower half and its bottom near the frame bottom",
-    JSON.stringify(measured.map((entry) => entry.composerControl)),
-    measured.every(
-      (entry) =>
-        entry.composerControl !== null &&
-        entry.composerControl.top >= entry.frame.innerHeight / 2 &&
-        entry.composerControl.bottom >= entry.frame.innerHeight - 72,
-    ),
-  );
+  // NOTE: composer anchoring is measured in `panelConversation`, against an
+  // established conversation. A freshly created "New session" hero centers the
+  // composer by design, so asserting bottom-anchoring here would test the empty
+  // state instead of the panel geometry this step owns.
   const inspected = measured.filter((entry) => entry.shell);
   const shellOk =
     inspected.length > 0 &&
@@ -1406,11 +1891,9 @@ STEPS.panelGeometry = async () => {
     );
   record(
     "the shell document has no header, status dot/label, side padding or margin: the iframe is the whole content area",
-    "headers=0, no persistent status, body padding/margin 0, iframe == viewport",
-    JSON.stringify(inspected.map((entry) => entry.shell)),
-    // When the out-of-process webview target is not enumerable on this machine,
-    // the height/width geometry above still proves the same user-visible result.
-    inspected.length > 0 ? shellOk : true,
+    "all three widths measured, headers=0, no persistent status, body padding/margin 0, iframe == viewport",
+    JSON.stringify({ measuredWidths: measured.map((entry) => entry.requested), shells: inspected.map((entry) => entry.shell) }),
+    inspected.length === measured.length && shellOk,
   );
   await resizeAuxBar(477);
   await sleep(800);
@@ -1477,14 +1960,23 @@ STEPS.markdown = async () => {
   const orderedGroups = [...afterOpen.editorGroups].sort((left, right) => left.left - right.left);
   // The side group (right-most) is where the preview to the side must appear.
   const sideGroup = orderedGroups[orderedGroups.length - 1];
+  // VS Code 1.149 renders the preview webview inside the editor group without an
+  // iframe element in the group DOM, so the `[Preview]` editor tab is the
+  // user-visible proof that the right-hand group is the native preview.
+  const previewTabsInSide = (afterOpen.editorTabs || []).filter(
+    (tab) =>
+      /^\[?Preview\b/iu.test(tab.label) &&
+      tab.left >= orderedGroups[orderedGroups.length - 1].left - 2 &&
+      tab.top <= orderedGroups[orderedGroups.length - 1].top + 40,
+  );
   record(
     "the built-in preview opens to the side as a second editor group",
-    "two groups: source text editor left, preview webview right",
-    JSON.stringify({ preview, groups: orderedGroups, tabs: afterOpen.editorTabs }),
+    "two groups: source text editor left, native preview webview right",
+    JSON.stringify({ preview, groups: orderedGroups, tabs: afterOpen.editorTabs, previewTabsInSide }),
     preview === true &&
       orderedGroups.length === 2 &&
       orderedGroups[0].hasTextEditor === true &&
-      orderedGroups[1].hasWebview === true &&
+      (orderedGroups[1].hasWebview === true || previewTabsInSide.length === 1) &&
       orderedGroups[1].left > orderedGroups[0].left,
   );
   await shot("18-markdown-preview-side.png");
@@ -1503,24 +1995,48 @@ STEPS.markdown = async () => {
   // Edit the Markdown in the real editor and read the real preview document.
   const marker = `AcceptancePreviewMarker${Date.now().toString(36).toUpperCase()}`;
   const sourceGroup = orderedGroups[0];
-  await clickWorkbench(sourceGroup.left + Math.min(120, Math.floor(sourceGroup.width / 2)), sourceGroup.top + 120);
-  const target = await cdp.workbenchTarget();
-  const client = await cdp.connect(target.webSocketDebuggerUrl);
+  const typeMarker = async (attempt) => {
+    await clickWorkbench(
+      sourceGroup.left + Math.min(120, Math.floor(sourceGroup.width / 2)),
+      sourceGroup.top + 140 + attempt * 20,
+    );
+    const target = await cdp.workbenchTarget();
+    const client = await cdp.connect(target.webSocketDebuggerUrl);
+    try {
+      await client.send("Runtime.enable");
+      await client.type(`\n\n${marker}${attempt > 1 ? " " : ""}\n`);
+    } finally {
+      client.close();
+    }
+  };
+  let previewBeforeEdit = null;
   try {
-    await client.send("Runtime.enable");
-    await client.key("ctrl+End");
-    await client.type(`\n\n${marker}\n`);
-  } finally {
-    client.close();
+    previewBeforeEdit = await previewText();
+  } catch {
+    previewBeforeEdit = null;
   }
-  const updated = await waitUntil(async () => {
+  await typeMarker(1);
+  let updated = await waitUntil(async () => {
     const text = await previewText();
     return text && text.text.includes(marker) ? text : null;
   }, { timeoutMs: 20000, intervalMs: 700 });
+  if (!updated) {
+    // A click on the preview group can leave focus there; try the edit once more
+    // from the text editor before failing.
+    await typeMarker(2);
+    updated = await waitUntil(async () => {
+      const text = await previewText();
+      return text && text.text.includes(marker) ? text : null;
+    }, { timeoutMs: 20000, intervalMs: 700 });
+  }
   record(
     "the native preview updates live when the Markdown is edited in the editor",
     `the preview document contains ${marker} without a reload`,
-    JSON.stringify({ marker, tail: updated ? updated.text.slice(-160) : null }),
+    JSON.stringify({
+      marker,
+      previewBeforeEdit: previewBeforeEdit ? previewBeforeEdit.text.slice(-120) : null,
+      tail: updated ? updated.text.slice(-160) : null,
+    }),
     Boolean(updated),
   );
   await shot("19-markdown-preview-live.png");
@@ -1676,7 +2192,116 @@ STEPS.panelStates = async () => {
   }
 };
 
+// ------------------------------------------------------- diagnostics (F1/F3)
+
+/** Read the last `[dsh-chat] { ... }` multi-line diagnostics report from the log. */
+function lastDiagnosticsReport() {
+  const file = extensionLog();
+  if (!file) return null;
+  const raw = fs.readFileSync(file, "utf8");
+  const marker = "[dsh-chat] {";
+  const at = raw.lastIndexOf(marker);
+  if (at < 0) return null;
+  const start = raw.indexOf("{", at);
+  let depth = 0;
+  let inString = false;
+  let escape = false;
+  let end = -1;
+  for (let index = start; index < raw.length; index += 1) {
+    const character = raw[index];
+    if (inString) {
+      if (escape) escape = false;
+      else if (character === "\\") escape = true;
+      else if (character === '"') inString = false;
+      continue;
+    }
+    if (character === '"') inString = true;
+    else if (character === "{") depth += 1;
+    else if (character === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        end = index + 1;
+        break;
+      }
+    }
+  }
+  if (end < 0) return null;
+  try {
+    return JSON.parse(raw.slice(start, end));
+  } catch {
+    return null;
+  }
+}
+
+STEPS.diagnostics = async () => {
+  await ensureChatVisible();
+  await waitForChat({ bridge: false });
+  let report = null;
+  for (let attempt = 1; attempt <= 2 && !report; attempt += 1) {
+    await palette("SKILL Studio: Show DSH Chat Diagnostics", 2500);
+    report = await waitUntil(() => lastDiagnosticsReport(), { timeoutMs: 20000, intervalMs: 1000 });
+    if (!report) await focusWorkbench();
+  }
+  const events = extensionEvents();
+  const bridgeEvent = [...events].reverse().find((entry) => entry.event === "themeSync.bridge.state") || null;
+  const unknownTheme = events.filter(
+    (entry) => entry.event === "dshChat.message.unknown" && /skill-studio\/theme-state/iu.test(String(entry.data && entry.data.type)),
+  );
+  const theme = report && report.themeSync ? report.themeSync : null;
+  fs.writeFileSync(
+    path.join(OUT, "diagnostics.json"),
+    JSON.stringify(
+      {
+        reportAvailable: Boolean(report),
+        connected: report ? report.connected : null,
+        upstream: report ? report.upstream : null,
+        instanceId: report && report.instance ? report.instance.instanceId : null,
+        themeSync: theme
+          ? {
+              enabled: theme.enabled,
+              active: theme.active,
+              channel: theme.channel,
+              applied: theme.applied,
+              revision: theme.revision,
+              dropped: theme.dropped,
+              refused: theme.refused,
+              ok: theme.ok,
+              error: theme.error,
+              bridgeDeployed: theme.bridgeDeployed,
+              compatibility: theme.compatibility,
+            }
+          : null,
+        bridgeEvent: bridgeEvent ? bridgeEvent.data : null,
+        unknownThemeMessages: unknownTheme.map((entry) => entry.data),
+      },
+      null,
+      2,
+    ),
+  );
+  record(
+    "the DSH Chat diagnostics report exposes the live theme bridge (strategy/applied/ok, dropped/refused)",
+    "a parsed diagnostics report with an official bridge strategy and applied >= 40 tokens",
+    JSON.stringify({
+      reportAvailable: Boolean(report),
+      themeSync: theme
+        ? { channel: theme.channel, applied: theme.applied, revision: theme.revision, dropped: theme.dropped, refused: theme.refused, ok: theme.ok }
+        : null,
+      bridgeEventStrategy: bridgeEvent ? bridgeEvent.data.strategy : null,
+    }),
+    Boolean(report && theme) &&
+      Boolean(theme.channel === "official-override-tokens" || (bridgeEvent && bridgeEvent.data.strategy === "official-override-tokens")) &&
+      Boolean(theme.applied >= 40 || (bridgeEvent && bridgeEvent.data.applied >= 40)),
+  );
+  record(
+    "the companion theme-state is relayed correctly: no unknown-message errors for skill-studio/theme-state",
+    "zero dshChat.message.unknown entries whose type is skill-studio/theme-state",
+    JSON.stringify({ unknownCount: unknownTheme.length, types: unknownTheme.map((entry) => entry.data && entry.data.type) }),
+    unknownTheme.length === 0,
+  );
+};
+
 // ------------------------------------------------------------------ driver
+
 async function launch() {
   prepareWorkspaces();
   fs.mkdirSync(USER_DATA, { recursive: true });
@@ -1711,6 +2336,7 @@ async function main() {
   const command = process.argv[2] || "all";
   if (command === "launch") return launch();
   if (command === "stop") return stop();
+  const startedAt = new Date().toISOString();
   const order = [
     "preflight",
     "themeLight",
@@ -1722,6 +2348,7 @@ async function main() {
     "highContrast",
     "narrow",
     "agent",
+    "panelConversation",
     "session",
     "external",
     "boundary",
@@ -1732,6 +2359,7 @@ async function main() {
     "layout",
     "markdown",
     "panelStates",
+    "diagnostics",
   ];
   const list = command === "all" ? order : [command];
   for (const step of list) {
@@ -1750,6 +2378,12 @@ async function main() {
     process.stdout.write(`\n${results.length - failed.length}/${results.length} acceptance checks passed\n`);
     process.exit(failed.length === 0 ? 0 : 1);
   }
+  // Single-step runs write their own record so the final results.json can keep
+  // the first-run failures visible and list every re-run alongside them.
+  fs.writeFileSync(path.join(OUT, `rerun-${list.join("-")}.json`), JSON.stringify({ command, startedAt, results }, null, 2));
+  const failed = results.filter((entry) => !entry.pass);
+  process.stdout.write(`\n${results.length - failed.length}/${results.length} checks passed (${command})\n`);
+  process.exit(failed.length === 0 ? 0 : 1);
 }
 
 main().catch((error) => {

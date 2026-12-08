@@ -1,0 +1,186 @@
+{
+  "check": "A. VSIX integrity",
+  "generatedAt": "2026-12-08T07:11:06.007Z",
+  "vsix": {
+    "path": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-productization\\ui-round-after.vsix",
+    "bytes": 82464,
+    "sha256": "d934f03d5cd236ba24ffbc634e77e0889b47eb4552a0b6ed9eb861cba16f097b",
+    "fileCount": 31,
+    "extensionRoots": [
+      "[Content_Types].xml",
+      "extension",
+      "extension.vsixmanifest"
+    ]
+  },
+  "manifest": {
+    "name": "skill-studio",
+    "displayName": "SKILL Studio",
+    "publisher": "odango-chan",
+    "version": "0.4.0",
+    "main": "./dist/node/extension.js",
+    "browser": "./dist/web/extension.js",
+    "engines": {
+      "vscode": "^1.91.0"
+    },
+    "themes": [
+      "./themes/skill-studio-light-color-theme.json",
+      "./themes/skill-studio-dark-color-theme.json"
+    ],
+    "iconThemes": [
+      "./themes/skill-studio-file-icon-theme.json"
+    ],
+    "markdownPreviewStyles": [
+      "./themes/skill-studio-markdown-preview.css"
+    ],
+    "settings": [
+      "skillStudio.dshChat.adapterPort",
+      "skillStudio.dshChat.autoStartCommand",
+      "skillStudio.dshChat.autoStartTimeoutMs",
+      "skillStudio.dshChat.stopOnExit",
+      "skillStudio.themeSync.enabled",
+      "skillStudio.themeSync.followFontSize",
+      "skillStudio.themeSync.extraTokens"
+    ],
+    "menus": [],
+    "autoStartCommand": {
+      "scope": "machine",
+      "type": "string"
+    }
+  },
+  "companion": {
+    "name": "@odango-chan/dsh-skill-studio-theme-bridge",
+    "version": "0.4.0",
+    "files": [
+      "dsh-companion/index.js",
+      "dsh-companion/client.js",
+      "dsh-companion/package.json",
+      "dsh-companion/cordis.patch.yml"
+    ]
+  },
+  "files": [
+    "[Content_Types].xml",
+    "extension.vsixmanifest",
+    "extension/dist/node/extension.js",
+    "extension/dist/web/extension.js",
+    "extension/dsh-companion/client.js",
+    "extension/dsh-companion/cordis.patch.yml",
+    "extension/dsh-companion/index.js",
+    "extension/dsh-companion/package.json",
+    "extension/package.json",
+    "extension/readme.md",
+    "extension/resources/dsh-chat.svg",
+    "extension/resources/reap-instance.ps1",
+    "extension/resources/skill-studio.svg",
+    "extension/themes/code.svg",
+    "extension/themes/file.svg",
+    "extension/themes/folder-library.svg",
+    "extension/themes/folder-open.svg",
+    "extension/themes/folder-output.svg",
+    "extension/themes/folder-skills.svg",
+    "extension/themes/folder.svg",
+    "extension/themes/json.svg",
+    "extension/themes/markdown.svg",
+    "extension/themes/python.svg",
+    "extension/themes/shell.svg",
+    "extension/themes/skill-studio-dark-color-theme.json",
+    "extension/themes/skill-studio-file-icon-theme.json",
+    "extension/themes/skill-studio-light-color-theme.json",
+    "extension/themes/skill-studio-markdown-preview.css",
+    "extension/themes/skill.svg",
+    "extension/themes/text.svg",
+    "extension/themes/yaml.svg"
+  ],
+  "assertions": [
+    {
+      "check": "VSIX has the documented packed-file count",
+      "expected": "31 files",
+      "actual": "31",
+      "pass": true
+    },
+    {
+      "check": "VSIX has exactly one extension surface (one installable extension manifest + one VSIX identity)",
+      "expected": "one extension manifest declaring publisher + engines.vscode, one extension.vsixmanifest, one extension/ root",
+      "actual": "{\"extensionManifests\":[\"odango-chan.skill-studio@0.4.0\"],\"vsixManifests\":[\"extension.vsixmanifest\"],\"extensionRoots\":[\"extension\"]}",
+      "pass": true
+    },
+    {
+      "check": "the packed manifest is SKILL Studio 0.4.0",
+      "expected": "name=skill-studio, publisher=odango-chan, version=0.4.0",
+      "actual": "{\"name\":\"skill-studio\",\"publisher\":\"odango-chan\",\"version\":\"0.4.0\"}",
+      "pass": true
+    },
+    {
+      "check": "the VSIX manifest advertises the extension identity and version",
+      "expected": "Identity Id=\"skill-studio\", Publisher=\"odango-chan\", Version=\"0.4.0\"",
+      "actual": "<Identity Language=\"en-US\" Id=\"skill-studio\" Version=\"0.4.0\" Publisher=\"odango-chan\" />",
+      "pass": true
+    },
+    {
+      "check": "both extension entries are packed (node + web)",
+      "expected": "dist/node/extension.js and dist/web/extension.js",
+      "actual": "{\"node\":true,\"web\":true,\"main\":\"./dist/node/extension.js\",\"browser\":\"./dist/web/extension.js\"}",
+      "pass": true
+    },
+    {
+      "check": "both colour themes and the file-icon theme are contributed and packed",
+      "expected": "light + dark colour themes, skill-studio-file-icon-theme.json",
+      "actual": "{\"themes\":[\"./themes/skill-studio-light-color-theme.json\",\"./themes/skill-studio-dark-color-theme.json\"],\"iconThemes\":[\"./themes/skill-studio-file-icon-theme.json\"]}",
+      "pass": true
+    },
+    {
+      "check": "the Markdown preview stylesheet is contributed and packed",
+      "expected": "contributes.markdown.previewStyles = [./themes/skill-studio-markdown-preview.css]",
+      "actual": "[\"./themes/skill-studio-markdown-preview.css\"]",
+      "pass": true
+    },
+    {
+      "check": "the DSH theme companion is packed with all four files",
+      "expected": "dsh-companion/index.js, dsh-companion/client.js, dsh-companion/package.json, dsh-companion/cordis.patch.yml",
+      "actual": "[[\"dsh-companion/index.js\",true],[\"dsh-companion/client.js\",true],[\"dsh-companion/package.json\",true],[\"dsh-companion/cordis.patch.yml\",true]]",
+      "pass": true
+    },
+    {
+      "check": "the packed companion version matches the extension version",
+      "expected": "companion package.json version 0.4.0",
+      "actual": "{\"extension\":\"0.4.0\",\"companion\":\"0.4.0\"}",
+      "pass": true
+    },
+    {
+      "check": "the detached reaper script is packed",
+      "expected": "resources/reap-instance.ps1",
+      "actual": "{\"present\":true}",
+      "pass": true
+    },
+    {
+      "check": "retired modules are absent (chat/inject.js, theme/agent.js and their source trees)",
+      "expected": "no chat/ or theme/ directory in the VSIX",
+      "actual": "[]",
+      "pass": true
+    },
+    {
+      "check": "no retired serverUrl / hostMode / autoStart settings are packed",
+      "expected": "no setting key ends in serverUrl, hostMode or bare autoStart",
+      "actual": "{\"settings\":[\"skillStudio.dshChat.adapterPort\",\"skillStudio.dshChat.autoStartCommand\",\"skillStudio.dshChat.autoStartTimeoutMs\",\"skillStudio.dshChat.stopOnExit\",\"skillStudio.themeSync.enabled\",\"skillStudio.themeSync.followFontSize\",\"skillStudio.themeSync.extraTokens\"],\"stale\":[]}",
+      "pass": true
+    },
+    {
+      "check": "skillStudio.dshChat.autoStartCommand is machine scoped",
+      "expected": "scope: \"machine\"",
+      "actual": "{\"type\":\"string\",\"scope\":\"machine\",\"default\":\"\"}",
+      "pass": true
+    },
+    {
+      "check": "the packed manifest contributes no DSH view/title menu",
+      "expected": "no menus['view/title'] entry",
+      "actual": "{\"menuKeys\":[]}",
+      "pass": true
+    },
+    {
+      "check": "no credential-holding settings are packed",
+      "expected": "no setting key asking for a password/API key/credential/secret",
+      "actual": "[\"skillStudio.dshChat.adapterPort\",\"skillStudio.dshChat.autoStartCommand\",\"skillStudio.dshChat.autoStartTimeoutMs\",\"skillStudio.dshChat.stopOnExit\",\"skillStudio.themeSync.enabled\",\"skillStudio.themeSync.followFontSize\",\"skillStudio.themeSync.extraTokens\"]",
+      "pass": true
+    }
+  ],
+  "pass": true
+}

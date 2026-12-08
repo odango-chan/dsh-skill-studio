@@ -1,0 +1,141 @@
+{
+  "capturedAt": "2026-12-08T06:29:42.354Z",
+  "userDshProcesses": [
+    {
+      "pid": 21232,
+      "created": "2026-12-08T01:11:42.5079440Z",
+      "name": "DeepSeek Harness.exe",
+      "exe": "C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe",
+      "command": "\"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe\""
+    },
+    {
+      "pid": 32096,
+      "created": "2026-12-08T01:11:43.0470410Z",
+      "name": "DeepSeek Harness.exe",
+      "exe": "C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe",
+      "command": "\"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe\" --type=gpu-process --user-data-dir=\"C:\\Users\\z00587616\\AppData\\Roaming\\@deepseek-ai/dsh-desktop\" --gpu-preferences=WAAAAAAAAADgAAAEAAAAAAAAAAAAAGAAQAAAAAAAAAADAAAAAAAAADgAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAKAAAAAAAAAAoAAAAAAAAAAgAAAAAAAAAEAAAAAIAAAABAAAAAAAAAAgAAAAAAAAACAAAAAAAAAA= --field-trial-handle=2652,i,14"
+    },
+    {
+      "pid": 4812,
+      "created": "2026-12-08T01:11:43.0488830Z",
+      "name": "DeepSeek Harness.exe",
+      "exe": "C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe",
+      "command": "\"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe\" --type=utility --utility-sub-type=network.mojom.NetworkService --lang=zh-CN --service-sandbox-type=none --user-data-dir=\"C:\\Users\\z00587616\\AppData\\Roaming\\@deepseek-ai/dsh-desktop\" --standard-schemes=dsh-app --secure-schemes=dsh-app --cors-schemes=dsh-app --fetch-schemes=dsh-app --streaming-schemes=dsh-app --code-ca"
+    },
+    {
+      "pid": 17572,
+      "created": "2026-12-08T01:11:43.1010070Z",
+      "name": "DeepSeek Harness.exe",
+      "exe": "C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe",
+      "command": "\"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe\" --type=renderer --user-data-dir=\"C:\\Users\\z00587616\\AppData\\Roaming\\@deepseek-ai/dsh-desktop\" --standard-schemes=dsh-app --secure-schemes=dsh-app --cors-schemes=dsh-app --fetch-schemes=dsh-app --streaming-schemes=dsh-app --code-cache-schemes=dsh-app --app-path=\"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harne"
+    },
+    {
+      "pid": 24100,
+      "created": "2026-12-08T01:11:43.6835310Z",
+      "name": "DeepSeek Harness.exe",
+      "exe": "C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe",
+      "command": "\"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe\" --expose-internals \"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\index.js\" \"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\app.asar\\dsh\" C:\\Users\\z00587616\\.dsh\\profiles\\desktop \"C:\\Users\\z00587616\\AppData\\Local\\"
+    }
+  ],
+  "desktopMainPid": [
+    21232
+  ],
+  "siblingProcesses": [
+    {
+      "pid": 14596,
+      "name": "DeepSeek Harness.exe"
+    },
+    {
+      "pid": 34412,
+      "name": "Code.exe"
+    },
+    {
+      "pid": 36088,
+      "name": "Code.exe"
+    },
+    {
+      "pid": 17156,
+      "name": "Code.exe"
+    },
+    {
+      "pid": 8016,
+      "name": "Code.exe"
+    },
+    {
+      "pid": 34524,
+      "name": "Code.exe"
+    },
+    {
+      "pid": 36872,
+      "name": "Code.exe"
+    },
+    {
+      "pid": 25296,
+      "name": "Code.exe"
+    },
+    {
+      "pid": 14716,
+      "name": "Code.exe"
+    },
+    {
+      "pid": 8196,
+      "name": "DeepSeek Harness.exe"
+    },
+    {
+      "pid": 37192,
+      "name": "Code.exe"
+    },
+    {
+      "pid": 37584,
+      "name": "Code.exe"
+    },
+    {
+      "pid": 34148,
+      "name": "Code.exe"
+    },
+    {
+      "pid": 26572,
+      "name": "cmd.exe"
+    },
+    {
+      "pid": 28836,
+      "name": "DeepSeek Harness.exe"
+    },
+    {
+      "pid": 36120,
+      "name": "Code.exe"
+    },
+    {
+      "pid": 24208,
+      "name": "DeepSeek Harness.exe"
+    },
+    {
+      "pid": 29776,
+      "name": "powershell.exe"
+    },
+    {
+      "pid": 28760,
+      "name": "Code.exe"
+    },
+    {
+      "pid": 33480,
+      "name": "Code.exe"
+    },
+    {
+      "pid": 10020,
+      "name": "Code.exe"
+    },
+    {
+      "pid": 27000,
+      "name": "DeepSeek Harness.exe"
+    },
+    {
+      "pid": 28728,
+      "name": "powershell.exe"
+    },
+    {
+      "pid": 16080,
+      "name": "node.exe"
+    }
+  ]
+}

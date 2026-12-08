@@ -1,0 +1,144 @@
+{
+  "check": "D. Uninstall and data retention",
+  "completed": "PARTIAL",
+  "generatedAt": "2026-12-08T07:23:19.480Z",
+  "closedWindowAt": "2026-12-08T07:23:19.482Z",
+  "retention": {
+    "instanceId": "48d2b51aeed7b2878d02d2cf",
+    "instanceDir": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-productization\\profiles\\p1\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\48d2b51aeed7b2878d02d2cf",
+    "instanceDirExists": true,
+    "dshHome": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-productization\\profiles\\p1\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\48d2b51aeed7b2878d02d2cf\\home",
+    "dshHomeExists": true,
+    "profilesDirExists": true,
+    "homeEntries": [
+      ".anonymous-user-id",
+      "profiles",
+      "sessions",
+      "storages"
+    ],
+    "companionDirExists": true,
+    "companionVersion": "0.4.0",
+    "credentialsOverlayExists": true,
+    "registryRecordsAfterUninstall": [
+      {
+        "instanceId": "48d2b51aeed7b2878d02d2cf",
+        "state": "dormant",
+        "pid": 35848
+      }
+    ],
+    "registryFilesAfterUninstall": [
+      "48d2b51aeed7b2878d02d2cf.json"
+    ],
+    "globalStorageExtensionDirExists": true,
+    "globalStorageEntries": [
+      "dsh-instances"
+    ],
+    "noUninstallHook": true
+  },
+  "secretStorageEvidence": {
+    "storageJsonHits": [],
+    "credentialManagerEntries": []
+  },
+  "note": "The final build's detached reaper uses a 120 s grace; the reaper-completed stop was not awaited in this run. Retention is measured directly on disk before the test-owned processes are cleaned up.",
+  "window": {
+    "vscodePid": 37868,
+    "exited": true,
+    "exthostPidBeforeClose": null
+  },
+  "recordsAfterClose": [
+    {
+      "instanceId": "48d2b51aeed7b2878d02d2cf",
+      "state": "dormant",
+      "pid": 35848,
+      "heartbeatAt": "2026-12-08T07:23:01.455Z",
+      "startedAt": "2026-12-08T07:17:29.614Z"
+    }
+  ],
+  "reaperSpawnedEvent": null,
+  "ownedDshPidAfterClose": {
+    "pid": 35848,
+    "alive": false
+  },
+  "uninstall": {
+    "command": "code.cmd --uninstall-extension odango-chan.skill-studio --extensions-dir <p1>/extensions --user-data-dir <p1>/user-data",
+    "output": "Uninstalling odango-chan.skill-studio...\nExtension 'odango-chan.skill-studio' was successfully uninstalled!",
+    "extensionDirsAfter": [
+      "odango-chan.skill-studio-0.4.0"
+    ]
+  },
+  "sideEffects": {
+    "baselineProcesses": [
+      {
+        "pid": 21232,
+        "created": "2026-12-08T01:11:42.5079440Z",
+        "name": "DeepSeek Harness.exe",
+        "exe": "C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe",
+        "command": "\"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe\""
+      },
+      {
+        "pid": 32096,
+        "created": "2026-12-08T01:11:43.0470410Z",
+        "name": "DeepSeek Harness.exe",
+        "exe": "C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe",
+        "command": "\"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe\" --type=gpu-process --user-data-dir=\"C:\\Users\\z00587616\\AppData\\Roaming\\@deepseek-ai/dsh-desktop\" --gpu-preferences=WAAAAAAAAADgAAAEAAAAAAAAAAAAAGAAQAAAAAAAAAADAAAAAAAAADgAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAKAAAAAAAAAAoAAAAAAAAAAgAAAAAAAAAEAAAAAIAAAABAAAAAAAAAAgAAAAAAAAACAAAAAAAAAA= --field-trial-handle=2652,i,14"
+      },
+      {
+        "pid": 4812,
+        "created": "2026-12-08T01:11:43.0488830Z",
+        "name": "DeepSeek Harness.exe",
+        "exe": "C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe",
+        "command": "\"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe\" --type=utility --utility-sub-type=network.mojom.NetworkService --lang=zh-CN --service-sandbox-type=none --user-data-dir=\"C:\\Users\\z00587616\\AppData\\Roaming\\@deepseek-ai/dsh-desktop\" --standard-schemes=dsh-app --secure-schemes=dsh-app --cors-schemes=dsh-app --fetch-schemes=dsh-app --streaming-schemes=dsh-app --code-ca"
+      },
+      {
+        "pid": 17572,
+        "created": "2026-12-08T01:11:43.1010070Z",
+        "name": "DeepSeek Harness.exe",
+        "exe": "C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe",
+        "command": "\"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe\" --type=renderer --user-data-dir=\"C:\\Users\\z00587616\\AppData\\Roaming\\@deepseek-ai/dsh-desktop\" --standard-schemes=dsh-app --secure-schemes=dsh-app --cors-schemes=dsh-app --fetch-schemes=dsh-app --streaming-schemes=dsh-app --code-cache-schemes=dsh-app --app-path=\"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harne"
+      },
+      {
+        "pid": 24100,
+        "created": "2026-12-08T01:11:43.6835310Z",
+        "name": "DeepSeek Harness.exe",
+        "exe": "C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe",
+        "command": "\"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe\" --expose-internals \"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\index.js\" \"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\app.asar\\dsh\" C:\\Users\\z00587616\\.dsh\\profiles\\desktop \"C:\\Users\\z00587616\\AppData\\Local\\"
+      }
+    ],
+    "aliveAfter": [
+      {
+        "pid": 21232,
+        "alive": true,
+        "sameCreationTime": true
+      },
+      {
+        "pid": 32096,
+        "alive": true,
+        "sameCreationTime": true
+      },
+      {
+        "pid": 4812,
+        "alive": true,
+        "sameCreationTime": true
+      },
+      {
+        "pid": 17572,
+        "alive": true,
+        "sameCreationTime": true
+      },
+      {
+        "pid": 24100,
+        "alive": true,
+        "sameCreationTime": true
+      }
+    ],
+    "desktopMainAlive": [
+      {
+        "pid": 21232,
+        "alive": true
+      }
+    ]
+  },
+  "cleanedPids": [
+    35848
+  ]
+}
