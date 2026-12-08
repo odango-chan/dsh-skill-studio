@@ -1,11 +1,11 @@
 {
   "command": "chatOpen",
-  "startedAt": "2026-12-08T08:45:00.390Z",
+  "startedAt": "2026-12-08T08:57:48.773Z",
   "results": [
     {
       "check": "the DSH Chat opens in the right Secondary Side Bar",
       "expected": "the auxiliary bar with a loopback DSH frame",
-      "actual": "{\"aux\":477,\"tabs\":[],\"loopbackTargets\":[\"http://127.0.0.1:62747/dsh-5e0e2d7b3ca342719097680a/?__adapter=c4822d370576c5dd166c990ea52\"]}",
+      "actual": "{\"aux\":477,\"tabs\":[],\"loopbackTargets\":[\"http://127.0.0.1:56113/dsh-96eb6a0cff3972c82822756a/?__adapter=4d9af631ab51b9fa8a84bf091a2\"]}",
       "pass": true
     },
     {
@@ -17,7 +17,7 @@
     {
       "check": "the managed instance is bound to the VS Code workspace",
       "expected": "a persisted instance record whose workspaceFolders contains the acceptance workspace",
-      "actual": "{\"workspaceUri\":\"file:///c:/dsh-ui/vscode-extension/test/gui/workspace\",\"instance\":{\"instanceId\":\"6bce2e4c15f1a3db3d0618fe\",\"state\":\"running\",\"workspaceFolders\":[\"file:///c%3A/dsh-ui/vscode-extension/test/gui/workspace\"]}}",
+      "actual": "{\"workspaceUri\":\"file:///c:/dsh-ui/vscode-extension/test/gui/workspace\",\"instance\":{\"instanceId\":\"b48385c7f9d12beab6470031\",\"state\":\"running\",\"workspaceFolders\":[\"file:///c%3A/dsh-ui/vscode-extension/test/gui/workspace\"]}}",
       "pass": true
     }
   ]

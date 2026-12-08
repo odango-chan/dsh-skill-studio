@@ -1,6 +1,6 @@
 {
   "command": "themeSwitch",
-  "startedAt": "2026-12-08T08:46:07.413Z",
+  "startedAt": "2026-12-08T08:58:25.112Z",
   "results": [
     {
       "check": "a live light→dark switch keeps the same DSH document and moves the brand pair together",

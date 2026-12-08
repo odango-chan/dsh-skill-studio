@@ -307,10 +307,10 @@
       "esbuild@0.25.12": true
     },
     "__metadata": {
-      "installedTimestamp": 1796719480704,
+      "installedTimestamp": 1796720251642,
       "targetPlatform": "undefined",
-      "size": 398777
+      "size": 400349
     }
   },
-  "desktop": "[{\"Id\":4812,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":17572,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":21232,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":21604,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":24100,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":24616,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":32096,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":37416,\"ProcessName\":\"DeepSeek Harness\"}]\r\n"
+  "desktop": "[{\"Id\":4812,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":16736,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":17572,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":21232,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":24100,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":30732,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":32096,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":38776,\"ProcessName\":\"DeepSeek Harness\"}]\r\n"
 }

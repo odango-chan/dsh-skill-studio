@@ -3,7 +3,7 @@
   "bridgeState": {
     "strategy": "official-override-tokens",
     "applied": 88,
-    "revision": 21,
+    "revision": 9,
     "tokens": 88,
     "dropped": 0,
     "typography": {
@@ -68,7 +68,7 @@
     "top": 679,
     "bottom": 715
   },
-  "session": "{\"sessionId\":\"session-73c63070-76f7-412c-bef5-0e6a8702919c\"}",
-  "timeOrigin": 1796719513894.2,
-  "transcriptTail": "Workspaces\nReply with the word BRAND\nChat\nTrajectory\nReply with the word BRAND and the number 7 joined by one underscore, and nothing else.\n16:45\nCompleted\nCompleted in 1s\n\nBRAND_7\n\n16:46\nMessage or run a task, / commands, @ files or sessions\nDeepSeek V4.1 Flash\nDefault\n1 turns 1 steps·750 tok/s\n10.2K tok·Cache hit 95%\n1%"
+  "session": "{\"sessionId\":\"session-dc8cb4e3-a9cd-41b5-b4f4-e91ca192a84f\"}",
+  "timeOrigin": 1796720277576.3,
+  "transcriptTail": "Workspaces\nBrand seven underscore request\nChat\nTrajectory\nReply with the word BRAND and the number 7 joined by one underscore, and nothing else.\n16:58\nCompleted\nCompleted in 2s\n\nBRAND_7\n\n16:58\nMessage or run a task, / commands, @ files or sessions\nDeepSeek V4.1 Flash\nDefault\n1 turns 1 steps·3000 tok/s\n10.2K tok·Cache hit 32%\n1%"
 }

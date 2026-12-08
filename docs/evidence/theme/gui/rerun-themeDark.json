@@ -1,11 +1,11 @@
 {
   "command": "themeDark",
-  "startedAt": "2026-12-08T08:46:03.171Z",
+  "startedAt": "2026-12-08T08:58:20.756Z",
   "results": [
     {
       "check": "switching to SKILL Studio Dark switches the DSH frame live, without a reload",
       "expected": "dark attribute true, #15171b canvas, same document (timeOrigin unchanged)",
-      "actual": "{\"dark\":true,\"token\":\"#15171b\",\"timeOrigin\":[1796719513894.2,1796719513894.2]}",
+      "actual": "{\"dark\":true,\"token\":\"#15171b\",\"timeOrigin\":[1796720277576.3,1796720277576.3]}",
       "pass": true
     },
     {

@@ -9,12 +9,12 @@
 | 项 | 值 |
 |---|---|
 | 时间 | 2026-12-08（Asia/Shanghai） |
-| 代码 | 分支 `feat/theme-remediation`，提交 `8a3f2c1`，Draft PR #21（base `feat/vscode-ui-round`） |
+| 代码 | 分支 `feat/theme-remediation`，Draft PR #21（base `feat/vscode-ui-round`） |
 | OS | Windows 11 x64 |
 | VS Code Desktop | `1.149.0`（`fd90a6deb021003d28f232fd2199a70348aa3d28`，Electron 43.8.13） |
 | DSH | `0.2.2-rc.5`（`9c2670d3bce5275e0d1610272958121af87787bb`） |
 | 扩展 | `odango-chan.skill-studio 0.4.0`，由 VSIX 安装到隔离 `--user-data-dir` / `--extensions-dir` |
-| VSIX | 32 files / 103.7 KB；SHA-256 `0DD879B25D17C257CF493DCCA2C465FDB67C03ADC7845566BDCA8D2DF84C63B6` |
+| VSIX | 32 files / 104.26 KB；SHA-256 `4FF27895E35AC210975DCD27AFC513081F0F6E69F62CAE5F4B156330BE47804A` |
 | 用户自己的 DSH Desktop | 验收期间保持运行、未被触碰 |
 
 > Windows 路径长度说明：本分支位于深层 worktree，受管实例的 DSH profile staging

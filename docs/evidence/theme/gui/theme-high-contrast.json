@@ -19,7 +19,7 @@
   "menu": "#000000",
   "dark": true,
   "themeSource": "dark",
-  "timeOrigin": 1796719513894.2,
+  "timeOrigin": 1796720277576.3,
   "sendButton": {
     "background": "rgb(0, 0, 0)",
     "opacity": "0.4",
@@ -31,7 +31,7 @@
     "state": {
       "strategy": "official-override-tokens",
       "applied": 88,
-      "revision": 39,
+      "revision": 27,
       "tokens": 88,
       "dropped": 0,
       "typography": {

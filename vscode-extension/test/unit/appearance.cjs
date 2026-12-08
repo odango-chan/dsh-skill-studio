@@ -1335,20 +1335,27 @@ function loadCompanion({ standalone }) {
     exportInspectTokens: () => [],
     getTheme: () => ({ active: { colorScheme: "light" } }),
   };
+  const cleanups = [];
   const effect = (fn) => {
     const cleanup = fn();
+    if (typeof cleanup === "function") cleanups.push(cleanup);
     return typeof cleanup === "function" ? cleanup : () => {};
   };
+  const attributeCalls = [];
   const documentElement = {
     dataset: {},
     setAttribute() {},
-    removeAttribute() {},
+    removeAttribute(name) {
+      attributeCalls.push(name);
+    },
     style: { setProperty() {}, removeProperty() {}, colorScheme: "" },
   };
   const body = {
     style: { setProperty() {}, removeProperty() {} },
     setAttribute() {},
-    removeAttribute() {},
+    removeAttribute(name) {
+      attributeCalls.push(name);
+    },
     hasAttribute: () => false,
   };
   const document = { documentElement, body };
@@ -1374,7 +1381,18 @@ function loadCompanion({ standalone }) {
   plugin.apply({ theme, effect }, {});
   const api = window.__dshTheme;
   assert.ok(api, "the shipped companion must publish its diagnostic surface");
-  return { plugin, overrides, documentElement, document, api, disposeCount: () => disposeCount };
+  return {
+    plugin,
+    overrides,
+    documentElement,
+    document,
+    api,
+    attributeCalls: () => [...attributeCalls],
+    runCleanup: () => {
+      while (cleanups.length > 0) cleanups.pop()();
+    },
+    disposeCount: () => disposeCount,
+  };
 }
 
 test("standalone DSH gets the SKILL Studio brand without any VS Code context", () => {
@@ -1394,6 +1412,9 @@ test("standalone DSH gets the SKILL Studio brand without any VS Code context", (
   // The standalone layer carries both schemes, so DSH's own light/dark switch
   // keeps working without a re-apply.
   assert.equal(loaded.api.state.applied, Object.keys(tokens).length);
+  // Disposing the plugin must not strip presenter attributes it never set.
+  loaded.runCleanup();
+  assert.deepEqual(loaded.attributeCalls(), [], "standalone disposal must leave DSH's presenter attributes alone");
 });
 
 test("a managed payload collapses brand pairs onto its own scheme before applying", () => {
@@ -1424,6 +1445,10 @@ test("a managed payload collapses brand pairs onto its own scheme before applyin
   assert.deepEqual(applied["--dsw-alias-bg-base"], { light: "#15171b", dark: "#15171b" });
   assert.equal(loaded.api.state.mode, "managed");
   assert.equal(loaded.api.state.dropped, 0);
+  // A managed frame OWNS the presenter attributes it sets, so disposal removes
+  // exactly those two (plus the cleared color-scheme property).
+  loaded.runCleanup();
+  assert.deepEqual(loaded.attributeCalls().sort(), ["data-ds-dark-theme", "data-ds-theme-source"]);
 });
 
 test("the shipped companion is a real DSH client bundle with the official API", () => {

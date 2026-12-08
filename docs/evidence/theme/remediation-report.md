@@ -1,7 +1,7 @@
 # 0.4.0 主题体系整改报告（DSH Chat）
 
 - 基线：`feat/vscode-ui-round` @ `ce41386`（PR #18 / 0.4.0 UI 收敛）
-- 分支：`feat/theme-remediation` @ `8a3f2c1`；独立 Draft PR #21（base `feat/vscode-ui-round`）
+- 分支：`feat/theme-remediation`；独立 Draft PR #21（base `feat/vscode-ui-round`）
 - 日期：2026-12-08
 - 关联：Issue #19（DSH Theme 独立化方向，仅记录边界，本轮不做产品化拆分）
 

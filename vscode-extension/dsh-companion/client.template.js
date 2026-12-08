@@ -453,9 +453,13 @@ const plugin = {
           disposeOverrides = undefined;
         }
         clearFonts();
-        document.body.removeAttribute("data-ds-dark-theme");
-        document.documentElement.removeAttribute("data-ds-theme-source");
-        document.documentElement.style.removeProperty("color-scheme");
+        // In standalone mode the presenter attributes belong to DSH; this plugin
+        // never set them, so disposal must not strip them.
+        if (!STANDALONE) {
+          document.body.removeAttribute("data-ds-dark-theme");
+          document.documentElement.removeAttribute("data-ds-theme-source");
+          document.documentElement.style.removeProperty("color-scheme");
+        }
         delete document.documentElement.dataset.skillStudioThemeBridge;
       },
       "skill-studio-theme-bridge: override layer",
