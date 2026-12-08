@@ -404,6 +404,31 @@ if (!companionClient.includes("getPropertyPriority")) {
 if (!companionClient.includes("dshSkillStudioThemeBridgeNonce")) {
   fail("The companion client must read the index-injected per-instance nonce global.");
 }
+// P2-07: every inbound frame message — the apply request AND the clear request —
+// must pass the same envelope validation before it can touch the theme. Managed
+// mode is fail-closed when no nonce was configured.
+for (const marker of ["validateEnvelope", "nonce-unconfigured", "refused"]) {
+  if (!companionClient.includes(marker)) {
+    fail(`The companion client must gate apply and clear through the shared envelope validation (missing "${marker}").`);
+  }
+}
+// A bypass would look like the old dispatch: a clear branch reached without the
+// envelope check. The listener must call the validator before dispatching.
+if (!/validateEnvelope\(data, expectedNonce\)/u.test(companionClient)) {
+  fail("The companion client listener must validate the envelope before dispatching a message type.");
+}
+// P2-08: the per-instance nonce authenticates frame messages, so its generator
+// must use a CSPRNG and never Math.random. Web Crypto is required because the
+// extension ships a Web Worker target where `node:crypto` does not exist.
+const diagnosticsSource = await readFile(resolve(root, "diagnostics.js"), "utf8");
+if (/Math\.random\s*\(/u.test(diagnosticsSource)) {
+  fail("diagnostics.js must not use Math.random for the message nonce; use the platform CSPRNG.");
+}
+for (const marker of ["getRandomValues", "NONCE_BYTES"]) {
+  if (!diagnosticsSource.includes(marker)) {
+    fail(`diagnostics.js must generate the nonce from a cryptographically secure source (missing "${marker}").`);
+  }
+}
 // Its package version is the deployment version the extension checks before using
 // it; the two are shipped together, so they must not drift.
 const companionManifest = JSON.parse(await readFile(resolve(root, "dsh-companion/package.json"), "utf8"));

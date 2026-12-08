@@ -934,7 +934,7 @@ const SOURCE = CONTRACT.LAYER_SOURCE;
 const SCHEMA_VERSION = CONTRACT.PAYLOAD_SCHEMA;
 /** Shell → bridge: apply an appearance payload. */
 const REQUEST_TYPE = "skill-studio/theme";
-/** Shell → bridge: remove the override layer. */
+/** Shell → bridge: remove the override layer (same envelope gate as REQUEST_TYPE). */
 const CLEAR_TYPE = "skill-studio/theme-clear";
 /** Bridge → shell: what was applied, and through which strategy. */
 const STATE_TYPE = "skill-studio/theme-state";
@@ -1028,8 +1028,34 @@ function isFromParent(event) {
   return window.parent !== window && event.source !== null && event.source === window.parent;
 }
 
+/**
+ * Validate the envelope EVERY inbound frame message must satisfy, whatever its
+ * type.
+ *
+ * Source identity and the declared parent origin are checked by the listener
+ * (they need the live DOM event); this function owns the checks that must be
+ * identical for an apply and a clear: the message type and the per-instance
+ * nonce. There is deliberately no per-type shortcut — a message that fails here
+ * is refused before any branch can touch the theme.
+ *
+ * Managed mode is fail-closed: when no nonce reached this instance (a host that
+ * failed to deploy or inject one) NOTHING is accepted, not even a clear. The
+ * source/origin checks alone are not a substitute for the nonce.
+ *
+ * @param {unknown} data the `event.data` of the inbound message
+ * @param {string} expectedNonce the per-instance nonce, or "" when unconfigured
+ * @returns {{ ok: boolean, reason: string }}
+ */
+function validateEnvelope(data, expectedNonce) {
+  if (data === null || typeof data !== "object") return { ok: false, reason: "not-an-object" };
+  if (data.type !== REQUEST_TYPE && data.type !== CLEAR_TYPE) return { ok: false, reason: "unknown-type" };
+  if (expectedNonce === "") return { ok: false, reason: "nonce-unconfigured" };
+  if (typeof data.nonce !== "string" || data.nonce !== expectedNonce) return { ok: false, reason: "nonce" };
+  return { ok: true, reason: "ok" };
+}
+
 /** Validate one payload against the contract; returns null when refused. */
-function validatePayload(raw, lastRevision, expectedNonce, envelopeNonce) {
+function validatePayload(raw, lastRevision) {
   if (raw === null || typeof raw !== "object") return { payload: null, reason: "not-an-object" };
   for (const key of Object.keys(raw)) {
     if (!PAYLOAD_KEYS.has(key)) return { payload: null, reason: `unknown-field:${key}` };
@@ -1047,10 +1073,9 @@ function validatePayload(raw, lastRevision, expectedNonce, envelopeNonce) {
   if (raw.fonts !== null && raw.fonts !== undefined && typeof raw.fonts !== "object") {
     return { payload: null, reason: "fonts" };
   }
-  // The nonce travels in the message envelope, not inside the payload contract.
-  if (expectedNonce && envelopeNonce !== expectedNonce) {
-    return { payload: null, reason: "nonce" };
-  }
+  // The nonce is NOT part of this contract: it authenticates the message
+  // envelope for both apply and clear (see validateEnvelope), so a payload can
+  // never opt out of it by being parsed here.
   return { payload: raw, reason: "ok" };
 }
 
@@ -1213,6 +1238,20 @@ const plugin = {
       }
     }
 
+    /**
+     * Refuse one inbound message without touching the theme.
+     *
+     * Shared by the origin, envelope and payload checks so every rejection has
+     * the same effect: the revision does not advance, the override layer and the
+     * presenter attributes stay exactly as they were, and no rejected value is
+     * echoed back (it could be credential-shaped).
+     */
+    function refuse(reason) {
+      lastState = { ...lastState, refused: reason, ok: false };
+      reply({ type: STATE_TYPE, ...lastState, refused: reason });
+      return lastState;
+    }
+
     /** Token names the live theme service reports, refreshed lazily. */
     let tokenCache = null;
     function liveTokens() {
@@ -1299,12 +1338,8 @@ const plugin = {
 
     /** Apply one appearance payload through the official theme service. */
     function applyTheme(message) {
-      const validation = validatePayload(message.payload, revision, expectedNonce, message.nonce);
-      if (!validation.payload) {
-        lastState = { ...lastState, refused: validation.reason, ok: false };
-        reply({ type: STATE_TYPE, ...lastState, refused: validation.reason });
-        return lastState;
-      }
+      const validation = validatePayload(message.payload, revision);
+      if (!validation.payload) return refuse(validation.reason);
       const payload = validation.payload;
       revision = payload.revision;
       const { tokens, dropped } = sanitizeTokens(payload.tokens);
@@ -1396,29 +1431,38 @@ const plugin = {
       return lastState;
     }
 
-    /** Validate and apply one inbound message envelope. */
-    function handle(message) {
-      if (message.schemaVersion !== undefined || message.payload) {
-        return applyTheme(message);
-      }
-      return applyTheme({ payload: message });
-    }
-
+    /**
+     * Handle the two legitimate messages, in the order the security gates ran.
+     *
+     * The listener has already verified the sender window, the declared parent
+     * origin and the shared envelope (type + nonce), so this only routes: a
+     * clear removes the layer through exactly the same validated path as an
+     * apply. Unknown types never reach here.
+     */
     const listener = (event) => {
       if (!isFromParent(event)) return;
       const data = event.data;
       if (data === null || typeof data !== "object") return;
       // The ancestor's origin is the Webview document. The shell supplies it
       // with each message; when supplied it must match, so a nested frame still
-      // cannot drive the bridge.
+      // cannot drive the bridge. This runs before the type dispatch, so apply
+      // and clear share it.
       if (typeof data.parentOrigin === "string" && data.parentOrigin !== "" && event.origin !== data.parentOrigin) {
+        refuse("origin");
         return;
       }
-      if (data.type === REQUEST_TYPE) {
-        handle(data);
+      // One envelope check for every message type: no branch bypasses the nonce,
+      // and a managed instance without a configured nonce is fail-closed.
+      const envelope = validateEnvelope(data, expectedNonce);
+      if (!envelope.ok) {
+        refuse(envelope.reason);
         return;
       }
-      if (data.type === CLEAR_TYPE) clearTheme();
+      if (data.type === CLEAR_TYPE) {
+        clearTheme();
+        return;
+      }
+      applyTheme(data);
     };
 
     ctx.effect(() => {
@@ -1454,6 +1498,12 @@ const plugin = {
     // A small diagnostic surface the acceptance harness reads; it exposes only
     // the official inspect call plus the bridge's own state. `__dshTheme` is the
     // future DSH Theme name; the old name stays as a compatibility alias.
+    //
+    // `apply`/`clear` here are SAME-DOCUMENT diagnostics, not a message channel:
+    // a cross-origin embedding parent cannot reach this object, so they cannot
+    // be used to bypass the envelope gate the listener enforces. Every
+    // parent→frame message goes through listener → origin → validateEnvelope →
+    // branch, and never through these helpers.
     const api = {
       source: SOURCE,
       version: packageVersion,

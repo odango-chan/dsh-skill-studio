@@ -19,6 +19,7 @@ const vm = require("node:vm");
 const sync = require("../../theme/sync.js");
 const launcher = require("../../chat/launcher.js");
 const instances = require("../../chat/instances.js");
+const diagnostics = require("../../diagnostics.js");
 const { MESSAGE, renderShell } = require("../../chat/shell.js");
 
 const root = path.resolve(__dirname, "..", "..");
@@ -1506,6 +1507,64 @@ test("theme diagnostics expose the companion's complete state", () => {
   assert.ok(/themeRefused: this\.themeState\.refused/u.test(view), "the refused reason must reach diagnostics state");
 });
 
+// ------------------------------------------------- P2-08: CSPRNG nonce source
+
+test("createNonce uses a CSPRNG and keeps the loader nonce shape", () => {
+  const nonce = diagnostics.createNonce();
+  assert.match(nonce, /^[A-Za-z0-9_-]{16,128}$/u, "the nonce must satisfy the companion host pattern");
+  assert.equal(nonce.length, 64, "32 CSPRNG bytes must hex-encode to 64 characters");
+  assert.match(nonce, /^[0-9a-f]{64}$/u, "the nonce must be lowercase hex");
+  // 64 independent 256-bit draws never repeat in practice.
+  const generated = new Set();
+  for (let index = 0; index < 64; index += 1) generated.add(diagnostics.createNonce());
+  assert.equal(generated.size, 64, "every nonce must be independently generated");
+});
+
+test("createNonce reads the platform CSPRNG, never Math.random", () => {
+  const webCrypto = globalThis.crypto;
+  assert.ok(webCrypto && typeof webCrypto.getRandomValues === "function", "Web Crypto must be available");
+  const originalGetRandomValues = webCrypto.getRandomValues;
+  const draws = [];
+  webCrypto.getRandomValues = function patched(buffer) {
+    draws.push(buffer.length);
+    return originalGetRandomValues.call(webCrypto, buffer);
+  };
+  const originalRandom = Math.random;
+  let mathRandomCalls = 0;
+  Math.random = function tracked() {
+    mathRandomCalls += 1;
+    return originalRandom();
+  };
+  try {
+    assert.match(diagnostics.createNonce(), /^[0-9a-f]{64}$/u);
+  } finally {
+    webCrypto.getRandomValues = originalGetRandomValues;
+    Math.random = originalRandom;
+  }
+  assert.deepEqual(draws, [32], "one nonce must consume exactly 32 CSPRNG bytes");
+  assert.equal(mathRandomCalls, 0, "Math.random must never contribute to a security nonce");
+});
+
+test("createNonce fails closed when no CSPRNG exists", () => {
+  const source = fs.readFileSync(path.join(root, "diagnostics.js"), "utf8");
+  assert.ok(!source.includes("Math.random("), "diagnostics.js must not call Math.random");
+  assert.ok(source.includes("getRandomValues"), "diagnostics.js must use the platform CSPRNG");
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  Object.defineProperty(globalThis, "crypto", { value: undefined, configurable: true });
+  try {
+    assert.throws(
+      () => diagnostics.createNonce(),
+      /cryptographically secure random source/u,
+      "a host without Web Crypto must fail loudly instead of producing a predictable nonce",
+    );
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, "crypto", descriptor);
+    else delete globalThis.crypto;
+  }
+  // The generator must recover once the platform source is back.
+  assert.match(diagnostics.createNonce(), /^[0-9a-f]{64}$/u);
+});
+
 // ------------------------------------------------- companion runtime (vm)
 
 /**
@@ -1544,12 +1603,19 @@ function createStyleStore(initial = {}) {
 }
 
 /**
+ * Per-instance nonce every managed fixture configures unless a test overrides
+ * it. Managed mode is fail-closed, so a fixture without any configured nonce
+ * could not exercise a normal apply or clear path at all.
+ */
+const TEST_NONCE = "T".repeat(32);
+
+/**
  * Execute the shipped companion bundle in a fake DSH client frame.
  *
  * The bundle is the only artifact that actually runs inside DSH, so its
  * standalone default layer, its managed pair-collapse, its font ownership and
- * its nonce/source/origin validation are asserted behaviourally, not by grepping
- * source.
+ * its envelope (source/origin/nonce) validation are asserted behaviourally, not
+ * by grepping source.
  *
  * @param {{
  *   standalone: boolean,
@@ -1558,7 +1624,7 @@ function createStyleStore(initial = {}) {
  *   injectedNonce?: string,
  * }} options
  */
-function loadCompanion({ standalone, config = {}, bodyStyle = {}, injectedNonce = "" }) {
+function loadCompanion({ standalone, config = standalone ? {} : { nonce: TEST_NONCE }, bodyStyle = {}, injectedNonce = "" }) {
   const source = fs.readFileSync(path.join(root, "dsh-companion", "client.js"), "utf8");
   const overrides = [];
   let disposeCount = 0;
@@ -1654,7 +1720,7 @@ function loadCompanion({ standalone, config = {}, bodyStyle = {}, injectedNonce 
 }
 
 /** A valid managed theme payload envelope for the nonce/source/origin tests. */
-function managedEnvelope({ revision = 1, nonce, parentOrigin = "vscode-webview://frame", dark = false } = {}) {
+function managedEnvelope({ revision = 1, nonce = TEST_NONCE, parentOrigin = "vscode-webview://frame", dark = false } = {}) {
   const envelope = {
     type: "skill-studio/theme",
     parentOrigin,
@@ -1670,7 +1736,16 @@ function managedEnvelope({ revision = 1, nonce, parentOrigin = "vscode-webview:/
       tokens: { "--dsw-alias-brand-primary": { light: "#087E72", dark: "#2FB39C" } },
     },
   };
-  if (nonce !== undefined) envelope.nonce = nonce;
+  // `nonce: null` omits the field entirely, which is a MISSING-nonce message;
+  // `nonce: undefined` would fall back to the default and hide the case.
+  if (nonce !== null) envelope.nonce = nonce;
+  return envelope;
+}
+
+/** A clear envelope shaped exactly like the shell's clear message. */
+function clearEnvelope({ nonce = TEST_NONCE, parentOrigin = "vscode-webview://frame" } = {}) {
+  const envelope = { type: "skill-studio/theme-clear", parentOrigin };
+  if (nonce !== null) envelope.nonce = nonce;
   return envelope;
 }
 
@@ -1892,14 +1967,15 @@ test("a configured nonce is enforced: correct passes, wrong and missing are refu
   loaded.dispatch(managedEnvelope({ revision: 2, nonce: "W".repeat(32) }));
   assert.equal(loaded.api.state.refused, "nonce");
   assert.equal(loaded.api.state.revision, 1, "a wrong nonce must not advance the revision");
-  loaded.dispatch(managedEnvelope({ revision: 3 }));
+  loaded.dispatch(managedEnvelope({ revision: 3, nonce: null }));
   assert.equal(loaded.api.state.refused, "nonce");
   assert.equal(loaded.overrides.length, 1, "a missing nonce must not apply a layer");
 });
 
 test("the nonce is delivered through the supported index-injection global", () => {
   const injected = "I".repeat(32);
-  const loaded = loadCompanion({ standalone: false, injectedNonce: injected });
+  // Explicit empty config: this test proves the injected global is the source.
+  const loaded = loadCompanion({ standalone: false, config: {}, injectedNonce: injected });
   assert.equal(loaded.api.state.nonceConfigured, true);
   assert.equal(loaded.api.state.nonceSource, "index-inject");
   loaded.dispatch(managedEnvelope({ revision: 1, nonce: injected }));
@@ -1932,6 +2008,81 @@ test("source and origin checks still reject a foreign frame before nonce handlin
   // The real parent + matching origin still works.
   loaded.dispatch(managedEnvelope({ revision: 4, nonce }), { origin: "vscode-webview://frame" });
   assert.equal(loaded.api.state.revision, 4);
+});
+
+// --------------------------------- P2-07: clear shares the envelope gates
+
+test("a clear with the configured nonce removes the override layer and presenter attributes", () => {
+  const nonce = "C".repeat(32);
+  const loaded = loadCompanion({ standalone: false, config: { nonce } });
+  loaded.dispatch(managedEnvelope({ revision: 1, nonce }));
+  assert.equal(loaded.api.state.ok, true);
+  assert.equal(loaded.overrides.length, 1);
+  const attributesBefore = loaded.attributeCalls().length;
+  loaded.dispatch(clearEnvelope({ nonce }));
+  assert.equal(loaded.api.state.strategy, "none", "a valid clear must retract the layer");
+  assert.equal(loaded.api.state.applied, 0);
+  assert.equal(loaded.api.state.ok, true);
+  assert.equal(loaded.disposeCount(), 1, "the official disposer must have been called");
+  const cleared = loaded.attributeCalls().slice(attributesBefore).sort();
+  assert.deepEqual(cleared, ["data-ds-dark-theme", "data-ds-theme-source"]);
+});
+
+test("a clear without the nonce is refused and cannot change the current theme", () => {
+  const nonce = "N".repeat(32);
+  const loaded = loadCompanion({ standalone: false, config: { nonce } });
+  loaded.dispatch(managedEnvelope({ revision: 1, nonce }));
+  const payloadBefore = loaded.api.payload;
+  const attributesBefore = loaded.attributeCalls().length;
+  loaded.dispatch(clearEnvelope({ nonce: null }));
+  assert.equal(loaded.api.state.refused, "nonce");
+  assert.equal(loaded.api.state.strategy, "official-override-tokens", "the refused clear must leave the layer");
+  assert.equal(loaded.api.state.applied, 1);
+  assert.equal(loaded.api.payload, payloadBefore, "the refused clear must not replace the last payload");
+  assert.equal(loaded.overrides.length, 1);
+  assert.equal(loaded.disposeCount(), 0, "a refused clear must not dispose the override layer");
+  assert.equal(loaded.attributeCalls().length, attributesBefore, "a refused clear must not touch presenter attributes");
+});
+
+test("a clear with a wrong nonce is refused and cannot change the current theme", () => {
+  const nonce = "N".repeat(32);
+  const loaded = loadCompanion({ standalone: false, config: { nonce } });
+  loaded.dispatch(managedEnvelope({ revision: 1, nonce }));
+  const attributesBefore = loaded.attributeCalls().length;
+  loaded.dispatch(clearEnvelope({ nonce: "W".repeat(32) }));
+  assert.equal(loaded.api.state.refused, "nonce");
+  assert.equal(loaded.api.state.applied, 1);
+  assert.equal(loaded.overrides.length, 1);
+  assert.equal(loaded.disposeCount(), 0);
+  assert.equal(loaded.attributeCalls().length, attributesBefore);
+});
+
+test("a clear from a mismatched origin is refused and cannot change the current theme", () => {
+  const nonce = "N".repeat(32);
+  const loaded = loadCompanion({ standalone: false, config: { nonce } });
+  loaded.dispatch(managedEnvelope({ revision: 1, nonce }));
+  const attributesBefore = loaded.attributeCalls().length;
+  // The declared parent origin does not match the document origin of the event.
+  loaded.dispatch(clearEnvelope({ nonce, parentOrigin: "http://evil.example" }), { origin: "vscode-webview://frame" });
+  assert.equal(loaded.api.state.refused, "origin");
+  assert.equal(loaded.api.state.applied, 1);
+  assert.equal(loaded.overrides.length, 1);
+  assert.equal(loaded.disposeCount(), 0);
+  assert.equal(loaded.attributeCalls().length, attributesBefore);
+});
+
+test("a managed instance without a configured nonce refuses both apply and clear", () => {
+  // Fail closed: if the host failed to deliver the nonce, the bridge is inert
+  // rather than silently falling back to source/origin checks alone.
+  const loaded = loadCompanion({ standalone: false, config: {} });
+  assert.equal(loaded.api.state.nonceConfigured, false);
+  assert.equal(loaded.api.state.nonceSource, "none");
+  loaded.dispatch(managedEnvelope({ revision: 1, nonce: null }));
+  assert.equal(loaded.api.state.refused, "nonce-unconfigured");
+  assert.equal(loaded.overrides.length, 0);
+  loaded.dispatch(clearEnvelope({ nonce: null }));
+  assert.equal(loaded.api.state.refused, "nonce-unconfigured");
+  assert.equal(loaded.overrides.length, 0);
 });
 
 test("the companion host half relays the nonce through webserver/index-inject", async () => {

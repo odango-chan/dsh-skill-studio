@@ -102,8 +102,14 @@ suite("SKILL Studio diagnostics", () => {
     if (!html.includes('type: "retry"')) {
       throw new Error("The error page Retry button must post a retry message.");
     }
-    if (createNonce().length !== 32) {
-      throw new Error("createNonce() must produce a 32 character nonce.");
+    // The nonce must satisfy the companion host pattern and come from a CSPRNG
+    // (32 bytes hex encoded); it must never repeat between generations.
+    const nonce = createNonce();
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(nonce) || nonce.length !== 64) {
+      throw new Error(`createNonce() must produce a 64-character CSPRNG nonce (got ${nonce.length}).`);
+    }
+    if (createNonce() === nonce) {
+      throw new Error("createNonce() must produce an independent value on every call.");
     }
   });
 });

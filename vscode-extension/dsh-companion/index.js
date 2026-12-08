@@ -27,8 +27,9 @@
 const NONCE_GLOBAL = "dshSkillStudioThemeBridgeNonce";
 
 /**
- * The extension generates a 32-character alphanumeric nonce. Refuse anything
- * outside that shape rather than injecting an unexpected value into the page.
+ * The extension generates a 32-byte CSPRNG nonce, hex encoded to 64 characters.
+ * Refuse anything outside the agreed `^[A-Za-z0-9_-]{16,128}$` shape rather than
+ * injecting an unexpected value into the page.
  */
 const NONCE_PATTERN = /^[A-Za-z0-9_-]{16,128}$/u;
 
