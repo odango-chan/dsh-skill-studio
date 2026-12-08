@@ -1,6 +1,6 @@
 # SKILL Studio 产品与功能重组方案
 
-> 版本：0.2.3 · 状态：DRAFT（待评审）· 日期：2026-12-03  
+> 版本：0.2.4 · 状态：DRAFT（待评审）· 日期：2026-12-08  
 > 前置依据：[既有能力盘点](00-existing-capability-inventory.md)  
 > 产品名称：SKILL Studio · DSH Agent Preset：CA 模式
 
@@ -20,7 +20,7 @@ CA 模式的功能级详细设计以 [F04 CA Mode Authoring System](../FD/F04%20
 
 ## 2. 目标用户工作流
 
-### 2.1 浏览与维护现有 Skill
+### 2.1 DSH Web / Cordis Client：浏览与维护现有 Skill
 
 1. 打开 DSH Session 和对应 Workspace。
 2. SKILL Studio 通过 DSH Workspace 发现 Skills。
@@ -44,6 +44,18 @@ CA 模式的功能级详细设计以 [F04 CA Mode Authoring System](../FD/F04%20
 
 CA 模式不应先引入复杂的决策模型或第二种图形语言。先把 SKILL.md、Procedure 源码和作者工作流做好；更高层的决策抽象以后由上游 Skill / Runtime 设计决定。
 
+### 2.3 VS Code Desktop Extension：源码优先与 DSH Chat
+
+1. 用户在 VS Code Desktop 中打开 Workspace，选择 SKILL / Reference / Schema 等文件。
+2. 文件默认以 Text Editor 打开；只有用户主动点击编辑器右上角 Preview 操作时才打开预览。
+3. Markdown 优先使用 VS Code 官方 Markdown Preview；需要并排比较时使用 VS Code 原生 Preview to Side。
+4. 领域专用视图通过可选 Custom Editor 注册，并由 VS Code 的 Reopen Editor With 选择；不强制双栏、不增加第三栏、不自建 IDE 布局管理器。
+5. 真实 DSH Web UI 通过 VS Code Secondary Side Bar 中的 DSH Chat View 承载；扩展只负责 Host / Adapter / 主题和连接生命周期，不重写 Chat。
+6. DSH Chat 已连接时 iframe 占满 View；连接中和失败状态在内容区域内按需展示。扩展不保留重复的连接状态 Header 或常驻工具按钮。
+7. 官方 Copilot Chat 的单独隐藏不能通过 DSH 扩展的 `contributes.views[].visibility` 控制；该属性只适用于本扩展自己的 View。若 VS Code 没有公开稳定的单 View 隐藏 API，用户通过原生 View 菜单一次性隐藏官方 Chat，VS Code 负责持久化布局；不禁用 Copilot、不 Patch Workbench。
+
+VS Code Desktop 的预览和 DSH Chat 交互分别由 [F03.04](../FD/F03%20Preview%20%26%20Inspector.md) 与 [F00.05](../FD/F00%20DSH%20Platform%20Integration.md) 定义；下一轮实施任务见 [Issue #15](https://github.com/odango-chan/dsh-skill-studio/issues/15) 和 [Issue #16](https://github.com/odango-chan/dsh-skill-studio/issues/16)。
+
 ## 3. 功能架构
 
 ### 3.1 平台层：复用 DSH
@@ -65,7 +77,7 @@ CA 模式不应先引入复杂的决策模型或第二种图形语言。先把 S
 |---|---|---|
 | F01 Workspace & Skill Explorer | Workspace 绑定、Skill 发现、目录树、文件导航 | 当前只读 POC；后续补齐完整文件操作 |
 | F02 Source Workbench | 多文件源码编辑、保存、dirty state、Undo/Redo、版本和冲突处理 | 首个完整产品版本核心 |
-| F03 Preview & Inspector | 跟随当前 Source 的 Markdown / 文档预览和只读结构视图 | 保留固定右侧 Preview，不建立第二真源 |
+| F03 Preview & Inspector | 跟随当前 Source 的 Markdown / 文档预览和只读结构视图 | DSH Web / Cordis Client 使用原生 Document Preview；VS Code Desktop 使用源码优先、按需预览 |
 | F04 CA Mode Authoring System | 少量提示词需求理解、公共知识、专用 Prompt / Tools、SKILL.md 生成、动态 Python、确定性 Procedure、验证修复 | 复用 DSH Agent Preset，不自建 Agent Loop；详见 F04 |
 | F05 Language Services | Python / Markdown 高亮、Python LSP、诊断导航和 Skill-aware 提示 | 使用 DSH 编辑器和标准语言服务器 |
 | F06 Diagnostics & Testing | 展示语言诊断、ruff、pytest 和 Runtime 结果 | 区分来源、状态、版本和证据 |
@@ -100,24 +112,37 @@ CA 作者流程按 F04.01～F04.05 展开，各项行为及验收见 [F04 CA Mod
 
 ## 4. 页面与交互结构
 
-**Studio 的主编辑区固定为两栏，顺序不可交换：左侧 Source，右侧 Preview。**
+### 4.1 DSH Web / Cordis Client
+
+**当前 DSH Web / Cordis Client 的主编辑区使用原生 Dock 双 Pane：左侧 Source，右侧 DSH 官方 Document Preview。** 这是该宿主的既有设计，不自动推广到 VS Code Desktop。
 
 | 区域 | 内容 | 归属 |
 |---|---|---|
-| DSH Explorer / Studio 导航侧栏 | Workspace、Skills、Package 文件树、文件选择和导航 | DSH 原生导航/插件扩展区；不占用主编辑区两栏 |
-| 主编辑区左栏 | 当前文件 Source Editor；唯一可编辑真源 | SKILL Studio |
-| 主编辑区右栏 | 跟随当前 Source 的 Preview / Inspector；只读派生视图 | SKILL Studio |
+| DSH Explorer / Studio 导航侧栏 | Workspace、Skills、Package 文件树、文件选择和导航 | DSH 原生导航/插件扩展区 |
+| 主编辑区左 Pane | 当前文件 Source Editor；唯一可编辑真源 | SKILL Studio |
+| 主编辑区右 Pane | 跟随当前 Source 的官方 Document Preview / Inspector；只读派生视图 | DSH / SKILL Studio |
 | DSH 原生 Chat 侧栏 | CA 模式 Agent 会话、工具调用、权限审批和结果 | DSH |
 
-- 主编辑区始终只有 Source + Preview 两栏；不把 Explorer、Inspector 或 Agent Chat 再塞成第三个 Studio 编辑栏。
-- Workspace Explorer 和 CA Agent Chat 都使用 DSH 原生侧栏/导航能力；两者不是 Source/Preview 主编辑区的一部分。
-- 不恢复 AI Workbench / Console 模式切换。
-- 不增加独立 AI Chat 按钮或第二个 Agent 面板。
+- 该宿主主编辑区保持 Source + Preview 两个 Pane，不增加第三个 Studio 编辑栏。
+- Workspace Explorer 和 CA Agent Chat 使用 DSH 原生侧栏/导航能力。
+- 不恢复 AI Workbench / Console 模式切换，不增加第二个 Agent 面板。
 - Preview 只跟随 Source，不拥有独立编辑状态或第二份源码。
-- 首期不做 Procedure 图形编辑器，不将 Python 控制流静态转换为 YAML DAG。
-- Execution Explorer 以后只读消费真实 Runtime 记录，不允许通过图形操作修改 Procedure。
+- Procedure 图形编辑器不在首期范围；Execution Explorer 只读消费真实 Runtime 记录。
 
-当前 DSH POC 中的 Explorer + Source 是验证 Workspace 发现和只读读取的临时布局，不是最终编辑区布局；完整产品应恢复 Source 左、Preview 右的两栏工作区。
+### 4.2 VS Code Desktop Extension
+
+- 默认打开 Text Editor，不自动打开 Preview。
+- 支持预览的资源在编辑器右上角提供 Preview 操作；适用时提供 Preview to Side。
+- 自定义编辑器通过 VS Code Custom Editor / Reopen Editor With 注册和选择。
+- 不自建标签、编辑器组或布局管理器；不强制双栏、不增加第三栏。
+- DSH Chat 使用 Secondary Side Bar，已连接时真实 DSH UI 占满 View；连接状态只在内容区域按需展示。
+- 官方 Chat 的隐藏遵循 VS Code 支持的用户布局能力；不修改其他扩展的 View，不禁用 Copilot 全功能。
+
+### 4.3 跨宿主共同原则
+
+- Source 是唯一可编辑真源；Preview 是只读派生视图。
+- 未保存内容必须在预览中正确体现；切换文件、Session 或编辑器时保护用户内容。
+- 领域自定义预览必须有明确价值，不为格式统一而重复建设通用框架。
 
 ## 5. Skill 与文件模型
 
@@ -170,7 +195,7 @@ Studio 只能展示实际可获得的事实；模型陈述、LSP 无错误、pyt
 | 阶段 | 范围 | 完成标志 |
 |---|---|---|
 | P0-A · 已有 POC | DSH Bundle、CA Preset、Workspace Skill 发现和只读浏览、Pages 静态预览 | 当前 main 已有证据；不等于完整产品 |
-| P0-B · 完整工作区 | 文件树、多文件 Source Editor、保存、dirty state、版本冲突、固定双栏 Preview | 用户能稳定浏览和编辑一个真实 Skill |
+| P0-B · 完整工作区 | 文件树、多文件 Source Editor、保存、dirty state、版本冲突；DSH Web / Cordis Client 原生双 Pane Preview；VS Code Desktop 源码优先、按需 Preview | 用户能稳定浏览和编辑一个真实 Skill |
 | P0-C · CA 创作闭环 | 少量提示词生成规范 SKILL.md；知识 / Prompt / Tools 检索；动态与确定性 Python 路径；Procedure 生成、验证和晋级 | 真实模型下完成从简短需求到可用 Skill 的端到端闭环；SR-009 / SR-010 |
 | P1 · 语言与验证 | Python LSP、格式化/诊断、ruff、pytest、Skill-aware 导航 | 源码与测试结果可定位、可复现 |
 | P1 · Package Lifecycle | 模板、目录/ZIP 导入导出、冲突和资源完整性 | Skill 可在 Workspace 之间搬运 |
@@ -193,7 +218,7 @@ Studio 只能展示实际可获得的事实；模型陈述、LSP 无错误、pyt
 |---|---|---|
 | F01 Workspace & Skill Explorer | Package Explorer、Workspace 文件树、多文件导航 | CA-SL 专用 Dependencies / Build Artifact 模型 |
 | F02 Source Workbench | Source 编辑、保存、Undo/Redo、文件身份和冲突保护 | 旧 YAML Patch Editor |
-| F03 Preview & Inspector | Markdown / 右侧 Preview、只读 Source 投影 | D1–D4 图形写入 |
+| F03 Preview & Inspector | DSH Web 官方 Document Preview、VS Code 按需预览、只读 Source 投影 | D1–D4 图形写入和自建通用编辑器框架 |
 | F04 CA Mode Authoring System | AI Authoring、少量提示词理解、知识检索、SKILL.md / Python 生成、验证报告 | 自建 Agent Loop、Change Set / Diff Patch / Proposal History UI |
 | F05 Language Services | 高亮、跳转、补全、诊断和跨文件导航 | 旧 CA-SL v1alpha5 YAML 语义实现 |
 | F06 Diagnostics & Testing | Problems、Test Explorer、证据分层 | Compiler 专属 Check/Build 面板 |
@@ -209,3 +234,5 @@ Studio 只能展示实际可获得的事实；模型陈述、LSP 无错误、pyt
 | 2026-12-03 | 0.2.1 | Codex | 对齐工作流的 DSH 与 Runtime 权限 | 明确正式执行入口 (PR #6) |
 | 2026-12-03 | 0.2.2 | Codex | 补充导入与跨模型移交流程 | 支持跨模型交付和资料导入 |
 | 2026-12-03 | 0.2.3 | Codex | 按一级功能回链对应设计 | 与功能树编号及名称一致 |
+
+| 2026-12-08 | 0.2.4 | GPT-6.2 | 补充分宿主预览策略与 VS Code DSH Chat 布局边界 | 避免把 DSH Web 双 Pane 规则错误推广到 VS Code Desktop | F00.05、F03.04；Issue #15、#16 |
