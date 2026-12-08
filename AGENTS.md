@@ -40,7 +40,8 @@ Python-native convention 与 CA-SL 1.6.0 静态 DAG 是不同作者模型。不�
 - 不执行浏览器中的 Python；代码执行只能委托给明确的 Host/Runtime 环境。
 - 不在共享公开服务上执行不可信 Skill Python；首期在线部署限受控用户/可信工作区。
 - 不复制 Compiler、Runtime、Capability Catalog 或 Provider 契约。
-- 不恢复旧 Studio 的 Workbench/Console 模式切换，不增加第三栏；主编辑区固定左 Source / 右 Preview 双栏，Workspace Explorer 与 Agent Chat 使用 DSH 原生侧栏。
+- 不恢复旧 Studio 的 Workbench/Console 模式切换，不增加第三栏。布局规则按宿主区分：DSH Web / Cordis Client 的当前产品布局仍按 F03 使用 DSH 官方 Document Preview 与原生 Dock 的 Source + Preview 双 Pane；VS Code Desktop Extension 默认打开 Text Editor，预览按需触发，使用 VS Code 原生编辑器组与预览能力，不强制双栏。
+- 不通过 Patch VS Code Workbench、调用未公开内部 API 或禁用全部 Copilot 功能来控制其他扩展的 View；只能使用受支持的 VS Code Contribution / Extension API。
 
 ## 5. DSH 集成边界
 
@@ -54,6 +55,9 @@ Python-native convention 与 CA-SL 1.6.0 静态 DAG 是不同作者模型。不�
 ## 6. 编辑与可视化原则
 
 - Source 是唯一可编辑真源；Preview/Procedure View 是派生视图。
+- DSH Web / Cordis Client 与 VS Code Desktop Extension 是不同宿主：前者使用 DSH 官方 Document Preview；后者优先使用 VS Code 内置 Markdown Preview 和 `markdown.previewStyles`。不得把两套 Preview API 混为一谈。
+- VS Code Desktop Extension：源码默认打开、预览按需；使用 `editor/title` Preview 操作与 VS Code 原生布局；自定义预览按需通过 Custom Editor 注册。
+- 预览必须反映当前未保存 buffer，不得静默展示过期内容；解析错误、外部修改冲突和资源释放必须明确处理。
 - 源码编辑器处理未保存内容和外部变更冲突。Agent 文件修改通过 DSH 原生会话反馈查看。
 - Execution Explorer 首期消费 Runtime 定义的 Node lifecycle、Check Verdict、Run Outcome、Mutation/Receipt 和 Evidence。无记录时显示 Source Outline 和缺失状态；Operation/Observation 详情只在 Runtime 提供版本化事件后接入，源码定位依赖可靠的 LSP 符号映射。
 - 未观测分支必须标注为未覆盖/未知，不得把一次 Trace 描述成完整静态流程。
@@ -94,3 +98,4 @@ Python-native convention 与 CA-SL 1.6.0 静态 DAG 是不同作者模型。不�
 | 2026-12-02 | Codex | §4–§5 | 对齐 Studio Agent 写入边界与 Execution Explorer 记录 | 首轮评审 | PR #2；SR-004、SR-005 |
 | 2026-12-02 | Codex | §1、§4–§5 | 改用 DSH 原生文件工具，执行图只读 | 用户确认产品边界 | PR #2；SR-004、SR-005 |
 | 2026-12-04 | DeepSeek Harness | §8 | 记录原生 Studio：右侧栏 CodeMirror Source + 官方 Document Preview、官方文件导航与固定版本相对链接限制 | 复用 DSH 原生 UI 的整改 | F02/F03；PR #8 后续 |
+| 2026-12-08 | GPT-6.2 | §4、§6 | 区分 DSH Web 双 Pane 与 VS Code Desktop 源码优先、按需预览；禁止通过 Workbench Patch 控制其他扩展 View | 统一两个宿主的预览边界 | F03；Issue #15、#16 |
