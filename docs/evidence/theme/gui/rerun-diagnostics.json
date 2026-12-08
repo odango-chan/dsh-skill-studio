@@ -1,0 +1,18 @@
+{
+  "command": "diagnostics",
+  "startedAt": "2026-12-08T08:46:44.555Z",
+  "results": [
+    {
+      "check": "the DSH Chat diagnostics report exposes the live theme bridge (strategy/applied/ok, dropped/refused)",
+      "expected": "a parsed diagnostics report with an official bridge strategy and applied >= 40 tokens",
+      "actual": "{\"reportAvailable\":true,\"themeSync\":{\"channel\":\"official-override-tokens\",\"applied\":88,\"revision\":42,\"dropped\":0,\"refused\":null,\"ok\":true},\"bridgeEventStrategy\":\"official-override-tokens\"}",
+      "pass": true
+    },
+    {
+      "check": "the companion theme-state is relayed correctly: no unknown-message errors for skill-studio/theme-state",
+      "expected": "zero dshChat.message.unknown entries whose type is skill-studio/theme-state",
+      "actual": "{\"unknownCount\":0,\"types\":[]}",
+      "pass": true
+    }
+  ]
+}

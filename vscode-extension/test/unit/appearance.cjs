@@ -122,42 +122,195 @@ test("builds light/dark token pairs for every alias token", () => {
   assert.deepEqual(result["--dsw-alias-label-primary"], { light: "#e6ebf2", dark: "#e6ebf2" });
 });
 
-test("high contrast prefers the contrast border over the ordinary one", () => {
-  const result = sync.buildTokenOverrides({
-    kind: sync.THEME_KIND.HIGH_CONTRAST_DARK,
-    colors: { contrastBorder: "#6fc3df", "panel.border": "#2c313a", "editor.background": "#000000" },
-  });
+test("high contrast defers every rule to the editor's contrast colours", () => {
+  const colors = {
+    contrastBorder: "#6fc3df",
+    "panel.border": "#2c313a",
+    "editor.background": "#000000",
+    "button.background": "#0a0a0a",
+    focusBorder: "#6fc3df",
+    foreground: "#ffffff",
+    "editorWidget.background": "#0a0a0a",
+  };
+  const result = sync.buildTokenOverrides({ kind: sync.THEME_KIND.HIGH_CONTRAST_DARK, colors });
   assert.equal(result["--dsw-alias-border-l1"].light, "#6fc3df");
   // Components the mapping covers explicitly (menus, tool bars, bubbles, code
   // blocks, scrollbars, tooltips) are not silently missing from the override layer.
-  for (const token of ["--dsw-specific-menu", "--dsw-specific-bubble", "--dsw-alias-markdown-code-block", "--dsw-alias-scrollbar-thumb-l1", "--dsw-alias-tooltip-bg", "--dsw-alias-button-tool-bar-fill"]) {
+  for (const token of [
+    "--dsw-specific-menu",
+    "--dsw-specific-bubble",
+    "--dsw-alias-markdown-code-block",
+    "--dsw-alias-scrollbar-bg-l1",
+    "--dsw-alias-tooltip-bg",
+    "--dsw-alias-button-tool-bar-fill",
+  ]) {
     assert.ok(result[token], `${token} must be mapped`);
   }
+  // Brand rules follow the high-contrast button colour instead of forcing the
+  // SKILL Studio brand (`#087E72` / `#2FB39C`).
+  assert.deepEqual(result["--dsw-alias-brand-primary"], { light: "#0a0a0a", dark: "#0a0a0a" });
+  assert.deepEqual(result["--dsw-alias-button-primary-fill"], { light: "#0a0a0a", dark: "#0a0a0a" });
+  assert.notEqual(result["--dsw-alias-link"].light, "#087E72");
+  assert.notEqual(result["--dsw-alias-border-selected"].light, "#31A795");
 });
 
-test("a theme whose button color equals its canvas keeps the brand accent", () => {
+test("brand tokens never follow the VS Code theme's button colour", () => {
+  const base = { "editor.background": "#ffffff", "panel.border": "#e1e7ef" };
+  const skillStudio = sync.buildTokenOverrides({
+    kind: sync.THEME_KIND.LIGHT,
+    colors: {
+      ...base,
+      foreground: "#20314a",
+      "button.background": "#087e72",
+      "button.hoverBackground": "#056d64",
+      focusBorder: "#31a795",
+      "textLink.foreground": "#087e72",
+      "editorInfo.foreground": "#317dc0",
+    },
+  });
+  // A different light theme with a BLUE button/focus colour must not move the
+  // SKILL Studio brand.
+  const otherLight = sync.buildTokenOverrides({
+    kind: sync.THEME_KIND.LIGHT,
+    colors: {
+      ...base,
+      "editor.background": "#f7f7f7",
+      foreground: "#1f1f1f",
+      "button.background": "#0078d4",
+      "button.hoverBackground": "#026ec1",
+      focusBorder: "#0090f1",
+      "textLink.foreground": "#0066bf",
+      "editorInfo.foreground": "#0063b1",
+    },
+  });
+  for (const token of [
+    "--dsw-alias-brand-primary",
+    "--dsw-alias-button-primary-fill",
+    "--dsw-alias-button-primary-hover",
+    "--dsw-alias-button-info-fill",
+    "--dsw-alias-button-info-hover",
+    "--dsw-alias-border-selected",
+    "--dsw-alias-link",
+    "--dsw-alias-state-business-primary",
+    "--dsw-alias-state-business-tertiary",
+    "--dsw-alias-label-primary-bluish",
+    "--dsw-alias-specific-bubble",
+    "--dsw-alias-interactive-bg-hover-solid",
+    "--dsw-alias-markdown-inline-code",
+  ]) {
+    assert.deepEqual(skillStudio[token], otherLight[token], `${token} must be brand-stable across light themes`);
+  }
+  // The base appearance still follows VS Code.
+  assert.notDeepEqual(skillStudio["--dsw-alias-label-primary"], otherLight["--dsw-alias-label-primary"]);
+  assert.notDeepEqual(skillStudio["--dsw-alias-bg-base"], otherLight["--dsw-alias-bg-base"]);
+
+  const otherDark = sync.buildTokenOverrides({
+    kind: sync.THEME_KIND.DARK,
+    colors: { "editor.background": "#1e1e1e", foreground: "#cccccc", "button.background": "#0078d4", focusBorder: "#0090f1" },
+  });
+  const skillDark = sync.buildTokenOverrides({
+    kind: sync.THEME_KIND.DARK,
+    colors: { "editor.background": "#15171b", foreground: "#e6ebf2", "button.background": "#2fb39c", focusBorder: "#2fb39c" },
+  });
+  assert.deepEqual(otherDark["--dsw-alias-brand-primary"], skillDark["--dsw-alias-brand-primary"]);
+  assert.deepEqual(otherDark["--dsw-alias-brand-primary"], { light: "#087E72", dark: "#2FB39C" });
+});
+
+test("semantic state colours stay host-owned instead of turning brand green", () => {
   const result = sync.buildTokenOverrides({
     kind: sync.THEME_KIND.LIGHT,
-    colors: { "editor.background": "#ffffff", "button.background": "#ffffff" },
+    colors: {
+      errorForeground: "#d13438",
+      "editorWarning.foreground": "#9a6700",
+      "editorInfo.foreground": "#0063b1",
+      "gitDecoration.addedResourceForeground": "#107c10",
+      foreground: "#20314a",
+    },
   });
-  assert.equal(result["--dsw-alias-brand-primary"].light, sync.FALLBACK_COLORS.light.accent);
+  assert.equal(result["--dsw-alias-state-error-primary"].light, "#d13438");
+  assert.equal(result["--dsw-alias-state-warn-primary"].light, "#9a6700");
+  assert.equal(result["--dsw-alias-state-warn-label"].light, "#9a6700");
+  assert.equal(result["--dsw-alias-state-success-primary"].light, "#107c10");
 });
 
-test("accepts configured extra tokens but refuses unsafe names and bare strings", () => {
+test("accepts configured extra tokens that target a real DSH token, and refuses the rest", () => {
   const result = sync.buildTokenOverrides({
     kind: sync.THEME_KIND.LIGHT,
     colors: {},
     extraTokens: {
+      // A mapped brand token: the user override wins over the brand default.
+      "--dsw-alias-brand-primary": { light: "#123456", dark: "#abcdef" },
+      // A verified but unmapped DSH token: still legal to override.
+      "--dsw-alias-chart-messages": { light: "#111111", dark: "#222222" },
+      // Typo / foreign token: refused (previously accepted by prefix only).
       "--dsw-alias-custom": { light: "#111111", dark: "#eeeeee" },
       "--evil-token": { light: "#111111", dark: "#eeeeee" },
       "--dsw-specific-bare": "nope",
       "--dsw-alias-empty": { light: "", dark: "#eeeeee" },
+      // Injection-ish values are refused as colours.
+      "--dsw-alias-label-primary": { light: "red;}", dark: "url(evil)" },
     },
   });
-  assert.deepEqual(result["--dsw-alias-custom"], { light: "#111111", dark: "#eeeeee" });
+  assert.deepEqual(result["--dsw-alias-brand-primary"], { light: "#123456", dark: "#abcdef" });
+  assert.deepEqual(result["--dsw-alias-chart-messages"], { light: "#111111", dark: "#222222" });
+  assert.equal(result["--dsw-alias-custom"], undefined);
   assert.equal(result["--evil-token"], undefined);
   assert.equal(result["--dsw-specific-bare"], undefined);
   assert.equal(result["--dsw-alias-empty"], undefined);
+  // The invalid user value is skipped, so the host colour still wins.
+  assert.deepEqual(result["--dsw-alias-label-primary"], { light: "#20314A", dark: "#20314A" });
+  // The contract reports why a configured token did not apply.
+  const report = sync.CONTRACT.sanitizeExtraTokens({
+    "--dsw-alias-custom": { light: "#111111", dark: "#eeeeee" },
+    "--dsw-alias-brand-primary": { light: "#123456", dark: "#abcdef" },
+  });
+  assert.deepEqual(report.rejected, ["--dsw-alias-custom"]);
+  assert.deepEqual(report.unknown, ["--dsw-alias-custom"]);
+});
+
+test("the standalone layer only carries brand and brand-owned neutral rules", () => {
+  const standalone = sync.CONTRACT.standaloneOverrides();
+  const contextOnly = sync.TOKEN_MAP.filter((rule) => !rule.brand && !rule.neutral).map((rule) => rule.token);
+  const brandOrNeutral = sync.TOKEN_MAP.filter((rule) => rule.brand || rule.neutral).map((rule) => rule.token);
+  assert.deepEqual(Object.keys(standalone).sort(), [...brandOrNeutral].sort());
+  for (const token of contextOnly) assert.equal(standalone[token], undefined);
+  assert.deepEqual(standalone["--dsw-alias-brand-primary"], { light: "#087E72", dark: "#2FB39C" });
+  assert.deepEqual(standalone["--dsw-specific-bubble"], { light: "#F0F6F4", dark: "#1F3A35" });
+  // No context token is applied, so plain DSH keeps its own base palette.
+  assert.equal(standalone["--dsw-alias-bg-base"], undefined);
+});
+
+test("every mapped and allow-listed token exists in DSH 0.2.2-rc.5", () => {
+  const evidence = JSON.parse(
+    fs.readFileSync(path.resolve(root, "..", "docs", "evidence", "theme", "dsh-0.2.2-rc.5-tokens.json"), "utf8"),
+  );
+  assert.equal(evidence.dshVersion, sync.VERIFIED_DSH_VERSION);
+  const dshTokens = new Set(evidence.tokens);
+  assert.deepEqual([...sync.DSH_TOKEN_NAMES].sort(), [...dshTokens].sort());
+  for (const rule of sync.TOKEN_MAP) {
+    assert.ok(dshTokens.has(rule.token), `${rule.token} must be a real DSH token`);
+    assert.ok(!rule.token.startsWith("--dsw-static-"), "the raw palette is not an override target");
+  }
+  // Regression guard for the previous typo: these names never existed, so the
+  // scrollbar override was silently inert.
+  assert.ok(dshTokens.has("--dsw-alias-scrollbar-bg-l1"));
+  assert.ok(dshTokens.has("--dsw-alias-scrollbar-hover-l1"));
+  assert.ok(!dshTokens.has("--dsw-alias-scrollbar-thumb-l1"));
+  assert.ok(!dshTokens.has("--dsw-alias-scrollbar-thumb-hover-l1"));
+});
+
+test("the generated DSH Theme artifacts match the single contract source", () => {
+  const { execFileSync } = require("node:child_process");
+  execFileSync(process.execPath, [path.join(root, "scripts", "build-theme.mjs"), "--check"], {
+    cwd: root,
+    stdio: "pipe",
+  });
+  const canonical = fs.readFileSync(path.join(root, "dsh-companion", "contract.cjs"), "utf8");
+  const vendored = fs.readFileSync(path.join(root, "theme", "dsh-theme-contract.cjs"), "utf8");
+  assert.equal(vendored, canonical, "the extension contract must be a generated copy, never hand-edited");
+  const client = fs.readFileSync(path.join(root, "dsh-companion", "client.js"), "utf8");
+  assert.ok(client.includes("GENERATED FILE"), "client.js must be generated from the template");
+  assert.ok(client.includes("standaloneOverrides"), "the standalone default layer must be in the shipped bundle");
 });
 
 test("the payload implements the schema contract", () => {
@@ -687,6 +840,9 @@ function shellOptions() {
       nonce: "abc123",
       followFontSize: true,
       tokenMap: sync.TOKEN_MAP,
+      brand: sync.BRAND_PALETTE,
+      fallbacks: sync.FALLBACK_COLORS,
+      contractVersion: sync.THEME_CONTRACT_VERSION,
       probedIds: sync.PROBED_COLOR_IDS,
       extraTokens: {},
       editorFamily: "Consolas",
@@ -708,7 +864,7 @@ function shellOptions() {
  *  - `sendFrame(data)` — a message the DSH frame posts to the shell;
  *  - `posted` / `framePosts` — what the shell sent to the host / into the frame.
  */
-function loadShell(html) {
+function loadShell(html, options = {}) {
   const script = /<script nonce="[^"]*">([\s\S]*?)<\/script>/u.exec(html);
   assert.ok(script, "renderShell must emit exactly one inline script");
   const posted = [];
@@ -716,17 +872,38 @@ function loadShell(html) {
   let messageHandler = null;
   let observerObserves = 0;
   let observerDisconnects = 0;
-  const styleValues = { "--vscode-font-size": "13px", "--vscode-font-family": "Segoe UI" };
+  /** `--vscode-*` custom property names the shell reads through readColors(). */
+  const styleValues = {
+    "--vscode-font-size": options.fontSize ?? "13px",
+    "--vscode-font-family": options.fontFamily ?? "Segoe UI",
+  };
+  const setColors = (colors) => {
+    for (const [id, value] of Object.entries(colors)) {
+      styleValues[`--vscode-${id.replace(/\./gu, "-")}`] = value;
+    }
+  };
+  setColors(options.colors ?? {});
+  const classList = new Set();
+  if (options.highContrast === true) classList.add(options.dark === true ? "vscode-high-contrast" : "vscode-high-contrast-light");
+  if (options.dark === true) classList.add("vscode-dark");
 
   function fakeElement(extra = {}) {
+    const listeners = new Map();
     return Object.assign(
       {
         style: { colorScheme: "", setProperty() {}, removeProperty() {} },
         dataset: {},
-        classList: { contains: () => false },
+        classList: { contains: (name) => classList.has(name) },
         hidden: true,
         textContent: "",
-        addEventListener() {},
+        addEventListener(type, handler) {
+          const list = listeners.get(type) ?? [];
+          list.push(handler);
+          listeners.set(type, list);
+        },
+        dispatch(type, event = {}) {
+          for (const handler of listeners.get(type) ?? []) handler(event);
+        },
         setAttribute() {},
         removeAttribute() {},
         hasAttribute: () => false,
@@ -771,7 +948,7 @@ function loadShell(html) {
     document: document_,
     getComputedStyle: (element) => element.style,
     location: window_.location,
-    matchMedia: () => ({ addEventListener() {}, matches: false }),
+    matchMedia: () => ({ addEventListener() {}, matches: options.highContrast === true }),
     MutationObserver: class {
       observe() {
         observerObserves += 1;
@@ -780,8 +957,13 @@ function loadShell(html) {
         observerDisconnects += 1;
       }
     },
-    setTimeout,
-    clearTimeout,
+    setTimeout: (fn, ms) => {
+      // Keep the shell's delayed re-apply from keeping the test process alive.
+      void fn;
+      void ms;
+      return 0;
+    },
+    clearTimeout: () => {},
     URL,
     window: window_,
   };
@@ -790,12 +972,20 @@ function loadShell(html) {
   const connectFrame = (url = "http://127.0.0.1:5555/") => sendHost({ type: "state", status: "connected", url });
   const sendFrame = (data, origin = "http://127.0.0.1:5555") =>
     messageHandler({ data, origin, source: frame.contentWindow });
+  /** Simulate the iframe `load` event (the shell then builds + posts a payload). */
+  const frameLoad = () => frame.dispatch("load");
   return {
     posted,
     framePosts,
     sendHost,
     connectFrame,
     sendFrame,
+    frameLoad,
+    setColors,
+    lastPayload: () => {
+      const applies = framePosts.filter((entry) => entry.message.type === "skill-studio/theme");
+      return applies.length > 0 ? applies[applies.length - 1].message.payload : null;
+    },
     observerObserves: () => observerObserves,
     observerDisconnects: () => observerDisconnects,
   };
@@ -897,6 +1087,125 @@ test("the shell separates the measured UI font from the editor font", () => {
   assert.ok(html.includes("--vscode-font-family"), "the UI family must be measured from the rendered workbench");
   assert.ok(html.includes("Consolas"), "the editor family must come from the editor setting");
   assert.ok(html.includes("18"), "the editor size must come from the editor setting");
+});
+
+// ------------------------------------------------- shell appearance (behavioural)
+
+/** A representative SKILL Studio Light resolved-colour probe map. */
+function skillStudioLightColors() {
+  return {
+    "editor.background": "#ffffff",
+    foreground: "#20314a",
+    "descriptionForeground": "#697e97",
+    "disabledForeground": "#8fa0b4",
+    "panel.border": "#e1e7ef",
+    "button.background": "#087e72",
+    "button.hoverBackground": "#056d64",
+    "button.secondaryBackground": "#edf3f9",
+    focusBorder: "#31a795",
+    "textLink.foreground": "#087e72",
+    "input.background": "#ffffff",
+    "dropdown.background": "#ffffff",
+    "sideBar.background": "#ffffff",
+    "sideBar.border": "#e1e7ef",
+    "editorGroup.border": "#e1e7ef",
+    "editorWidget.background": "#ffffff",
+    "editorWidget.border": "#dce5ee",
+    "menu.background": "#ffffff",
+    "notifications.background": "#ffffff",
+    "editorHoverWidget.background": "#ffffff",
+    "editorHoverWidget.foreground": "#223851",
+    "list.hoverBackground": "#eef5f8",
+    "list.activeSelectionBackground": "#e5f6ef",
+    "list.inactiveSelectionBackground": "#f0f6f4",
+    "scrollbarSlider.background": "#9aaabd33",
+    "scrollbarSlider.hoverBackground": "#8198ae66",
+    "textCodeBlock.background": "#f3f6f5",
+    "editorGroupHeader.tabsBackground": "#ebf0ee",
+    "editorInfo.foreground": "#317dc0",
+    errorForeground: "#c65d5d",
+    "editorWarning.foreground": "#ad6517",
+    "gitDecoration.addedResourceForeground": "#16846f",
+  };
+}
+
+test("the shell builds the same token layer as the DSH Theme contract", () => {
+  const colors = skillStudioLightColors();
+  const shell = loadShell(renderShell(shellOptions()), { colors });
+  shell.connectFrame();
+  shell.frameLoad();
+  const payload = shell.lastPayload();
+  assert.ok(payload, "the shell must post a payload on frame load");
+  const expected = sync.buildTokenOverrides({ kind: sync.THEME_KIND.LIGHT, colors });
+  assert.deepEqual(payload.tokens, expected);
+  assert.equal(payload.colors.accent, sync.BRAND_PALETTE.light.accent);
+  assert.equal(payload.tokens["--dsw-alias-brand-primary"].light, "#087E72");
+  assert.equal(payload.tokens["--dsw-alias-button-info-fill"].light, "#087E72");
+  // The neutral code surface is not the cold-blue `#EDF3F9` used before.
+  assert.equal(payload.tokens["--dsw-alias-markdown-code-block"].light, "#f3f6f5");
+});
+
+test("a live VS Code theme switch keeps the brand and follows the new base", () => {
+  const shell = loadShell(renderShell(shellOptions()), { colors: skillStudioLightColors() });
+  shell.connectFrame();
+  shell.frameLoad();
+  const first = shell.lastPayload();
+  // The user switches to a different light theme with a blue button colour.
+  shell.setColors({
+    "editor.background": "#fafafa",
+    foreground: "#1f1f1f",
+    "descriptionForeground": "#616161",
+    "button.background": "#0078d4",
+    "button.hoverBackground": "#026ec1",
+    focusBorder: "#0090f1",
+    "textLink.foreground": "#0066bf",
+    "editorInfo.foreground": "#0063b1",
+  });
+  shell.frameLoad();
+  const second = shell.lastPayload();
+  assert.ok(second.revision > first.revision, "a re-apply must carry a newer revision");
+  // Brand is stable; the base follows the new theme.
+  assert.deepEqual(second.tokens["--dsw-alias-brand-primary"], first.tokens["--dsw-alias-brand-primary"]);
+  assert.equal(second.tokens["--dsw-alias-button-info-fill"].light, "#087E72");
+  assert.equal(second.tokens["--dsw-alias-border-selected"].light, "#31A795");
+  assert.equal(second.tokens["--dsw-alias-label-primary"].light, "#1f1f1f");
+  assert.equal(second.tokens["--dsw-alias-bg-base"].light, "#fafafa");
+  assert.equal(second.colors.accent, "#0C8E7B");
+});
+
+test("a high-contrast shell payload defers the brand to the editor", () => {
+  const colors = {
+    ...skillStudioLightColors(),
+    "editor.background": "#000000",
+    foreground: "#ffffff",
+    contrastBorder: "#6fc3df",
+    "panel.border": "#6fc3df",
+    "button.background": "#000000",
+  };
+  const shell = loadShell(renderShell(shellOptions()), { colors, highContrast: true, dark: true });
+  shell.connectFrame();
+  shell.frameLoad();
+  const payload = shell.lastPayload();
+  assert.equal(payload.themeKind, "high-contrast");
+  assert.equal(payload.tokens["--dsw-alias-border-l1"].light, "#6fc3df");
+  assert.deepEqual(payload.tokens["--dsw-alias-brand-primary"], { light: "#000000", dark: "#000000" });
+  assert.equal(payload.tokens["--dsw-alias-button-info-fill"].light, "#000000");
+});
+
+test("the shell applies a user extraToken over the brand default and drops unknown names", () => {
+  const options = shellOptions();
+  options.themeConfig.extraTokens = {
+    "--dsw-alias-brand-primary": { light: "#123456", dark: "#abcdef" },
+    "--dsw-alias-chart-messages": { light: "#111111", dark: "#222222" },
+    "--evil-token": { light: "#111111", dark: "#222222" },
+  };
+  const shell = loadShell(renderShell(options), { colors: skillStudioLightColors() });
+  shell.connectFrame();
+  shell.frameLoad();
+  const payload = shell.lastPayload();
+  assert.deepEqual(payload.tokens["--dsw-alias-brand-primary"], { light: "#123456", dark: "#abcdef" });
+  assert.deepEqual(payload.tokens["--dsw-alias-chart-messages"], { light: "#111111", dark: "#222222" });
+  assert.equal(payload.tokens["--evil-token"], undefined);
 });
 
 test("the shell relays the companion theme state under the host protocol type", () => {
@@ -1002,7 +1311,120 @@ test("theme diagnostics expose the companion's complete state", () => {
   assert.ok(/themeRefused: this\.themeState\.refused/u.test(view), "the refused reason must reach diagnostics state");
 });
 
-// --------------------------------------------------------------- companion
+// ------------------------------------------------- companion runtime (vm)
+
+/**
+ * Execute the shipped companion bundle in a fake DSH client frame.
+ *
+ * The bundle is the only artifact that actually runs inside DSH, so its
+ * standalone default layer and its managed pair-collapse are asserted
+ * behaviourally, not by grepping source.
+ */
+function loadCompanion({ standalone }) {
+  const source = fs.readFileSync(path.join(root, "dsh-companion", "client.js"), "utf8");
+  const overrides = [];
+  let disposeCount = 0;
+  let plugin = null;
+  const theme = {
+    overrideTokens(name, tokens) {
+      overrides.push({ name, tokens });
+      return () => {
+        disposeCount += 1;
+      };
+    },
+    exportInspectTokens: () => [],
+    getTheme: () => ({ active: { colorScheme: "light" } }),
+  };
+  const effect = (fn) => {
+    const cleanup = fn();
+    return typeof cleanup === "function" ? cleanup : () => {};
+  };
+  const documentElement = {
+    dataset: {},
+    setAttribute() {},
+    removeAttribute() {},
+    style: { setProperty() {}, removeProperty() {}, colorScheme: "" },
+  };
+  const body = {
+    style: { setProperty() {}, removeProperty() {} },
+    setAttribute() {},
+    removeAttribute() {},
+    hasAttribute: () => false,
+  };
+  const document = { documentElement, body };
+  const window = {
+    parent: null,
+    addEventListener() {},
+    removeEventListener() {},
+    postMessage() {},
+  };
+  window.parent = standalone ? window : { postMessage() {} };
+  window.__ModuleLoader__ = {
+    load({ factory }) {
+      plugin = factory();
+    },
+  };
+  const sandbox = {
+    document,
+    window,
+    console,
+  };
+  vm.runInNewContext(source, sandbox, { filename: "dsh-theme-companion-client.js" });
+  assert.ok(plugin, "the shipped companion must register its plugin factory");
+  plugin.apply({ theme, effect }, {});
+  const api = window.__dshTheme;
+  assert.ok(api, "the shipped companion must publish its diagnostic surface");
+  return { plugin, overrides, documentElement, document, api, disposeCount: () => disposeCount };
+}
+
+test("standalone DSH gets the SKILL Studio brand without any VS Code context", () => {
+  const loaded = loadCompanion({ standalone: true });
+  assert.equal(loaded.overrides.length, 1, "standalone must apply one brand layer at startup");
+  const { name, tokens } = loaded.overrides[0];
+  assert.equal(name, "skill-studio-theme-bridge");
+  assert.deepEqual(tokens["--dsw-alias-brand-primary"], { light: "#087E72", dark: "#2FB39C" });
+  assert.deepEqual(tokens["--dsw-specific-bubble"], { light: "#F0F6F4", dark: "#1F3A35" });
+  // Plain DSH owns its base palette, text and semantic tokens.
+  assert.equal(tokens["--dsw-alias-bg-base"], undefined);
+  assert.equal(tokens["--dsw-alias-label-primary"], undefined);
+  assert.equal(tokens["--dsw-alias-state-error-primary"], undefined);
+  assert.equal(loaded.documentElement.dataset.skillStudioThemeBridge, "1");
+  assert.equal(loaded.api.mode, "standalone");
+  assert.equal(loaded.api.state.strategy, "standalone-brand-defaults");
+  // The standalone layer carries both schemes, so DSH's own light/dark switch
+  // keeps working without a re-apply.
+  assert.equal(loaded.api.state.applied, Object.keys(tokens).length);
+});
+
+test("a managed payload collapses brand pairs onto its own scheme before applying", () => {
+  const loaded = loadCompanion({ standalone: false });
+  assert.equal(loaded.overrides.length, 0, "a managed frame waits for the first payload");
+  const payload = {
+    schemaVersion: "1.0",
+    source: "vscode",
+    revision: 3,
+    themeKind: "dark",
+    dark: true,
+    highContrast: false,
+    colors: { canvas: "#15171b", foreground: "#e6ebf2", secondary: "#98a4b3", border: "#2c313a", accent: "#2FB39C" },
+    fonts: null,
+    tokens: {
+      "--dsw-alias-brand-primary": { light: "#087E72", dark: "#2FB39C" },
+      "--dsw-specific-bubble": { light: "#F0F6F4", dark: "#1F3A35" },
+      "--dsw-alias-bg-base": { light: "#ffffff", dark: "#15171b" },
+    },
+  };
+  loaded.api.apply(payload);
+  assert.equal(loaded.overrides.length, 1);
+  const applied = loaded.overrides[0].tokens;
+  // DSH composes by its OWN scheme; the payload's dark scheme must therefore be
+  // collapsed onto both slots or the dark frame would keep the light brand.
+  assert.deepEqual(applied["--dsw-alias-brand-primary"], { light: "#2FB39C", dark: "#2FB39C" });
+  assert.deepEqual(applied["--dsw-specific-bubble"], { light: "#1F3A35", dark: "#1F3A35" });
+  assert.deepEqual(applied["--dsw-alias-bg-base"], { light: "#15171b", dark: "#15171b" });
+  assert.equal(loaded.api.state.mode, "managed");
+  assert.equal(loaded.api.state.dropped, 0);
+});
 
 test("the shipped companion is a real DSH client bundle with the official API", () => {
   const client = fs.readFileSync(path.join(root, "dsh-companion", "client.js"), "utf8");
@@ -1029,6 +1451,12 @@ test("the companion validates the payload contract and restores the native theme
   for (const marker of ["removeAttribute(\"data-ds-dark-theme\")", "removeAttribute(\"data-ds-theme-source\")", "removeProperty(\"color-scheme\")"]) {
     assert.ok(client.includes(marker), `disposal must restore the native theme (missing ${marker})`);
   }
+  // A managed payload's brand pairs are collapsed onto the payload's own scheme.
+  // DSH composes an override layer by ITS active scheme, which is independent of
+  // the presenter attribute the embedding shell sets; without the collapse the
+  // dark frame would keep the light brand (verified live in GUI acceptance).
+  assert.ok(client.includes('payload.dark === true ? "dark" : "light"'), "the companion must resolve the payload scheme");
+  assert.ok(/pair\[scheme\]/u.test(client), "brand/neutral pairs must collapse onto the payload scheme");
 });
 
 test("the instance reaper verifies identity before stopping anything", () => {

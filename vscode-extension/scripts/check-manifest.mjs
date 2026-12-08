@@ -1,5 +1,6 @@
 import { readFile, access, stat } from "node:fs/promises";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -322,17 +323,30 @@ for (const marker of ["SameSite=Strict", "dsh web:", "overrideTokens", "node:chi
 }
 
 // The theme bridge companion is what lets an extension-started DSH host use the
-// official `ctx.theme` service. It ships as four files that must stay together
+// official `ctx.theme` service. It ships as five files that must stay together
 // and must not be excluded from the VSIX: without them the auto-started host
 // falls back to the custom-property path.
 const ignoreRulesText = await readFile(resolve(root, ".vscodeignore"), "utf8");
-const COMPANION = ["dsh-companion/package.json", "dsh-companion/index.js", "dsh-companion/client.js", "dsh-companion/cordis.patch.yml"];
+const COMPANION = [
+  "dsh-companion/package.json",
+  "dsh-companion/index.js",
+  "dsh-companion/client.js",
+  "dsh-companion/contract.cjs",
+  "dsh-companion/cordis.patch.yml",
+];
 for (const file of COMPANION) {
   await access(resolve(root, file)).catch(() => fail(`The theme bridge companion file ${file} is missing.`));
   const pattern = file.replaceAll("/", "\\/");
   if (ignoreRulesText.split(/\r?\n/u).some((line) => new RegExp(`^${pattern}$`, "u").test(line.trim()))) {
     fail(`.vscodeignore must not exclude the companion file ${file}.`);
   }
+}
+// The generated client template is source-only; shipping it would imply a second
+// editable copy of the bundle.
+if (ignoreRulesText.split(/\r?\n/u).some((line) => line.trim() === "dsh-companion/client.template.js")) {
+  // expected: it is listed as excluded
+} else {
+  fail(".vscodeignore must exclude dsh-companion/client.template.js (source-only template).");
 }
 // The overlay must parse the way the DSH loader expects: a YAML sequence whose
 // first document is the insert list. A comment-only preamble separated from the
@@ -385,6 +399,43 @@ if (companionManifest.version !== manifest.version) {
     `The companion version ${companionManifest.version} must equal the extension version ${manifest.version}; ` +
       "the extension fails closed when they differ.",
   );
+}
+
+// The theme definition has exactly ONE source: `dsh-companion/contract.cjs`.
+// The VS Code side consumes the generated `theme/dsh-theme-contract.cjs` copy
+// (never hand-edited — `build-theme.mjs --check` enforces byte equality) and the
+// shipped client bundle inlines the same contract. This keeps the VS Code
+// extension an integrator instead of a second palette owner (Issue #19).
+const contractSource = await readFile(resolve(root, "dsh-companion/contract.cjs"), "utf8");
+const contractCopy = await readFile(resolve(root, "theme/dsh-theme-contract.cjs"), "utf8").catch(() =>
+  fail("The generated theme contract theme/dsh-theme-contract.cjs is missing. Run `npm run build:theme`."),
+);
+if (contractCopy !== contractSource) {
+  fail(
+    "theme/dsh-theme-contract.cjs is not the generated copy of dsh-companion/contract.cjs; " +
+      "run `npm run build:theme` and never hand-edit the copy.",
+  );
+}
+{
+  const require = createRequire(import.meta.url);
+  const themeContract = require(resolve(root, "theme/dsh-theme-contract.cjs"));
+  if (!Array.isArray(themeContract.TOKEN_RULES) || themeContract.TOKEN_RULES.length < 60) {
+    fail("The DSH Theme contract must define the full token-rule set (>= 60 rules).");
+  }
+  if (!Array.isArray(themeContract.DSH_TOKEN_NAMES) || themeContract.DSH_TOKEN_NAMES.length < 150) {
+    fail("The DSH Theme contract must carry the verified DSH 0.2.2-rc.5 allow-list (>= 150 names).");
+  }
+  for (const forbidden of ["--dsw-alias-scrollbar-thumb-l1", "--dsw-alias-scrollbar-thumb-hover-l1"]) {
+    if (themeContract.DSH_TOKEN_NAMES.includes(forbidden)) {
+      fail(`The allow-list contains the nonexistent token ${forbidden}; scrollbar overrides would be inert.`);
+    }
+  }
+  if (!companionClient.includes("standaloneOverrides")) {
+    fail("The shipped companion must apply its brand defaults standalone (no VS Code dependency).");
+  }
+  if (!companionClient.includes("contractVersion")) {
+    fail("The shipped companion must expose the DSH Theme contract version for diagnostics.");
+  }
 }
 
 // Appearance must come from the official DSH theme service only. No DOM/CSS

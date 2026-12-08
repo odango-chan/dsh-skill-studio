@@ -1,0 +1,36 @@
+{
+  "command": "themeComposer",
+  "startedAt": "2026-12-08T08:45:43.523Z",
+  "results": [
+    {
+      "check": "the light composer and its send affordance use the SKILL Studio brand instead of VS Code blue",
+      "expected": "brand/info fill #087E72, hover #056D64, focus #31A795",
+      "actual": "{\"brand\":\"#087E72\",\"infoFill\":\"#087E72\",\"hover\":\"#056D64\",\"focus\":\"#31A795\",\"send\":{\"background\":\"rgb(8, 126, 114)\",\"opacity\":\"0.4\",\"disabled\":true}}",
+      "pass": true
+    },
+    {
+      "check": "the secondary surfaces are brand-neutral and the code block is no longer cold blue",
+      "expected": "toolbar #F0F6F4, inline code #EFF4F2, no #EDF3F9 code surface",
+      "actual": "{\"toolbar\":\"#F0F6F4\",\"toolBarHover\":\"#E3F1EC\",\"inlineCode\":\"#EFF4F2\",\"codeBlock\":\"#f3f6f5\"}",
+      "pass": true
+    },
+    {
+      "check": "the Preview/heading bluish label is neutral ink, not navy",
+      "expected": "not DSH's default #0E3074",
+      "actual": "{\"labelPrimaryBluish\":\"#0B7165\"}",
+      "pass": true
+    },
+    {
+      "check": "the standalone-capable bridge reports managed mode and its contract version",
+      "expected": "mode=managed with a contract version",
+      "actual": "{\"mode\":\"managed\",\"contractVersion\":\"2.0\",\"state\":{\"strategy\":\"official-override-tokens\",\"applied\":88,\"revision\":18,\"tokens\":88,\"dropped\":0,\"typography\":{\"sizes\":{\"text\":13,\"code\":14},\"families\":{\"text\":\"\\\"Segoe WPC\\\", \\\"Segoe UI\\\", sans-serif\",\"code\":\"\\\"Consolas\\\", \\\"Courier New\\\", monospace\"},\"weight\":\"normal\",\"lineHeight\":0},\"schemaVersion\":\"1.0\",\"contractVersion\":\"2.0\",\"mode\":\"managed\",\"themeKind\":\"light\",\"nonceConfigured\":false,\"ok\":true,\"error\":null}}",
+      "pass": true
+    },
+    {
+      "check": "the send button keeps the brand fill with a draft present",
+      "expected": "an enabled brand send button",
+      "actual": "{\"background\":\"rgb(8, 126, 114)\",\"opacity\":\"1\",\"disabled\":false}",
+      "pass": true
+    }
+  ]
+}

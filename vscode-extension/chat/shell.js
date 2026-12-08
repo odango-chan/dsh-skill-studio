@@ -109,6 +109,8 @@ function renderShell(options) {
     followFontSize: true,
     tokenMap: [],
     probedIds: [],
+    brand: null,
+    fallbacks: null,
     extraTokens: {},
     editorFamily: options.editorFontFamily ?? "",
     editorSizePx: options.editorFontSizePx ?? 14,
@@ -206,9 +208,12 @@ function renderShell(options) {
   // Must equal the companion's CLEAR_TYPE literal; the companion cannot import
   // extension code, so the two sides are kept in sync by the unit tests.
   const THEME_CLEAR = "${FRAME_MESSAGE.THEME_CLEAR}";
-  const FALLBACKS = ${scriptLiteral({
-    light: { canvas: "#ffffff", surface: "#ffffff", foreground: "#1f1f1f", secondary: "#616161", border: "#d4d4d4", accent: "#0c8e7b" },
-    dark: { canvas: "#1f1f1f", surface: "#252526", foreground: "#cccccc", secondary: "#9d9d9d", border: "#3c3c3c", accent: "#2fb39c" },
+  // Degradation tones only. The brand palette and the token rules themselves come
+  // from the host (single DSH Theme contract); the shell never defines a second
+  // palette. Tones are used only for a context rule whose probed id is unset.
+  const FALLBACKS = THEME.fallbacks || ${scriptLiteral({
+    light: { canvas: "#ffffff", surface: "#ffffff", raised: "#f5f5f5", foreground: "#1f1f1f", secondary: "#616161", tertiary: "#8a8a8a", border: "#d4d4d4", onColor: "#ffffff" },
+    dark: { canvas: "#1f1f1f", surface: "#252526", raised: "#2d2d2d", foreground: "#cccccc", secondary: "#9d9d9d", tertiary: "#7a7a7a", border: "#3c3c3c", onColor: "#101815" },
   })};
   const frame = document.getElementById("frame");
   const overlay = document.getElementById("overlay");
@@ -307,15 +312,63 @@ function renderShell(options) {
     return fallback;
   }
 
-  function fallbackTone(token, fallback) {
-    if (token.indexOf("label-on-color") !== -1 || token.indexOf("inverted") !== -1) return fallback.canvas;
-    if (token.indexOf("label") !== -1) return fallback.foreground;
-    if (token.indexOf("border") !== -1 || token.indexOf("scrollbar") !== -1) return fallback.border;
-    if (token.indexOf("brand") !== -1 || token.indexOf("button") !== -1 || token.indexOf("link") !== -1) return fallback.accent;
-    if (token.indexOf("state-") !== -1) return fallback.secondary;
-    if (token.indexOf("bg") !== -1 || token.indexOf("surface") !== -1 || token.indexOf("sidebar") !== -1 || token.indexOf("input") !== -1) return fallback.surface;
-    if (token.indexOf("menu") !== -1) return fallback.surface;
-    return fallback.secondary;
+  /** Conservative CSS colour check: the same rule the DSH Theme contract uses. */
+  function isColor(value) {
+    if (typeof value !== "string") return false;
+    const trimmed = value.trim();
+    if (trimmed === "" || trimmed.length > 96) return false;
+    if (/[;{}<>"'\\\\\\u0000-\\u001f]/u.test(trimmed)) return false;
+    return /^(?:#[0-9a-f]{3,8}|(?:rgb|rgba|hsl|hsla)\\(\\s*[-+0-9.%,\\s/]+\\)|transparent)$/iu.test(trimmed);
+  }
+
+  /** Resolve a named degradation tone for a context rule. */
+  function fallbackTone(tone, fallback) {
+    const key = typeof tone === "string" ? tone : "foreground";
+    const value = fallback[key];
+    return typeof value === "string" ? value : fallback.foreground;
+  }
+
+  /** The fixed "{ light, dark }" pair for one brand/neutral palette key. */
+  function brandPair(key) {
+    const palette = THEME.brand;
+    if (!palette || typeof palette !== "object") return null;
+    const light = palette.light && palette.light[key];
+    const dark = palette.dark && palette.dark[key];
+    if (!isColor(light) || !isColor(dark)) return null;
+    return { light: light.trim(), dark: dark.trim() };
+  }
+
+  /**
+   * Resolve the token layer from the host-supplied rules.
+   *
+   * Brand/neutral rules are fixed SKILL Studio values (both schemes) and never
+   * follow VS Code's button colour; context rules follow the resolved editor
+   * colours; a high-contrast theme defers every rule to the editor; user
+   * extraTokens win last. This mirrors the contract's resolver and the unit
+   * tests compare the two outputs.
+   */
+  function buildTokenOverrides(colors, highContrast, fallback) {
+    const overrides = {};
+    for (const entry of THEME.tokenMap || []) {
+      const brandKey = entry && (entry.brand || entry.neutral);
+      if (highContrast !== true && typeof brandKey === "string") {
+        const pair = brandPair(brandKey);
+        if (pair !== null) {
+          overrides[entry.token] = pair;
+          continue;
+        }
+      }
+      const ids = highContrast === true ? (entry.hc || []).concat(entry.ids || []) : (entry.ids || []);
+      const value = pick(colors, ids, fallbackTone(entry.fallback, fallback));
+      overrides[entry.token] = { light: value, dark: value };
+    }
+    for (const token of Object.keys(extraTokens || {})) {
+      if (!/^--dsw-(?:alias|specific)-[a-z0-9-]+$/u.test(token)) continue;
+      const pair = extraTokens[token];
+      if (!pair || !isColor(pair.light) || !isColor(pair.dark)) continue;
+      overrides[token] = { light: pair.light.trim(), dark: pair.dark.trim() };
+    }
+    return overrides;
   }
 
   /** Clamp a px size into the inclusive range DSH accepts for that role. */
@@ -348,34 +401,10 @@ function renderShell(options) {
     return /^(normal|bold|bolder|lighter|[1-9]00)$/.test(first) ? first : "";
   }
 
-  function buildTokenOverrides(colors, highContrast, fallback) {
-    const overrides = {};
-    for (const entry of THEME.tokenMap || []) {
-      const ids = highContrast ? (entry.hc || []).concat(entry.ids || []) : (entry.ids || []);
-      overrides[entry.token] = { light: pick(colors, ids, fallbackTone(entry.token, fallback)), dark: pick(colors, ids, fallbackTone(entry.token, fallback)) };
-    }
-    // A user theme may leave button.background equal to its canvas, erasing the
-    // accent from the composer and send button.
-    const canvas = pick(colors, ["editor.background"], fallback.canvas).toLowerCase();
-    for (const token of ["--dsw-alias-brand-primary", "--dsw-alias-button-primary-fill"]) {
-      if (overrides[token] && overrides[token].light.toLowerCase() === canvas) {
-        overrides[token] = { light: fallback.accent, dark: fallback.accent };
-      }
-    }
-    for (const token of Object.keys(extraTokens || {})) {
-      const pair = extraTokens[token];
-      if (token.indexOf("--dsw-alias-") !== 0 && token.indexOf("--dsw-specific-") !== 0) continue;
-      if (!pair || typeof pair.light !== "string" || typeof pair.dark !== "string") continue;
-      if (pair.light.trim() === "" || pair.dark.trim() === "") continue;
-      overrides[token] = { light: pair.light.trim(), dark: pair.dark.trim() };
-    }
-    return overrides;
-  }
-
   /**
    * Build the appearance payload (the contract implemented by
-   * theme/sync.js buildThemePayload; the token map and fallbacks come from the
-   * host so the mapping exists in exactly one place).
+   * theme/sync.js buildThemePayload; the token rules and brand palette come from
+   * the host so the mapping exists in exactly one place).
    */
   function buildPayload() {
     const colors = readColors();
@@ -387,6 +416,10 @@ function renderShell(options) {
     const uiSize = Number.parseFloat(uiStyle.getPropertyValue("--vscode-font-size"));
     const uiFamily = uiStyle.getPropertyValue("--vscode-font-family").trim();
     const themeKind = highContrast ? (dark ? "high-contrast" : "high-contrast-light") : (dark ? "dark" : "light");
+    // Brand accent for diagnostics: the SKILL Studio palette outside high
+    // contrast, never VS Code's button colour.
+    const palette = THEME.brand && THEME.brand[dark ? "dark" : "light"];
+    const brandAccent = palette && isColor(palette.accent) ? palette.accent.trim() : null;
     revision += 1;
     return {
       schemaVersion: THEME.schemaVersion || "1.0",
@@ -402,7 +435,9 @@ function renderShell(options) {
         foreground: pick(colors, ["foreground", "editor.foreground"], fallback.foreground),
         secondary: pick(colors, ["descriptionForeground", "foreground"], fallback.secondary),
         border: pick(colors, highContrast ? ["contrastBorder", "panel.border"] : ["panel.border", "sideBar.border", "editorGroup.border"], fallback.border),
-        accent: pick(colors, ["button.background", "activityBarBadge.background", "focusBorder"], fallback.accent),
+        accent: highContrast
+          ? pick(colors, ["button.background", "activityBarBadge.background", "focusBorder"], fallback.foreground)
+          : (brandAccent ?? pick(colors, ["button.background", "activityBarBadge.background", "focusBorder"], fallback.foreground)),
       },
       fonts: THEME.followFontSize === false ? null : {
         // UI font: measured from the rendered workbench (message text, sessions,

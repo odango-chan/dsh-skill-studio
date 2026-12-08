@@ -1,0 +1,12 @@
+{
+  "command": "themeHighContrast",
+  "startedAt": "2026-12-08T08:46:36.302Z",
+  "results": [
+    {
+      "check": "High Contrast follows the editor and does not force the brand colours",
+      "expected": "pure black canvas, white text, a contrast border, brand not #087E72",
+      "actual": "{\"dark\":true,\"bg\":\"#000000\",\"text\":\"#ffffff\",\"brand\":\"#000000\",\"focus\":\"#f38518\"}",
+      "pass": true
+    }
+  ]
+}

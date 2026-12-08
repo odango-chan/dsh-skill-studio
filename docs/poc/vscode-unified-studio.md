@@ -586,6 +586,24 @@ code --install-extension .\skill-studio-0.4.0.vsix
 3. 在资源管理器中打开 `examples/workspace/.agents/skills/ca-author-echo/SKILL.md`：默认 Text Editor；点击编辑器右上角 **Open Preview to the Side**（`$(open-preview)`）；编辑并保存前后预览跟随当前 buffer；`View: Reopen Editor With...` 可回到 Text Editor；关闭预览回到单编辑器。
 4. 打开 `procedure.py` 确认没有 Markdown 预览入口。
 
+## 10. 0.4.0 主题整改（品牌与语义分层，2026-12-08）
+
+本轮不改变传输层、实例隔离与 `--patch` 加载方式，只整改 DSH Chat 的主题映射与视觉：
+
+- **单一真源**：主题定义收敛到 `vscode-extension/dsh-companion/contract.cjs`（Brand Palette + 语义分工 +
+  88 条 Token 规则 + DSH `0.2.2-rc.5` 的 155 个真实 Token allow-list）。VS Code 侧只消费由
+  `scripts/build-theme.mjs` 生成的 `theme/dsh-theme-contract.cjs`，`npm run check` 在漂移时失败。
+- **职责分层**：VS Code 负责基础外观（画布/面板/文字/边框/代码块背景/字体），SKILL Studio 负责品牌
+  （主按钮、发送按钮、Hover/Focus、链接、选中、用户气泡、产品强调）；语义色独立保留；
+  High Contrast 让位对比色。
+- **修复的真实缺陷**：品牌跟随 VS Code `button.background`/`focusBorder`；发送按钮沿用 DSH info 蓝；
+  工具栏/次要按钮/代码块冷蓝；`markdown-inline-code`/`markdown-placeholder` 语义映射错误；
+  滚动条 Token 拼写不存在导致覆盖静默失效；深色下品牌 pair 被 DSH 自身 scheme 选中浅色槽。
+- **验收**：单元 61/61、`test:web` 10 passing、`test:desktop`、真实 GUI 核心断言 29/29；
+  证据在 `docs/evidence/theme/`，设计与映射在 `docs/design/02-dsh-theme-productization.md` 与
+  `docs/design/03-theme-token-mapping.md`。
+- **架构边界**：本轮只做视觉整改与"未来可抽离"的契约边界，不做独立插件/安装器/独立版本化（Issue #19）。
+
 ---
 
 ## 11. 变更记录

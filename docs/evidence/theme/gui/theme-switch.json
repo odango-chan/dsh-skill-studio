@@ -1,0 +1,118 @@
+{
+  "before": {
+    "brand": "#087E72",
+    "primaryFill": "#087E72",
+    "primaryHover": "#056D64",
+    "infoFill": "#087E72",
+    "link": "#087E72",
+    "borderSelected": "#31A795",
+    "businessPrimary": "#087E72",
+    "bgBase": "#ffffff",
+    "labelPrimary": "#20314a",
+    "labelPrimaryBluish": "#0B7165",
+    "bubble": "#F0F6F4",
+    "toolbarFill": "#F0F6F4",
+    "toolBarHover": "#E3F1EC",
+    "interactiveHover": "#F0F6F4",
+    "codeBlock": "#f3f6f5",
+    "inlineCode": "#EFF4F2",
+    "scrollbar": "rgba(154, 170, 189, 0.2)",
+    "menu": "#ffffff",
+    "dark": false,
+    "themeSource": "light",
+    "timeOrigin": 1796719513894.2,
+    "sendButton": {
+      "background": "rgb(8, 126, 114)",
+      "opacity": "0.4",
+      "disabled": true
+    },
+    "bridge": {
+      "mode": "managed",
+      "contractVersion": "2.0",
+      "state": {
+        "strategy": "official-override-tokens",
+        "applied": 88,
+        "revision": 24,
+        "tokens": 88,
+        "dropped": 0,
+        "typography": {
+          "sizes": {
+            "text": 13,
+            "code": 14
+          },
+          "families": {
+            "text": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
+            "code": "\"Consolas\", \"Courier New\", monospace"
+          },
+          "weight": "normal",
+          "lineHeight": 0
+        },
+        "schemaVersion": "1.0",
+        "contractVersion": "2.0",
+        "mode": "managed",
+        "themeKind": "light",
+        "nonceConfigured": false,
+        "ok": true,
+        "error": null
+      }
+    }
+  },
+  "after": {
+    "brand": "#2FB39C",
+    "primaryFill": "#2FB39C",
+    "primaryHover": "#28A08B",
+    "infoFill": "#2FB39C",
+    "link": "#3FC9B0",
+    "borderSelected": "#2FB39C",
+    "businessPrimary": "#2FB39C",
+    "bgBase": "#15171b",
+    "labelPrimary": "#e6ebf2",
+    "labelPrimaryBluish": "#7FD9C4",
+    "bubble": "#1F3A35",
+    "toolbarFill": "#1D2326",
+    "toolBarHover": "#232D2A",
+    "interactiveHover": "#1D2326",
+    "codeBlock": "#1e2126",
+    "inlineCode": "#20262A",
+    "scrollbar": "rgba(194, 203, 216, 0.2)",
+    "menu": "#212529",
+    "dark": true,
+    "themeSource": "dark",
+    "timeOrigin": 1796719513894.2,
+    "sendButton": {
+      "background": "rgb(47, 179, 156)",
+      "opacity": "0.4",
+      "disabled": true
+    },
+    "bridge": {
+      "mode": "managed",
+      "contractVersion": "2.0",
+      "state": {
+        "strategy": "official-override-tokens",
+        "applied": 88,
+        "revision": 27,
+        "tokens": 88,
+        "dropped": 0,
+        "typography": {
+          "sizes": {
+            "text": 13,
+            "code": 14
+          },
+          "families": {
+            "text": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
+            "code": "\"Consolas\", \"Courier New\", monospace"
+          },
+          "weight": "normal",
+          "lineHeight": 0
+        },
+        "schemaVersion": "1.0",
+        "contractVersion": "2.0",
+        "mode": "managed",
+        "themeKind": "dark",
+        "nonceConfigured": false,
+        "ok": true,
+        "error": null
+      }
+    }
+  }
+}

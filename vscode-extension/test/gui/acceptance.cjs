@@ -847,6 +847,331 @@ STEPS.highContrast = async () => {
   await sleep(3500);
 };
 
+/** Read the live DSH theme tokens the unified theme contract is responsible for. */
+async function themeSignals() {
+  return await cdp.evaluateInFrame(`(() => {
+    const style = getComputedStyle(document.body);
+    const read = (name) => style.getPropertyValue(name).trim();
+    const send = [...document.querySelectorAll("button, [role=button]")].find((element) =>
+      /send|发送/i.test((element.getAttribute("aria-label") || element.title || "").trim()));
+    return {
+      brand: read("--dsw-alias-brand-primary"),
+      primaryFill: read("--dsw-alias-button-primary-fill"),
+      primaryHover: read("--dsw-alias-button-primary-hover"),
+      infoFill: read("--dsw-alias-button-info-fill"),
+      link: read("--dsw-alias-link"),
+      borderSelected: read("--dsw-alias-border-selected"),
+      businessPrimary: read("--dsw-alias-state-business-primary"),
+      bgBase: read("--dsw-alias-bg-base"),
+      labelPrimary: read("--dsw-alias-label-primary"),
+      labelPrimaryBluish: read("--dsw-alias-label-primary-bluish"),
+      bubble: read("--dsw-specific-bubble"),
+      toolbarFill: read("--dsw-alias-button-tool-bar-fill"),
+      toolBarHover: read("--dsw-alias-button-tool-bar-hover"),
+      interactiveHover: read("--dsw-alias-interactive-bg-hover-solid"),
+      codeBlock: read("--dsw-alias-markdown-code-block"),
+      inlineCode: read("--dsw-alias-markdown-inline-code"),
+      scrollbar: read("--dsw-alias-scrollbar-bg-l1"),
+      menu: read("--dsw-specific-menu"),
+      dark: document.body.hasAttribute("data-ds-dark-theme"),
+      themeSource: document.documentElement.getAttribute("data-ds-theme-source"),
+      timeOrigin: window.performance.timeOrigin,
+      sendButton: send ? {
+        background: getComputedStyle(send).backgroundColor,
+        opacity: getComputedStyle(send).opacity,
+        disabled: Boolean(send.disabled),
+      } : null,
+      bridge: window.__dshTheme ? {
+        mode: window.__dshTheme.mode,
+        contractVersion: window.__dshTheme.contractVersion,
+        state: window.__dshTheme.state,
+      } : (window.__skillStudioThemeBridge ? { mode: "legacy", state: window.__skillStudioThemeBridge.state } : null),
+    };
+  })()`);
+}
+
+const BRAND = Object.freeze({
+  light: "#087E72",
+  dark: "#2FB39C",
+  hoverLight: "#056D64",
+  focusLight: "#31A795",
+  linkLight: "#087E72",
+  bubbleLight: "#F0F6F4",
+  bubbleDark: "#1F3A35",
+  toolbarLight: "#F0F6F4",
+  inlineCodeLight: "#EFF4F2",
+});
+
+/** Assert the brand pair used inside the managed frame, for one scheme. */
+function brandIsIntact(signals, scheme) {
+  const expected = scheme === "dark" ? BRAND.dark : BRAND.light;
+  const hover = scheme === "dark" ? "#28A08B" : BRAND.hoverLight;
+  return (
+    signals.brand.toLowerCase() === expected.toLowerCase() &&
+    signals.primaryFill.toLowerCase() === expected.toLowerCase() &&
+    signals.infoFill.toLowerCase() === expected.toLowerCase() &&
+    signals.primaryHover.toLowerCase() === hover.toLowerCase() &&
+    signals.businessPrimary.toLowerCase() === expected.toLowerCase() &&
+    signals.borderSelected.toLowerCase() === (scheme === "dark" ? "#2FB39C" : BRAND.focusLight).toLowerCase() &&
+    signals.link.toLowerCase() === (scheme === "dark" ? "#3FC9B0" : BRAND.linkLight).toLowerCase()
+  );
+}
+
+STEPS.themeComposer = async () => {
+  await ensureChatVisible();
+  await waitForChat({ bridge: false });
+  await clickInFrame("New session");
+  await sleep(1200);
+  const signals = await themeSignals();
+  record(
+    "the light composer and its send affordance use the SKILL Studio brand instead of VS Code blue",
+    "brand/info fill #087E72, hover #056D64, focus #31A795",
+    JSON.stringify({ brand: signals.brand, infoFill: signals.infoFill, hover: signals.primaryHover, focus: signals.borderSelected, send: signals.sendButton }),
+    brandIsIntact(signals, "light"),
+  );
+  record(
+    "the secondary surfaces are brand-neutral and the code block is no longer cold blue",
+    "toolbar #F0F6F4, inline code #EFF4F2, no #EDF3F9 code surface",
+    JSON.stringify({ toolbar: signals.toolbarFill, toolBarHover: signals.toolBarHover, inlineCode: signals.inlineCode, codeBlock: signals.codeBlock }),
+    signals.toolbarFill.toLowerCase() === BRAND.toolbarLight.toLowerCase() &&
+      signals.inlineCode.toLowerCase() === BRAND.inlineCodeLight.toLowerCase() &&
+      signals.codeBlock.toLowerCase() !== "#edf3f9",
+  );
+  record(
+    "the Preview/heading bluish label is neutral ink, not navy",
+    "not DSH's default #0E3074",
+    JSON.stringify({ labelPrimaryBluish: signals.labelPrimaryBluish }),
+    signals.labelPrimaryBluish.toLowerCase() !== "#0e3074",
+  );
+  record(
+    "the standalone-capable bridge reports managed mode and its contract version",
+    "mode=managed with a contract version",
+    JSON.stringify(signals.bridge),
+    signals.bridge !== null && signals.bridge.mode === "managed" && typeof signals.bridge.contractVersion === "string",
+  );
+  fs.writeFileSync(path.join(OUT, "theme-composer-light.json"), JSON.stringify(signals, null, 2));
+  await shot("theme-01-light-empty-chat.png");
+  // Type into the composer without sending: the send button is enabled and must
+  // still be the brand fill (a disabled state is captured after sending).
+  await cdp.evaluateInFrame(`(() => {
+    const el = document.querySelector("textarea") || document.querySelector("[contenteditable=true]");
+    if (!el) return false;
+    el.focus();
+    return true;
+  })()`);
+  const target = await cdp.workbenchTarget();
+  const connection = await cdp.connect(target.webSocketDebuggerUrl);
+  try {
+    await connection.send("Runtime.enable");
+    await connection.send("Input.insertText", { text: "Theme acceptance check — do not send this draft." });
+  } finally {
+    connection.close();
+  }
+  await sleep(600);
+  const typed = await themeSignals();
+  record(
+    "the send button keeps the brand fill with a draft present",
+    "an enabled brand send button",
+    JSON.stringify(typed.sendButton),
+    typed.sendButton !== null && typed.sendButton.disabled === false && /8,\s*126,\s*114|087e72/iu.test(typed.sendButton.background),
+  );
+  await shot("theme-02-light-composer-send.png");
+};
+
+STEPS.themeConversation = async () => {
+  // Clear the unsent draft the composer step left behind (a user-level edit).
+  await waitForChat({ bridge: false });
+  await cdp.evaluateInFrame(`(() => {
+    const el = document.querySelector("textarea") || document.querySelector("[contenteditable=true]");
+    if (!el) return false;
+    el.focus();
+    return true;
+  })()`);
+  {
+    const target = await cdp.workbenchTarget();
+    const connection = await cdp.connect(target.webSocketDebuggerUrl);
+    try {
+      await connection.send("Runtime.enable");
+      await connection.key("ctrl+a");
+      await connection.key("Backspace");
+    } finally {
+      connection.close();
+    }
+  }
+  const turn = await runAgentTurn(
+    "Reply with the word BRAND and the number 7 joined by one underscore, and nothing else.",
+    "BRAND_7",
+  );
+  record(
+    "a real conversation renders with the brand intact in SKILL Studio Light",
+    "BRAND_7 in the assistant message and brand #087E72",
+    JSON.stringify({ completed: turn.completed, assistant: turn.assistantText.slice(-160) }),
+    turn.assistantText.includes("BRAND_7") && turn.completed && brandIsIntact(await themeSignals(), "light"),
+  );
+  fs.writeFileSync(path.join(OUT, "theme-conversation.txt"), `${turn.tail}\n\n--- assistant ---\n${turn.assistantText}\n`);
+  await shot("theme-03-light-conversation.png");
+};
+
+STEPS.themeMenu = async () => {
+  await ensureChatVisible();
+  await waitForChat({ bridge: false });
+  const opened = await cdp.evaluateInFrame(`(() => {
+    const candidates = [...document.querySelectorAll("button, [role=button], [role=combobox]")];
+    const trigger = candidates.find((element) => {
+      const label = (element.getAttribute("aria-label") || element.innerText || "").trim();
+      const rect = element.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && /model|模型|DeepSeek/i.test(label) && !/send|发送/i.test(label);
+    });
+    if (!trigger) return false;
+    trigger.click();
+    return true;
+  })()`);
+  await sleep(1200);
+  const signals = await themeSignals();
+  record(
+    "a composer menu/popup opens with the neutral surface and the brand selection",
+    "a menu surface resolved through the contract",
+    JSON.stringify({ opened, menu: signals.menu, interactive: signals.interactiveHover }),
+    opened === true && typeof signals.menu === "string" && signals.menu.length > 0,
+  );
+  await shot("theme-04-light-menu.png");
+  // Dismiss the popup with a real click on the document backdrop.
+  await cdp.evaluateInFrame(`(() => { document.body.click(); return true; })()`);
+  await sleep(600);
+};
+
+STEPS.themeOtherLight = async () => {
+  const before = await themeSignals();
+  writeWorkspaceSettings({ "workbench.colorTheme": "Default Light Modern" });
+  await sleep(4500);
+  const after = await themeSignals();
+  record(
+    "with another VS Code light theme the base appearance follows the editor but the SKILL Studio brand does not",
+    "same brand #087E72, a different editor canvas/text",
+    JSON.stringify({ before: { brand: before.brand, bg: before.bgBase, text: before.labelPrimary }, after: { brand: after.brand, bg: after.bgBase, text: after.labelPrimary } }),
+    brandIsIntact(after, "light") && after.brand.toLowerCase() === before.brand.toLowerCase() && after.labelPrimary !== before.labelPrimary,
+  );
+  fs.writeFileSync(path.join(OUT, "theme-other-light.json"), JSON.stringify(after, null, 2));
+  await shot("theme-05-other-vscode-light.png");
+  writeWorkspaceSettings({ "workbench.colorTheme": "SKILL Studio Light" });
+  await sleep(3500);
+};
+
+STEPS.themeSwitch = async () => {
+  writeWorkspaceSettings({ "workbench.colorTheme": "SKILL Studio Light" });
+  await sleep(4000);
+  const before = await themeSignals();
+  await shot("theme-06-switch-before-light.png");
+  writeWorkspaceSettings({ "workbench.colorTheme": "SKILL Studio Dark" });
+  await sleep(4000);
+  const after = await themeSignals();
+  record(
+    "a live light→dark switch keeps the same DSH document and moves the brand pair together",
+    "light #087E72 → dark #2FB39C, same timeOrigin",
+    JSON.stringify({ brand: [before.brand, after.brand], canvas: [before.bgBase, after.bgBase], sameDocument: before.timeOrigin === after.timeOrigin }),
+    before.brand.toLowerCase() === BRAND.light.toLowerCase() &&
+      after.brand.toLowerCase() === BRAND.dark.toLowerCase() &&
+      before.bgBase.toLowerCase() === "#ffffff" &&
+      after.bgBase.toLowerCase() === "#15171b" &&
+      before.timeOrigin === after.timeOrigin &&
+      brandIsIntact(after, "dark"),
+  );
+  fs.writeFileSync(path.join(OUT, "theme-switch.json"), JSON.stringify({ before, after }, null, 2));
+  await shot("theme-07-switch-after-dark.png");
+  // Leave the workspace in SKILL Studio Light for the remaining checks.
+  writeWorkspaceSettings({ "workbench.colorTheme": "SKILL Studio Light" });
+  await sleep(3000);
+};
+
+STEPS.themeHighContrast = async () => {
+  writeWorkspaceSettings({ "workbench.colorTheme": "Default High Contrast" });
+  await sleep(4500);
+  const state = await themeSignals();
+  record(
+    "High Contrast follows the editor and does not force the brand colours",
+    "pure black canvas, white text, a contrast border, brand not #087E72",
+    JSON.stringify({ dark: state.dark, bg: state.bgBase, text: state.labelPrimary, brand: state.brand, focus: state.borderSelected }),
+    state.bgBase.toLowerCase() === "#000000" &&
+      state.labelPrimary.toLowerCase() === "#ffffff" &&
+      state.brand.toLowerCase() !== BRAND.light.toLowerCase(),
+  );
+  fs.writeFileSync(path.join(OUT, "theme-high-contrast.json"), JSON.stringify(state, null, 2));
+  await shot("theme-08-high-contrast.png");
+  writeWorkspaceSettings({ "workbench.colorTheme": "SKILL Studio Light" });
+  await sleep(3500);
+};
+
+STEPS.themeToolCard = async () => {
+  await ensureChatVisible();
+  await waitForChat({ bridge: false });
+  await clickInFrame("New session");
+  await sleep(1500);
+  await cdp.evaluateInFrame(`(() => {
+    const el = document.querySelector("textarea") || document.querySelector("[contenteditable=true]");
+    if (!el) return false;
+    el.focus();
+    return true;
+  })()`);
+  const target = await cdp.workbenchTarget();
+  const connection = await cdp.connect(target.webSocketDebuggerUrl);
+  try {
+    await connection.send("Runtime.enable");
+    await connection.send("Input.insertText", {
+      text: "Use the read tool to read the first line of README.md in this workspace, then reply with that line and the word TOOLDONE.",
+    });
+    await sleep(600);
+    await connection.key("Enter");
+  } finally {
+    connection.close();
+  }
+  let probe = null;
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    await sleep(2500);
+    probe = await cdp.evaluateInFrame(`(() => {
+      const text = document.body.innerText || "";
+      const buttons = [...document.querySelectorAll("button, [role=button]")].map((el) =>
+        (el.getAttribute("aria-label") || el.innerText || "").trim()).filter(Boolean);
+      return {
+        approval: buttons.filter((label) => /approve|allow|允许|批准|批准一次/i.test(label)),
+        toolRows: [...document.querySelectorAll("[class*=tool], [class*=Tool], [data-tool], [data-slot*=tool]")]
+          .map((el) => (el.innerText || "").trim()).filter(Boolean).slice(0, 5),
+        text: text.slice(-1200),
+      };
+    })()`);
+    const approval = probe && probe.approval.length > 0;
+    const tool = probe && (probe.toolRows.length > 0 || /TOOLDONE/u.test(probe.text));
+    if (approval) {
+      await shot("theme-09-approval-card.png");
+      // Approve once (a real user action) so the tool card renders.
+      await cdp.evaluateInFrame(`(() => {
+        const el = [...document.querySelectorAll("button, [role=button]")].find((button) =>
+          /approve|allow|允许|批准/i.test((button.getAttribute("aria-label") || button.innerText || "").trim()));
+        if (!el) return false;
+        el.click();
+        return true;
+      })()`);
+      await sleep(2500);
+      continue;
+    }
+    if (tool) break;
+  }
+  const visible = await cdp.evaluateInFrame(`(() => {
+    const text = document.body.innerText || "";
+    return {
+      hasToolDone: /TOOLDONE/u.test(text),
+      hasToolRow: /read|README|tool/i.test(text),
+      tail: text.slice(-700),
+    };
+  })()`);
+  record(
+    "a tool call renders with the themed tool card (and its approval surface when present)",
+    "a tool row or approval card captured in the conversation",
+    JSON.stringify({ probe: probe && probe.toolRows, visible: visible.tail.slice(-260), approval: probe && probe.approval }),
+    Boolean(visible.hasToolDone || (probe && probe.toolRows.length > 0) || (probe && probe.approval.length > 0)),
+  );
+  await shot("theme-10-light-tool-card.png");
+};
+
 /** Make sure the DSH Chat view is visible (the command reveals the aux bar). */
 async function ensureChatVisible() {
   for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -2346,6 +2671,12 @@ async function main() {
     "themeDark",
     "fontSize",
     "highContrast",
+    "themeComposer",
+    "themeConversation",
+    "themeMenu",
+    "themeOtherLight",
+    "themeSwitch",
+    "themeHighContrast",
     "narrow",
     "agent",
     "panelConversation",

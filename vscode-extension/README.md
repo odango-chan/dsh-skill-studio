@@ -61,6 +61,20 @@ payload schema (version, source, revision, token allow-list, font ranges) and re
 disposal. Turning `skillStudio.themeSync.enabled` off (or failing closed on an unsupported DSH) sends an
 explicit clear to the companion, so the last VS Code palette is not left frozen in the DSH document.
 
+The theme definition itself is a single contract owned by the DSH side:
+`dsh-companion/contract.cjs` (brand palette, semantic split, 88 token rules, the verified DSH
+`0.2.2-rc.5` token allow-list). The VS Code side consumes a generated copy
+(`theme/dsh-theme-contract.cjs`; `npm run check` fails if it drifts), so the extension never owns a second
+brand palette. VS Code keeps the base appearance (canvas, panels, text, borders, code-block background,
+fonts); SKILL Studio owns the brand (primary buttons, send button, hover/focus, links, selection, user
+bubble, product emphasis). Driving the VS Code button colour does **not** repaint the DSH brand. In a
+high-contrast theme every rule defers to the editor's contrast colours. The same contract also gives the
+companion a standalone brand-default layer for plain DSH (`window.parent === window`), which is a boundary
+for the future independent DSH Theme product, not a shipped installer. See
+[`docs/design/02-dsh-theme-productization.md`](../docs/design/02-dsh-theme-productization.md),
+[`docs/design/03-theme-token-mapping.md`](../docs/design/03-theme-token-mapping.md) and the GUI evidence in
+[`docs/evidence/theme/`](../docs/evidence/theme/).
+
 ## Markdown preview
 
 Markdown and `SKILL.md` open in the normal text editor. The preview is purely VS Code's native Markdown

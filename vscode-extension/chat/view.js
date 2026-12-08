@@ -279,7 +279,13 @@ class DshChatView {
       schemaVersion: THEME_PAYLOAD_SCHEMA,
       source: "vscode",
       nonce: this.agentNonce ?? "",
+      // The token rules and the brand palette are the DSH Theme contract (single
+      // source in dsh-companion/contract.cjs, generated copy under theme/); this
+      // side only supplies the VS Code appearance context.
       tokenMap: themeSync.TOKEN_MAP,
+      brand: themeSync.BRAND_PALETTE,
+      fallbacks: themeSync.FALLBACK_COLORS,
+      contractVersion: themeSync.THEME_CONTRACT_VERSION,
       probedIds: themeSync.PROBED_COLOR_IDS,
       extraTokens: this.extraTokens(),
       editorFamily: String(editorConfig.get("fontFamily") ?? ""),
@@ -427,6 +433,7 @@ class DshChatView {
       themeSyncActive: true,
       themeTokens: themeSync.TOKEN_MAP.length,
       themeSchemaVersion: THEME_PAYLOAD_SCHEMA,
+      themeContractVersion: themeSync.THEME_CONTRACT_VERSION,
       themeCompatibility: this.compat,
     });
     const editorConfig = vscode.workspace.getConfiguration("editor");

@@ -1,0 +1,36 @@
+{
+  "command": "preflight",
+  "startedAt": "2026-12-08T08:44:52.984Z",
+  "results": [
+    {
+      "check": "exactly one SKILL Studio extension is installed from one VSIX",
+      "expected": "one install directory",
+      "actual": "[\"odango-chan.skill-studio-0.4.0\"]",
+      "pass": true
+    },
+    {
+      "check": "the installed extension is 0.4.0",
+      "expected": "0.4.0",
+      "actual": "0.4.0",
+      "pass": true
+    },
+    {
+      "check": "the one extension contributes both themes, the icon theme and the companion",
+      "expected": "themes=2 iconThemes=1 companion present",
+      "actual": "{\"themes\":2,\"icons\":1,\"companion\":true,\"reaper\":true}",
+      "pass": true
+    },
+    {
+      "check": "the installed manifest no longer offers external-DSH adoption",
+      "expected": "no serverUrl/hostMode/autoStart",
+      "actual": "[\"skillStudio.dshChat.adapterPort\",\"skillStudio.dshChat.autoStartCommand\",\"skillStudio.dshChat.autoStartTimeoutMs\",\"skillStudio.dshChat.stopOnExit\",\"skillStudio.themeSync.enabled\",\"skillStudio.themeSync.followFontSize\",\"skillStudio.themeSync.extraTokens\"]",
+      "pass": true
+    },
+    {
+      "check": "the user's own DSH Desktop is running before the extension starts anything",
+      "expected": "a DSH Desktop process",
+      "actual": "[{\"Id\":4812,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":17572,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":21232,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":21604,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":24100,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":24616,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":32096,\"ProcessName",
+      "pass": true
+    }
+  ]
+}
