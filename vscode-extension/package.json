@@ -219,7 +219,8 @@
         "skillStudio.dshChat.autoStartCommand": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Optional absolute path of the DSH launcher. Leave empty to use the DSH Desktop launcher, then `dsh` on PATH. The extension starts one isolated DSH instance per VS Code window and never reuses a DSH you started yourself."
+          "scope": "machine",
+          "markdownDescription": "Optional absolute path of the DSH launcher. Leave empty to use the DSH Desktop launcher, then `dsh` on PATH. Machine scope: a workspace's `.vscode/settings.json` cannot set it (and it is never started in Restricted Mode). The extension starts one isolated DSH instance per VS Code window and never reuses a DSH you started yourself."
         },
         "skillStudio.dshChat.autoStartTimeoutMs": {
           "type": "number",

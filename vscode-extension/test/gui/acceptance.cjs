@@ -559,6 +559,20 @@ function clearWorkspaceSettings(keys) {
   fs.writeFileSync(file, JSON.stringify(current, null, 2));
 }
 
+/**
+ * Remove user-setting overrides written by a step.
+ *
+ * `skillStudio.dshChat.autoStartCommand` is machine-scoped, so a workspace setting
+ * is ignored by VS Code; a step that needs a fake launcher must write it into the
+ * isolated profile's user settings instead.
+ */
+function clearUserSettings(keys) {
+  const file = path.join(USER_DATA, "User", "settings.json");
+  const current = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8") || "{}") : {};
+  for (const key of keys) delete current[key];
+  fs.writeFileSync(file, JSON.stringify(current, null, "\t"));
+}
+
 // ------------------------------------------------------------------- steps
 
 const STEPS = {};
@@ -1567,7 +1581,9 @@ STEPS.panelStates = async () => {
     launcher,
     "@echo off\r\nrem acceptance-only fake launcher: prints no launch URL\r\nping -n 10 127.0.0.1 >nul\r\nexit /b 0\r\n",
   );
-  writeWorkspaceSettings({
+  writeUserSettings({
+    // Machine-scoped: written to the isolated profile's USER settings. A workspace
+    // setting would be ignored, so this fake launcher would never be started.
     "skillStudio.dshChat.autoStartCommand": launcher,
     "skillStudio.dshChat.autoStartTimeoutMs": 5000,
   });
@@ -1635,7 +1651,7 @@ STEPS.panelStates = async () => {
 
     // Fix the configuration first, then use the in-content Retry button: this
     // exercises the real overlay -> RETRY -> reconnect message path.
-    clearWorkspaceSettings(["skillStudio.dshChat.autoStartCommand", "skillStudio.dshChat.autoStartTimeoutMs"]);
+    clearUserSettings(["skillStudio.dshChat.autoStartCommand", "skillStudio.dshChat.autoStartTimeoutMs"]);
     await sleep(2000);
     const clicked = await cdp.evaluateInShell(
       `(() => { const button = document.getElementById("overlay-retry"); if (!button || button.hidden) return false; button.click(); return true; })()`,
@@ -1653,7 +1669,7 @@ STEPS.panelStates = async () => {
       clicked === true && Boolean(reconnected),
     );
   } finally {
-    clearWorkspaceSettings(["skillStudio.dshChat.autoStartCommand", "skillStudio.dshChat.autoStartTimeoutMs"]);
+    clearUserSettings(["skillStudio.dshChat.autoStartCommand", "skillStudio.dshChat.autoStartTimeoutMs"]);
     fs.rmSync(launcher, { force: true });
     fs.writeFileSync(path.join(OUT, "panel-states.json"), JSON.stringify(observations, null, 2));
     await shot("23-after-retry.png");
@@ -1712,6 +1728,7 @@ async function main() {
     "killRestart",
     "twoWindows",
     "reloadHost",
+    "stopRestored",
     "layout",
     "markdown",
     "panelStates",

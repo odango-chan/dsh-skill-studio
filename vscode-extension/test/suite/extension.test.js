@@ -127,6 +127,7 @@ suite("SKILL Studio Web Extension", () => {
       "skillStudio.showDiagnostics",
       "skillStudio.retryView",
       "skillStudio.openDshChat",
+      "skillStudio.restoreDshChat",
       "skillStudio.reconnectDshChat",
       "skillStudio.openDshChatInBrowser",
       "skillStudio.dshChatDiagnostics",

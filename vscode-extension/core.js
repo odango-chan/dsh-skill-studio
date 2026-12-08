@@ -555,6 +555,7 @@ function registerChatUnavailableCommands(context, output) {
   };
   for (const command of [
     "skillStudio.openDshChat",
+    "skillStudio.restoreDshChat",
     "skillStudio.reconnectDshChat",
     "skillStudio.restartDsh",
     "skillStudio.startDsh",

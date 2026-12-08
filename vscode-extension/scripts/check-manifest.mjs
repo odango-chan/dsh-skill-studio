@@ -46,6 +46,20 @@ if (manifest.capabilities?.virtualWorkspaces?.supported !== true) {
   fail("capabilities.virtualWorkspaces.supported must be true so the Web target keeps loading.");
 }
 
+// `autoStartCommand` is a path to an executable the extension spawns. A workspace
+// must never be able to point the extension at a binary through
+// `.vscode/settings.json`, so the setting is machine-scoped; the extension also
+// refuses to start it while the workspace is in Restricted Mode.
+const AUTO_START_COMMAND = "skillStudio.dshChat.autoStartCommand";
+const autoStartCommand = manifest.contributes?.configuration?.properties?.[AUTO_START_COMMAND];
+if (!autoStartCommand) fail(`The configuration property ${AUTO_START_COMMAND} is missing.`);
+if (autoStartCommand.scope !== "machine") {
+  fail(
+    `The configuration property ${AUTO_START_COMMAND} must declare "scope": "machine"; ` +
+      "otherwise a cloned workspace's .vscode/settings.json could choose the executable the extension spawns.",
+  );
+}
+
 // The DSH Chat must live where the product promises it: the Secondary Side Bar
 // (the right side bar), not a third editor column and not the Activity Bar.
 if (!manifest.contributes?.viewsContainers?.activitybar?.some((view) => view.id === "skillStudio")) {
@@ -242,6 +256,13 @@ const NODE_MODULE_MARKERS = [
   "themeSyncActive",
   "unsupported-dsh",
   "stopped-verified",
+  // The verified-stop policy (probe -> kill|cleanup|leave) and the workspace-trust
+  // gate around the machine-scoped autoStartCommand.
+  "stopVerified",
+  "janitorDecision",
+  "workspace-restricted",
+  // Retracting an applied palette must travel on the unified clear message type.
+  "theme-clear",
 ];
 
 // esbuild replaces the define in the non-minified bundle as `true ? "node" :
@@ -324,8 +345,20 @@ if (!/name: \.\/index\.js/u.test(overlay)) {
 // The client half must speak the module-loader contract and use the official API,
 // not DOM styling, for colors.
 const companionClient = await readFile(resolve(root, "dsh-companion/client.js"), "utf8");
-for (const marker of ["__ModuleLoader__.load", "overrideTokens", "skill-studio/theme"]) {
+for (const marker of ["__ModuleLoader__.load", "overrideTokens", "skill-studio/theme", "skill-studio/theme-clear"]) {
   if (!companionClient.includes(marker)) fail(`The companion client is missing the marker "${marker}".`);
+}
+// The companion listens for one clear command literal; the shell sends the same
+// one (unit-tested). The retired "theme-reset" spelling had no receiver, so a
+// disabled theme sync kept the last palette applied.
+if (companionClient.includes("theme-reset")) {
+  fail('The companion client still uses the retired "theme-reset" message; use "skill-studio/theme-clear".');
+}
+if (!nodeBundle.includes("skill-studio/theme-clear")) {
+  fail('The Node bundle must carry the "skill-studio/theme-clear" message type so disabling theme sync retracts the palette.');
+}
+if (nodeBundle.includes("theme-reset")) {
+  fail('The Node bundle still references the retired "theme-reset" message type.');
 }
 // It must never write DSH preferences: `setFontSize`/`setFontFamily` persist into
 // the user's real DSH profile, which an embedding extension must not cause.
@@ -370,8 +403,13 @@ if (ignoreRulesText.split(/\r?\n/u).some((line) => /^resources\/(?:\*\*|\*|reap-
   fail(".vscodeignore must not exclude resources/reap-instance.ps1.");
 }
 const reaperSource = await readFile(resolve(root, "resources/reap-instance.ps1"), "utf8");
-for (const marker of ["dormant", "processCreationTime", "taskkill"]) {
+for (const marker of ["dormant", "processCreationTime", "executablePath", "taskkill"]) {
   if (!reaperSource.includes(marker)) fail(`The instance reaper is missing its "${marker}" guard.`);
+}
+// A record without a creation time must never be killed (the old script skipped the
+// comparison when the field was empty and killed on PID alone).
+if (!reaperSource.includes("-not $record.processCreationTime")) {
+  fail("The instance reaper must refuse to kill when the record has no processCreationTime.");
 }
 
 const ignoreRules = await readFile(resolve(root, ".vscodeignore"), "utf8");

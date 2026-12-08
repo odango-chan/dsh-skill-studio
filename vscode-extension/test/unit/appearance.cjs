@@ -259,6 +259,33 @@ test("finds the installed DSH launcher and reports when none exists (path parsin
   assert.equal(onPath.command, "C:\\bin\\dsh.cmd");
 });
 
+test("the machine-scoped autoStartCommand is never spawned for an untrusted workspace", () => {
+  // Empty setting: the machine launcher (not a workspace file) is resolved instead.
+  assert.deepEqual(launcher.resolveAutoStartCommand({ configured: "", trusted: false }), {
+    command: null,
+    source: "default",
+    refusedReason: null,
+  });
+  // Restricted Mode: a configured executable is refused, not spawned.
+  assert.deepEqual(launcher.resolveAutoStartCommand({ configured: "C:\\tools\\helper.exe", trusted: false, platform: "win32" }), {
+    command: null,
+    source: "configured",
+    refusedReason: "workspace-restricted",
+  });
+  // A trusted workspace may use the user's machine-scoped launcher.
+  assert.deepEqual(launcher.resolveAutoStartCommand({ configured: " C:\\tools\\helper.exe ", trusted: true, platform: "win32" }), {
+    command: "C:\\tools\\helper.exe",
+    source: "configured",
+    refusedReason: null,
+  });
+  // Fail closed on any trust answer other than an explicit `true`.
+  assert.equal(launcher.resolveAutoStartCommand({ configured: "helper.exe", trusted: undefined }).refusedReason, "workspace-restricted");
+  // The manifest must keep the setting machine-scoped so a cloned workspace's
+  // .vscode/settings.json cannot set it (the trust gate is the second barrier).
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  assert.equal(manifest.contributes.configuration.properties["skillStudio.dshChat.autoStartCommand"].scope, "machine");
+});
+
 test("quotes a Windows launcher verbatim so a path with spaces survives", () => {
   const spawnArgs = launcher.buildSpawnArgs({ command: "C:\\Program Files\\DSH\\dsh.cmd", args: [], label: "x" }, ["--profile", "skillstudio"], { platform: "win32" });
   assert.equal(spawnArgs.file.toLowerCase().endsWith("cmd.exe"), true);
@@ -306,9 +333,141 @@ test("a PID alone is not an identity: creation time, executable and ownership al
 
   assert.equal((await instances.verifyInstance(record, { probeProcess: correctProbe, redeem: redeemOk })).ok, true);
   assert.equal((await instances.verifyInstance({ ...record, owner: "someone-else" }, { probeProcess: correctProbe, redeem: redeemOk })).reason, "not-ours");
-  assert.equal((await instances.verifyInstance(record, { probeProcess: otherProcess, redeem: redeemOk })).reason, "process-gone");
+  // A recycled PID is a MISMATCH, not "process-gone": the distinction is what
+  // keeps the restore path from ever treating it as a stoppable process.
+  assert.equal((await instances.verifyInstance(record, { probeProcess: otherProcess, redeem: redeemOk })).reason, "process-mismatch");
   assert.equal((await instances.verifyInstance(record, { probeProcess: correctProbe, redeem: redeemRejected })).reason, "launch-token-rejected");
   assert.equal((await instances.verifyInstance(record, { probeProcess: correctProbe, redeem: redeemWrongPort })).reason, "authority-mismatch");
+});
+
+test("verified stops kill only a proven identity; a recycled PID or failed probe never kills", async () => {
+  const record = {
+    instanceId: "abc123",
+    owner: instances.OWNER_ID,
+    pid: 4242,
+    processCreationTime: "2026-01-01T00:00:00.0000000Z",
+    executablePath: "C:\\Windows\\System32\\cmd.exe",
+    state: "running",
+  };
+  const exact = async () => ({ pid: 4242, creationTime: record.processCreationTime, executablePath: record.executablePath });
+  const recycled = async () => ({ pid: 4242, creationTime: "2026-06-06T06:06:06.0000000Z", executablePath: record.executablePath });
+  const probeError = async () => {
+    throw new Error("powershell blocked");
+  };
+
+  // 1. Verified: kill, wait for the process to disappear, then remove record+secret.
+  const verifiedCalls = { killed: [], removed: [], secrets: [], stale: [] };
+  const verified = await instances.stopVerified(record, {
+    probeProcess: exact,
+    killTree: async (pid) => verifiedCalls.killed.push(pid),
+    waitForGone: async () => true,
+    removeRecord: (target) => verifiedCalls.removed.push(target.instanceId),
+    forgetSecret: (instanceId) => verifiedCalls.secrets.push(instanceId),
+    markStale: (_target, decision) => verifiedCalls.stale.push(decision.reason),
+  });
+  assert.equal(verified.action, "kill");
+  assert.equal(verified.killed, true);
+  assert.equal(verified.cleaned, true);
+  assert.deepEqual(verifiedCalls.killed, [4242]);
+  assert.deepEqual(verifiedCalls.removed, ["abc123"]);
+  assert.deepEqual(verifiedCalls.secrets, ["abc123"]);
+  assert.deepEqual(verifiedCalls.stale, []);
+
+  // 2. Recycled PID: identity mismatch -> never kill, no cleanup, record marked stale.
+  const recycledCalls = { killed: [], removed: [], stale: [] };
+  const left = await instances.stopVerified(record, {
+    probeProcess: recycled,
+    killTree: async (pid) => recycledCalls.killed.push(pid),
+    waitForGone: async () => true,
+    removeRecord: (target) => recycledCalls.removed.push(target.instanceId),
+    forgetSecret: () => recycledCalls.removed.push("secret"),
+    markStale: (_target, decision) => recycledCalls.stale.push(decision.reason),
+  });
+  assert.equal(left.action, "leave");
+  assert.equal(left.status, "mismatch");
+  assert.equal(left.killed, false);
+  assert.equal(left.cleaned, false);
+  assert.deepEqual(recycledCalls.killed, [], "a recycled PID must never be taskkilled");
+  assert.deepEqual(recycledCalls.removed, [], "a mismatched record must not be removed by the stop path");
+  assert.deepEqual(recycledCalls.stale, ["creation-time-mismatch"]);
+
+  // 2b. Same creation time but a different executable is also a mismatch: no kill.
+  const wrongExecutable = async () => ({
+    pid: 4242,
+    creationTime: record.processCreationTime,
+    executablePath: "C:\\Windows\\System32\\notepad.exe",
+  });
+  const executableMismatch = await instances.decideStop(record, { probeProcess: wrongExecutable });
+  assert.equal(executableMismatch.action, "leave");
+  assert.equal(executableMismatch.reason, "executable-mismatch");
+
+  // 3. Probe error (unknowable): never kill, never claim success, and leave the
+  // record untouched so a transient probe failure can be retried.
+  let unknownMarks = 0;
+  const unknown = await instances.stopVerified(record, {
+    probeProcess: probeError,
+    killTree: async () => {
+      throw new Error("killTree must not be called on a failed probe");
+    },
+    markStale: () => {
+      unknownMarks += 1;
+    },
+  });
+  assert.equal(unknown.action, "leave");
+  assert.equal(unknown.status, "unknown");
+  assert.equal(unknown.killed, false);
+  assert.equal(unknown.cleaned, false);
+  assert.equal(unknownMarks, 0);
+
+  // 4. Process already gone: remove the stale record/secret without any kill.
+  let cleanupKills = 0;
+  const gone = await instances.stopVerified(record, {
+    probeProcess: async () => null,
+    killTree: async () => {
+      cleanupKills += 1;
+    },
+    removeRecord: () => {},
+    forgetSecret: () => {},
+  });
+  assert.equal(gone.action, "cleanup");
+  assert.equal(gone.killed, false);
+  assert.equal(gone.cleaned, true);
+  assert.equal(cleanupKills, 0);
+
+  // 5. A record without a recorded creation time can never be proven: no kill.
+  const noCreation = await instances.decideStop({ ...record, processCreationTime: null }, { probeProcess: exact });
+  assert.equal(noCreation.action, "leave");
+  assert.equal(noCreation.status, "unknown");
+  assert.equal(noCreation.reason, "no-recorded-creation-time");
+  // The policy also accepts the bare probe form `stopVerified(record, probe)`.
+  assert.equal((await instances.decideStop(record, exact)).action, "kill");
+  assert.equal((await instances.decideStop(record, recycled)).action, "leave");
+
+  // 6. A kill that cannot be proven to have landed keeps the record.
+  let removedAfterStuckKill = 0;
+  const stuck = await instances.stopVerified(record, {
+    probeProcess: exact,
+    killTree: async () => {},
+    waitForGone: async () => false,
+    removeRecord: () => {
+      removedAfterStuckKill += 1;
+    },
+    forgetSecret: () => {},
+  });
+  assert.equal(stuck.killed, true);
+  assert.equal(stuck.cleaned, false);
+  assert.equal(removedAfterStuckKill, 0);
+});
+
+test("window liveness is tri-state: only a proven-missing PID counts as dead", async () => {
+  const aliveProbe = async (command, args, options, callback) => callback(null, "ALIVE\r\n");
+  const missingProbe = async (command, args, options, callback) => callback(null, "MISSING\r\n");
+  const failedProbe = async (command, args, options, callback) => callback(new Error("blocked"), "");
+  assert.equal(await instances.probeProcessAlive(4242, { execFile: aliveProbe, platform: "win32" }), true);
+  assert.equal(await instances.probeProcessAlive(4242, { execFile: missingProbe, platform: "win32" }), false);
+  assert.equal(await instances.probeProcessAlive(4242, { execFile: failedProbe, platform: "win32" }), null);
+  assert.equal(await instances.probeProcessAlive(4242, { platform: "linux" }), null);
+  assert.equal(await instances.probeProcessAlive(0, { platform: "win32" }), null);
 });
 
 test("the process probe parses the Windows CIM answer", async () => {
@@ -343,18 +502,81 @@ test("the registry persists, heartbeats and removes instance records", () => {
   }
 });
 
-test("only this window's instance, or a dormant one, is restorable", () => {
+test("restored instances re-validate the persisted DSH version so theme sync stays active", () => {
+  const supported = instances.dshCompatibility("0.2.2-rc.5");
+  assert.equal(supported.ok, true);
+  assert.equal(supported.reason, "supported");
+  assert.equal(supported.dshVersion, "0.2.2-rc.5");
+  assert.equal(instances.dshCompatibility("0.2.2-rc.5", { source: "instance-record" }).source, "instance-record");
+  const unsupported = instances.dshCompatibility("0.3.0");
+  assert.equal(unsupported.ok, false);
+  assert.equal(unsupported.reason, "unsupported-dsh:0.3.0");
+  const unknown = instances.dshCompatibility(null);
+  assert.equal(unknown.ok, false);
+  assert.equal(unknown.reason, "dsh-version-unknown");
+  // The restore path must actually re-validate the record's version (a fresh start
+  // was the only probe before the fix, which left theme sync dead after a reload).
+  const view = fs.readFileSync(path.join(root, "chat", "view.js"), "utf8");
+  assert.ok(view.includes("ensureRestoredCompatibility(chosen)"), "the restore path must re-establish compatibility");
+  assert.ok(view.includes("dshCompatibility(record.dshVersion"), "the restored record's dshVersion must be re-validated");
+});
+
+test("adoption is limited to this window's own record or a provably dead window", () => {
+  const fresh = "2026-01-01T00:09:55.000Z";
+  const stale = "2026-01-01T00:00:00.000Z";
+  const base = { owner: instances.OWNER_ID, workspaceKey: "ws" };
+  const ownRunning = { ...base, instanceId: "a", windowId: "mine", state: "running", heartbeatAt: fresh };
+  const ownDormant = { ...base, instanceId: "b", windowId: "mine", state: "dormant", heartbeatAt: fresh };
+  const foreignLive = { ...base, instanceId: "c", windowId: "other", state: "running", heartbeatAt: fresh, windowProcessId: 111 };
+  const foreignDead = { ...base, instanceId: "d", windowId: "third", state: "running", heartbeatAt: stale, windowProcessId: 222 };
+
+  // (a) this window's own record (dormant after reload, running after a Chat reopen).
+  assert.equal(instances.canAdopt(ownDormant, { windowId: "mine", windowAlive: null }), true);
+  assert.equal(instances.canAdopt(ownRunning, { windowId: "mine", windowAlive: null }), true);
+  // (b) a foreign record only when its owning window process is provably dead.
+  assert.equal(instances.canAdopt(foreignDead, { windowId: "mine", windowAlive: false }), true);
+  // A live other window's instance is never adopted, stale or not.
+  assert.equal(instances.canAdopt(foreignLive, { windowId: "mine", windowAlive: true }), false);
+  assert.equal(instances.canAdopt({ ...foreignLive, heartbeatAt: stale }, { windowId: "mine", windowAlive: true }), false);
+  // Unknown liveness counts as live.
+  assert.equal(instances.canAdopt(foreignLive, { windowId: "mine", windowAlive: null }), false);
+
+  const aliveFor = (record) => (record.instanceId === "c" ? true : record.instanceId === "d" ? false : null);
+  // A foreign live window is never chosen, even when it is the freshest candidate.
+  assert.equal(instances.chooseRestorable([foreignLive], { workspaceKey: "ws", windowId: "mine", windowAlive: aliveFor }), null);
+  assert.equal(
+    instances.chooseRestorable([foreignLive, ownDormant], { workspaceKey: "ws", windowId: "mine", windowAlive: aliveFor }).instanceId,
+    "b",
+  );
+  // A crashed window's record may be adopted when nothing of ours exists.
+  assert.equal(
+    instances.chooseRestorable([foreignLive, foreignDead], { workspaceKey: "ws", windowId: "mine", windowAlive: aliveFor }).instanceId,
+    "d",
+  );
+});
+
+test("the stale-heartbeat janitor never touches a live other window's record", () => {
   const now = Date.parse("2026-01-01T00:10:00.000Z");
   const fresh = new Date(now - 5000).toISOString();
   const stale = new Date(now - 600000).toISOString();
-  const base = { owner: instances.OWNER_ID, workspaceKey: "ws" };
-  const liveOtherWindow = { ...base, instanceId: "a", windowId: "other", state: "running", heartbeatAt: fresh };
-  const dormantMine = { ...base, instanceId: "b", windowId: "mine", state: "dormant", heartbeatAt: fresh };
-  const dead = { ...base, instanceId: "c", windowId: "third", state: "running", heartbeatAt: stale };
-  assert.equal(instances.classifyRecord(liveOtherWindow, { now, windowId: "mine" }), "ignore");
-  assert.equal(instances.classifyRecord(dormantMine, { now, windowId: "mine" }), "adopt");
-  assert.equal(instances.classifyRecord(dead, { now, windowId: "mine" }), "reap");
-  assert.equal(instances.chooseRestorable([liveOtherWindow, dormantMine], { workspaceKey: "ws", windowId: "mine", now }).instanceId, "b");
+  const base = { owner: instances.OWNER_ID, workspaceKey: "ws", state: "running", heartbeatAt: stale };
+  const ownStale = { ...base, instanceId: "a", windowId: "mine", windowProcessId: 101 };
+  const foreignLiveStale = { ...base, instanceId: "b", windowId: "other", windowProcessId: 111 };
+  const foreignDeadStale = { ...base, instanceId: "c", windowId: "third", windowProcessId: 222 };
+
+  // This window's own stale record: the janitor may attempt a verified stop.
+  assert.equal(instances.janitorDecision(ownStale, { windowId: "mine", now }), "stop");
+  // A foreign window that is alive (proven) is never killed.
+  assert.equal(instances.janitorDecision(foreignLiveStale, { windowId: "mine", windowAlive: true, now }), "skip");
+  // Unknown liveness: do nothing.
+  assert.equal(instances.janitorDecision(foreignLiveStale, { windowId: "mine", windowAlive: null, now }), "skip");
+  // A provably dead foreign window may be cleaned up (stop still re-verifies the
+  // process identity before killing).
+  assert.equal(instances.janitorDecision(foreignDeadStale, { windowId: "mine", windowAlive: false, now }), "stop");
+  // A live heartbeat is never reaped, even for a dead window (reload race).
+  assert.equal(instances.janitorDecision({ ...foreignDeadStale, heartbeatAt: fresh }, { windowId: "mine", windowAlive: false, now }), "skip");
+  // A record already marked stale is left alone.
+  assert.equal(instances.janitorDecision({ ...foreignDeadStale, state: "stale" }, { windowId: "mine", windowAlive: false, now }), "skip");
 });
 
 // ------------------------------------------------------------------- shell
@@ -479,6 +701,50 @@ test("the shell separates the measured UI font from the editor font", () => {
   assert.ok(html.includes("18"), "the editor size must come from the editor setting");
 });
 
+test("the shell retracts the applied palette when theme sync is disabled", () => {
+  const html = renderShell({ ...shellOptions(), themeSyncEnabled: false });
+  // The clear command must be a real relay into the frame, not a no-op return.
+  assert.ok(html.includes("skill-studio/theme-clear"), "the shell must forward the clear message type");
+  assert.ok(html.includes("function clearTheme("), "the shell must define the clear relay");
+  assert.ok(html.includes("message.enabled === false"), "the shell must honour a host enabled:false message");
+  assert.ok(html.includes("let themeSyncEnabled = false;"), "the initial disabled state must be carried into the shell");
+  // Disabling stops the repaint observer from re-applying, and re-enabling restarts
+  // it before applying a fresh payload.
+  assert.ok(html.includes("function stopRepaintObserver("), "the repaint observer must be stoppable");
+  assert.ok(html.includes("stopRepaintObserver();"), "clearing must stop the repaint observer");
+  assert.ok(html.includes("startRepaintObserver();"), "re-enabling must restart live repaint pushes");
+  // One literal on both sides: the companion cannot import extension code, so the
+  // shared value is asserted rather than assumed.
+  const companion = fs.readFileSync(path.join(root, "dsh-companion", "client.js"), "utf8");
+  const clearLiteral = /CLEAR_TYPE = "([^"]+)"/u.exec(companion);
+  assert.ok(clearLiteral, "the companion must declare CLEAR_TYPE");
+  assert.equal(clearLiteral[1], sync.FRAME_MESSAGE.THEME_CLEAR);
+  assert.equal(sync.FRAME_MESSAGE.THEME_CLEAR, "skill-studio/theme-clear");
+  assert.equal(sync.FRAME_MESSAGE.THEME_RESET, undefined);
+  assert.ok(!companion.includes("theme-reset"), "the retired clear type must be gone from the companion");
+  assert.ok(!html.includes("theme-reset"), "the retired clear type must be gone from the shell");
+});
+
+test("the host sends the clear message when theme sync is disabled or inactive", () => {
+  const view = fs.readFileSync(path.join(root, "chat", "view.js"), "utf8");
+  assert.ok(view.includes("sendThemeDisabled("), "the host must have an explicit clear sender");
+  // enabled:false is the host->shell contract the shell honours.
+  assert.ok(/sendThemeDisabled\([\s\S]*?enabled: false/u.test(view), "the clear sender must post enabled:false");
+  // Both the disabled-by-setting and the fail-closed (inactive) paths go through it.
+  assert.ok(/if \(!this\.themeSyncEnabled\(\)\)[\s\S]{0,200}sendThemeDisabled/u.test(view));
+  assert.ok(/if \(!this\.themeSyncActive\(\)\)[\s\S]{0,300}sendThemeDisabled/u.test(view));
+});
+
+test("theme diagnostics expose the companion's complete state", () => {
+  const view = fs.readFileSync(path.join(root, "chat", "view.js"), "utf8");
+  // The companion reports dropped/refused/ok/clearError/typography; the host must
+  // merge the full message instead of keeping five fields.
+  assert.ok(/this\.themeState = \{\s*\.\.\./u.test(view), "the full companion state must be merged");
+  for (const field of ["dropped", "refused", "ok", "clearError", "typography", "bridgeState: this.themeState"]) {
+    assert.ok(view.includes(field), `diagnostics must expose the companion field "${field}"`);
+  }
+});
+
 // --------------------------------------------------------------- companion
 
 test("the shipped companion is a real DSH client bundle with the official API", () => {
@@ -512,8 +778,53 @@ test("the instance reaper verifies identity before stopping anything", () => {
   const reaper = fs.readFileSync(path.join(root, "resources", "reap-instance.ps1"), "utf8");
   assert.ok(reaper.includes("dormant"), "it must only stop a dormant record");
   assert.ok(reaper.includes("processCreationTime"), "it must verify the process creation time");
+  assert.ok(reaper.includes("executablePath"), "it must verify the executable path too");
+  assert.ok(reaper.includes("-not $record.processCreationTime"), "a record without a creation time must never be killed");
   assert.ok(reaper.includes("taskkill"), "it must stop the verified process tree");
   assert.ok(reaper.includes("state -ne 'dormant'"), "an adopted instance must be left alone");
+});
+
+test("every extension kill goes through the verified-stop policy", () => {
+  // `taskkill` must exist in exactly one JS module: the verified-stop module. The
+  // live-child stop in launcher.js calls the same helper, and the detached
+  // PowerShell reaper has its own identity guard (locked above).
+  const sources = [
+    "core.js",
+    "web.js",
+    "extension.js",
+    "diagnostics.js",
+    "chat/instances.js",
+    "chat/launcher.js",
+    "chat/shell.js",
+    "chat/view.js",
+    "chat/host.js",
+    "theme/sync.js",
+    "theme/commands.js",
+    "dsh-companion/index.js",
+    "dsh-companion/client.js",
+  ];
+  const withTaskkill = sources.filter((file) =>
+    fs.readFileSync(path.join(root, ...file.split("/")), "utf8").includes("taskkill"),
+  );
+  assert.deepEqual(withTaskkill, ["chat/instances.js"], "taskkill must live only in the verified-stop module");
+  for (const file of sources) {
+    const text = fs.readFileSync(path.join(root, ...file.split("/")), "utf8");
+    assert.ok(!/process\.kill\(/u.test(text), `${file} must not signal a PID directly`);
+  }
+  // The policy is the only kill gate the view uses.
+  const view = fs.readFileSync(path.join(root, "chat", "view.js"), "utf8");
+  assert.ok(view.includes("stopVerified("), "the view must stop recorded processes through stopVerified");
+  assert.ok(!/execFile\(/u.test(view), "the view must not spawn taskkill itself");
+});
+
+test("the Web entry registers restoreDshChat like its siblings", () => {
+  const core = fs.readFileSync(path.join(root, "core.js"), "utf8");
+  assert.ok(
+    /registerChatUnavailableCommands[\s\S]*?skillStudio\.restoreDshChat/u.test(core),
+    "the Web fallback must register skillStudio.restoreDshChat so the palette does not throw",
+  );
+  const webTest = fs.readFileSync(path.join(root, "test", "suite", "extension.test.js"), "utf8");
+  assert.ok(webTest.includes('"skillStudio.restoreDshChat"'), "the Web test command list must include restoreDshChat");
 });
 
 // ------------------------------------------------------------------ assets

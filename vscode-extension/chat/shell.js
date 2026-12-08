@@ -1,5 +1,7 @@
 "use strict";
 
+const { FRAME_MESSAGE } = require("../theme/sync.js");
+
 /**
  * Webview shell for DSH Chat — pure string composition, no `vscode` import.
  *
@@ -200,7 +202,10 @@ function renderShell(options) {
   const vscode = acquireVsCodeApi();
   // Everything the payload needs that a page cannot know comes from the host.
   const THEME = ${scriptLiteral(themeConfig)};
-  const themeSyncEnabled = ${scriptLiteral(themeSyncEnabled === true)};
+  let themeSyncEnabled = ${scriptLiteral(themeSyncEnabled === true)};
+  // Must equal the companion's CLEAR_TYPE literal; the companion cannot import
+  // extension code, so the two sides are kept in sync by the unit tests.
+  const THEME_CLEAR = "${FRAME_MESSAGE.THEME_CLEAR}";
   const FALLBACKS = ${scriptLiteral({
     light: { canvas: "#ffffff", surface: "#ffffff", foreground: "#1f1f1f", secondary: "#616161", border: "#d4d4d4", accent: "#0c8e7b" },
     dark: { canvas: "#1f1f1f", surface: "#252526", foreground: "#cccccc", secondary: "#9d9d9d", border: "#3c3c3c", accent: "#2fb39c" },
@@ -469,6 +474,28 @@ function renderShell(options) {
     return lastApplied;
   }
 
+  /**
+   * Retract the palette this shell applied.
+   *
+   * Disabling theme sync (or a compatibility failure) must remove the override
+   * layer the companion installed, otherwise VS Code's last colours stay behind
+   * until the instance restarts. The clear message travels through the same
+   * frame-origin/nonce relay as an apply message, and the repaint observer is
+   * stopped so no later mutation can re-apply a palette.
+   */
+  function clearTheme(reason) {
+    themeSyncEnabled = false;
+    stopRepaintObserver();
+    const sent = postToFrame({
+      type: THEME_CLEAR,
+      nonce: THEME.nonce || "",
+      parentOrigin: location.origin,
+    });
+    lastApplied = { reason: reason || "disabled", cleared: true, revision: revision, tokens: 0, sent: sent };
+    vscode.postMessage({ type: "${MESSAGE.THEME_APPLIED}", state: lastApplied });
+    return lastApplied;
+  }
+
   // ------------------------------------------------------------- wiring
 
   frame.addEventListener("load", () => {
@@ -486,20 +513,35 @@ function renderShell(options) {
 
   // A theme or font change repaints this document, which re-resolves every
   // --vscode-* value; observing the mutation is what turns that into a live push.
-  if (typeof MutationObserver === "function") {
-    let queued = null;
-    const observer = new MutationObserver(function () {
-      if (queued !== null) return;
-      queued = setTimeout(function () {
-        queued = null;
+  // The observer is stopped while theme sync is disabled so a later repaint cannot
+  // re-apply a palette the host asked to retract.
+  let repaintObserver = null;
+  let queuedRepaint = null;
+  function startRepaintObserver() {
+    if (repaintObserver !== null || typeof MutationObserver !== "function") return;
+    repaintObserver = new MutationObserver(function () {
+      if (queuedRepaint !== null) return;
+      queuedRepaint = setTimeout(function () {
+        queuedRepaint = null;
         applyTheme("repaint");
       }, 120);
     });
-    observer.observe(document.documentElement, {
+    repaintObserver.observe(document.documentElement, {
       attributes: true, attributeFilter: ["class", "style", "data-vscode-theme-kind"],
     });
-    observer.observe(document.body, { attributes: true, attributeFilter: ["class", "style"] });
+    repaintObserver.observe(document.body, { attributes: true, attributeFilter: ["class", "style"] });
   }
+  function stopRepaintObserver() {
+    if (queuedRepaint !== null) {
+      clearTimeout(queuedRepaint);
+      queuedRepaint = null;
+    }
+    if (repaintObserver !== null) {
+      repaintObserver.disconnect();
+      repaintObserver = null;
+    }
+  }
+  if (themeSyncEnabled) startRepaintObserver();
   // Also catch scheme and high-contrast flips, neither of which repaints a class.
   if (typeof matchMedia === "function") {
     const dark = matchMedia("(prefers-color-scheme: dark)");
@@ -521,12 +563,21 @@ function renderShell(options) {
 
     // ---- Host -> shell: live theme inputs (mostly the editor font settings).
     if (message.type === "${MESSAGE.THEME}") {
-      if (message.enabled === false) return;
+      if (message.enabled === false) {
+        // The host withdrew theme sync (setting disabled, compatibility failure or
+        // a missing companion). Retract the palette it applied, and stop observing
+        // repaints so nothing re-applies it. A later enabled:true re-applies a
+        // fresh payload.
+        clearTheme(message.reason || "host-disabled");
+        return;
+      }
+      themeSyncEnabled = true;
       if (typeof message.editorFontFamily === "string") editorFont.family = message.editorFontFamily;
       if (Number.isFinite(message.editorFontSizePx)) editorFont.sizePx = message.editorFontSizePx;
       if (typeof message.editorFontWeight === "string") editorFont.weight = message.editorFontWeight;
       if (Number.isFinite(message.editorLineHeight)) editorFont.lineHeight = message.editorLineHeight;
       if (message.extraTokens && typeof message.extraTokens === "object") extraTokens = message.extraTokens;
+      startRepaintObserver();
       applyTheme("host-request");
       return;
     }

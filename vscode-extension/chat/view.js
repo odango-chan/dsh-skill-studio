@@ -37,7 +37,13 @@ const vscode = require("vscode");
 
 const { createNonce } = require("../diagnostics.js");
 const { MESSAGE, renderShell } = require("./shell.js");
-const { DshHostProcess, buildDshWebArgs, buildSpawnArgs, findLauncher } = require("./launcher.js");
+const {
+  DshHostProcess,
+  buildDshWebArgs,
+  buildSpawnArgs,
+  findLauncher,
+  resolveAutoStartCommand,
+} = require("./launcher.js");
 const {
   HEARTBEAT_INTERVAL_MS,
   InstanceRegistry,
@@ -45,9 +51,12 @@ const {
   chooseRestorable,
   commandFingerprint,
   createInstanceId,
+  dshCompatibility,
+  janitorDecision,
   launchSecretKey,
+  probeProcessAlive,
   probeWindowsProcess,
-  processMatches,
+  stopVerified,
   verifyInstance,
   workspaceKey,
 } = require("./instances.js");
@@ -63,8 +72,6 @@ const RECORD_SCHEMA = 1;
 const MANAGED_PROFILE = "skillstudio";
 /** Profile used as the template when a managed home has no profile yet. */
 const MANAGED_PROFILE_TEMPLATE = "web";
-/** DSH versions this build was verified against; anything else fails closed for theme sync. */
-const SUPPORTED_DSH_SERIES = "0.2.2";
 /** Theme payload schema this build speaks. */
 const THEME_PAYLOAD_SCHEMA = "1.0";
 
@@ -341,7 +348,12 @@ class DshChatView {
    */
   async reapplyShellForSettings(reason) {
     if (!this.webview) return { reloaded: false, reason: "no-view" };
-    if (!this.themeSyncEnabled()) return { reloaded: false, reason: "disabled" };
+    if (!this.themeSyncEnabled()) {
+      // Disabling theme sync must retract the applied palette, not keep the last
+      // VS Code colours until the instance restarts.
+      this.sendThemeDisabled("disabled-by-setting");
+      return { reloaded: false, reason: "disabled" };
+    }
     const acknowledged = await this.pushTheme({ expectAck: true });
     if (!acknowledged) {
       const html = this.renderShellHtml();
@@ -370,6 +382,23 @@ class DshChatView {
   }
 
   /**
+   * Tell the shell that theme sync is not allowed, so it must retract the palette
+   * it applied through the companion instead of leaving VS Code's last colours
+   * behind. The shell forwards the clear command into the frame under the same
+   * origin/nonce discipline as an apply message.
+   */
+  sendThemeDisabled(reason) {
+    this.patch({
+      themeSyncEnabled: this.themeSyncEnabled(),
+      themeSyncActive: false,
+      themeSyncReason: reason,
+      themeCompatibility: this.compat,
+    });
+    this.postMessage({ type: MESSAGE.THEME, enabled: false, reason });
+    this.log("themeSync.clear", { reason, compatibility: this.compat });
+  }
+
+  /**
    * Push the appearance configuration for the current payload.
    *
    * @param {{ expectAck?: boolean }} [options]
@@ -378,19 +407,17 @@ class DshChatView {
   pushTheme(options = {}) {
     if (!this.webview) return Promise.resolve(false);
     if (!this.themeSyncEnabled()) {
-      this.patch({ themeSyncEnabled: false, themeSyncActive: false });
+      this.sendThemeDisabled("disabled-by-setting");
       return Promise.resolve(false);
     }
     // Fail closed: without a supported DSH version and a deployed companion there
-    // is no receiver, so nothing is posted and no success is claimed.
+    // is no receiver, so the applied palette (if any) is retracted instead of
+    // leaving a stale one behind, and no success is claimed.
     if (!this.themeSyncActive()) {
-      this.patch({
-        themeSyncEnabled: true,
-        themeSyncActive: false,
-        themeCompatibility: this.compat,
-        themeSyncReason: this.themeSyncStatus().reason,
-      });
-      this.log("themeSync.inactive", { reason: this.themeSyncStatus().reason, compatibility: this.compat });
+      const reason = this.themeSyncStatus().reason;
+      this.patch({ themeCompatibility: this.compat });
+      this.sendThemeDisabled(reason);
+      this.log("themeSync.inactive", { reason, compatibility: this.compat });
       return Promise.resolve(false);
     }
     this.patch({
@@ -498,20 +525,25 @@ class DshChatView {
       case MESSAGE.THEME_STATE:
         // The companion reported what it actually applied through the official
         // theme service. This is the only state that may be called "official".
+        // Keep the FULL state (dropped/refused/ok/clearError/typography included):
+        // dropping those fields hid real failures from diagnostics.
         this.themeState = {
+          ...(message && typeof message === "object" ? message : {}),
           strategy: message.strategy ?? "unknown",
           applied: message.applied ?? 0,
-          dark: message.dark ?? null,
           revision: message.revision ?? 0,
-          error: message.error ?? null,
+          error: message.error ?? message.clearError ?? null,
         };
+        delete this.themeState.type;
         this.log("themeSync.bridge.state", this.themeState);
         this.patch({
           themeStrategy: this.themeState.strategy,
           themeApplied: this.themeState.applied,
-          themeFrameDark: this.themeState.dark,
-          themeFrameError: this.themeState.error,
+          themeFrameDark: this.themeState.dark ?? null,
+          themeFrameError: this.themeState.error ?? null,
           themeRevision: this.themeState.revision,
+          themeDropped: this.themeState.dropped ?? 0,
+          themeRefused: this.themeState.refused ?? null,
         });
         return;
       case MESSAGE.THEME_BRIDGE_READY:
@@ -685,6 +717,24 @@ class DshChatView {
     return null;
   }
 
+  /**
+   * Record the theme-compatibility verdict for one DSH version.
+   *
+   * Used both by the fresh-start probe and by the restore path, which re-validates
+   * the version persisted in the instance record: theme sync must not silently go
+   * dead just because the extension host was reloaded.
+   */
+  applyDshCompatibility(compat) {
+    this.dshVersion = compat.dshVersion;
+    this.compat = compat;
+    this.patch({ dshVersion: this.dshVersion, themeCompatibility: this.compat });
+    if (!compat.ok) {
+      this.log("themeSync.compatibility.fail-closed", this.compat);
+      if (this.webview) this.sendThemeDisabled(compat.reason);
+    }
+    return compat;
+  }
+
   /** Read the installed DSH version through the CLI, once per session. */
   async detectDshVersion(launcher) {
     if (this.dshVersion !== null) return this.dshVersion;
@@ -723,18 +773,32 @@ class DshChatView {
     });
     const match = /(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/u.exec(result);
     this.dshVersion = match ? match[1] : null;
-    const supported = typeof this.dshVersion === "string" && this.dshVersion.startsWith(SUPPORTED_DSH_SERIES);
-    this.compat = {
-      ok: supported,
-      reason: supported ? "supported" : this.dshVersion === null ? "dsh-version-unknown" : `unsupported-dsh:${this.dshVersion}`,
-      dshVersion: this.dshVersion,
-      supportedSeries: SUPPORTED_DSH_SERIES,
-    };
-    this.patch({ dshVersion: this.dshVersion, themeCompatibility: this.compat });
-    if (!supported) {
-      this.log("themeSync.compatibility.fail-closed", this.compat);
-    }
+    this.applyDshCompatibility(dshCompatibility(this.dshVersion, { source: "probe" }));
     return this.dshVersion;
+  }
+
+  /**
+   * Re-validate theme compatibility for a restored instance.
+   *
+   * `this.compat` starts as "not-checked" and only a fresh start used to probe it,
+   * so after an extension-host reload theme sync silently went dead. The instance
+   * record persists the DSH version; re-validating it (or probing once when the
+   * record predates the field) keeps the live sync active, and still fails closed
+   * for an unsupported or unknown DSH.
+   */
+  async ensureRestoredCompatibility(record) {
+    if (typeof record.dshVersion === "string" && record.dshVersion !== "") {
+      return this.applyDshCompatibility(dshCompatibility(record.dshVersion, { source: "instance-record" }));
+    }
+    // The record predates the persisted version (or the probe failed then): probe
+    // the machine launcher once. This only probes `--version`; it never spawns a
+    // configured/workspace-provided command.
+    const launcher = findLauncher({ platform: process.platform, env: process.env });
+    if (launcher) {
+      await this.detectDshVersion(launcher);
+      return this.compat;
+    }
+    return this.applyDshCompatibility(dshCompatibility(null, { source: "instance-record" }));
   }
 
   /** Store one instance's launch URL in SecretStorage (never on disk, never logged). */
@@ -791,14 +855,40 @@ class DshChatView {
     }
     const overrideCommand = String(configuration.get("autoStartCommand") ?? "").trim();
     const timeoutMs = Number(configuration.get("autoStartTimeoutMs") ?? 0) || AUTOSTART_BOOT_TIMEOUT_MS;
-    const launcher = overrideCommand !== ""
-      ? { command: overrideCommand, args: [], label: "configured" }
+    // Workspace-trust gate. The setting is contributed with `"scope": "machine"`,
+    // so a cloned repository's `.vscode/settings.json` can never set it; this gate
+    // is the second barrier for a machine/user setting that still applies while the
+    // workspace is opened in Restricted Mode. Never spawn a configured executable
+    // for an untrusted workspace: report an actionable error instead, and leave the
+    // rest of the view (shell, retry, diagnostics) working.
+    const resolved = resolveAutoStartCommand({
+      configured: overrideCommand,
+      trusted: vscode.workspace.isTrusted,
+      platform: process.platform,
+    });
+    if (resolved.refusedReason !== null) {
+      this.log("dshChat.autostart.refused", {
+        reason: resolved.refusedReason,
+        configured: overrideCommand !== "",
+        isTrusted: vscode.workspace.isTrusted,
+      });
+      throw new Error(
+        "The workspace is in Restricted Mode, so the configured `skillStudio.dshChat.autoStartCommand` launcher was not started. " +
+          "Trust the workspace, or configure that machine-scoped launcher in your user settings, then retry.",
+      );
+    }
+    const launcher = resolved.command !== null
+      ? { command: resolved.command, args: [], label: "configured" }
       : findLauncher({ platform: process.platform, env: process.env });
     if (!launcher) {
       throw new Error(
         "No DSH launcher was found. Install DSH Desktop, or put `dsh` on PATH, and retry.",
       );
     }
+    // A fresh start after a failed restore may be running a launcher this host has
+    // not probed yet (the restored record's version was rejected). Re-probe rather
+    // than caching a stale "unsupported" verdict for the whole session.
+    if (this.compat.ok !== true) this.dshVersion = null;
     await this.detectDshVersion(launcher);
 
     const directory = this.instanceDirectory(instanceId);
@@ -900,24 +990,31 @@ class DshChatView {
   }
 
   /** Adopt this window's own instance after a Chat reopen or extension-host reload. */
-  async restoreOwnedHost({ configuration }) {
-    const records = this.registry.list().filter(
-      (record) =>
-        record &&
-        record.workspaceKey === this.workspaceKey &&
-        // Only this window's instance, or a dormant one whose window is gone. A
-        // live instance owned by another window is never stolen.
-        (record.windowId === this.windowId || record.state === "dormant" || record.state === "exited"),
-    );
+  async restoreOwnedHost() {
+    // Ownership is scoped to this window (its own record survives an extension-host
+    // reload) or, for a foreign record, to a provably dead owning window process.
+    // Liveness of another window is established from its recorded extension-host
+    // PID; an unknown answer counts as live, so nothing is stolen or killed.
+    const records = this.registry.list();
+    const windowAlive = new Map();
+    for (const record of records) {
+      if (!record || record.owner !== OWNER_ID) continue;
+      if (record.windowId === this.windowId) continue;
+      const pid = record.windowProcessId;
+      if (!Number.isInteger(pid) || windowAlive.has(pid)) continue;
+      windowAlive.set(pid, await probeProcessAlive(pid));
+    }
     const chosen = chooseRestorable(records, {
       workspaceKey: this.workspaceKey,
       windowId: this.windowId,
+      windowAlive: (record) =>
+        record.windowId === this.windowId ? true : windowAlive.get(record.windowProcessId) ?? null,
     });
     if (!chosen) return null;
     const launchUrl = await this.readLaunchUrl(chosen.instanceId);
     if (!launchUrl) {
       this.log("dshChat.instance.restore.no-secret", { instanceId: chosen.instanceId });
-      this.reapRecord(chosen, "no-launch-token");
+      await this.stopRecord(chosen, "no-launch-token");
       return null;
     }
     const verified = await verifyInstance(chosen, {
@@ -933,9 +1030,10 @@ class DshChatView {
     });
     if (!verified.ok) {
       this.log("dshChat.instance.restore.failed", { instanceId: chosen.instanceId, reason: verified.reason });
-      if (verified.reason === "process-gone" || verified.reason.includes("redeem-failed") || verified.reason === "launch-token-rejected") {
-        this.reapRecord(chosen, verified.reason);
-      }
+      // The verified-stop policy decides what may happen: a gone process is only
+      // forgotten, a token failure on a proven identity may be stopped, and a
+      // recycled PID / unreadable probe is never killed.
+      await this.stopRecord(chosen, verified.reason);
       return null;
     }
     this.log("dshChat.instance.restored", { instanceId: chosen.instanceId, authority: chosen.authority });
@@ -948,6 +1046,10 @@ class DshChatView {
       this.lastShellHtml = this.renderShellHtml();
       if (this.webview) this.webview.html = this.lastShellHtml;
     }
+    // Re-validate the DSH version persisted with the record: theme sync must stay
+    // active after an extension-host reload, and still fail closed when the
+    // recorded version is unsupported or unknown.
+    await this.ensureRestoredCompatibility(chosen);
     this.instance = {
       instanceId: chosen.instanceId,
       directory: chosen.directory ?? this.instanceDirectory(chosen.instanceId),
@@ -962,6 +1064,7 @@ class DshChatView {
       windowProcessId: process.pid,
       authority: verified.host.authority,
       port: verified.host.port,
+      dshVersion: this.dshVersion,
     }) ?? chosen;
     this.ownsHost = true;
     this.startHeartbeat();
@@ -970,42 +1073,57 @@ class DshChatView {
       dshInstanceHome: chosen.dshHome,
       dshInstanceRestored: true,
       dshChatThemeBridge: Boolean(this.companionPatchPath(chosen.instanceId)),
+      themeCompatibility: this.compat,
     });
     return verified.host;
   }
 
   /**
-   * Stop and forget one verified-owned record. Never called for a process whose
-   * identity was not proven by this extension's record.
+   * Stop and forget one recorded instance under the verified-stop policy.
+   *
+   * The identity is re-probed first: only a process proven to be this record's own
+   * process may be killed; one that is already gone just loses its record/secret;
+   * a recycled PID is marked stale, and an unreadable probe is left untouched, so
+   * no unrelated process (including a user-started DSH) can ever be force-killed.
    */
-  reapRecord(record, reason) {
-    this.log("dshChat.instance.reap", { instanceId: record.instanceId, reason });
-    try {
-      if (Number.isInteger(record.pid)) {
-        const { execFile } = require("node:child_process");
-        execFile("taskkill", ["/pid", String(record.pid), "/T", "/F"], { windowsHide: true }, () => {});
-      }
-    } catch {
-      // the process may already be gone
-    }
-    this.registry.remove(record.instanceId);
-    void this.forgetLaunchUrl(record.instanceId);
+  async stopRecord(record, reason) {
+    const result = await stopVerified(record, {
+      probeProcess: probeWindowsProcess,
+      removeRecord: (target) => this.registry.remove(target.instanceId),
+      forgetSecret: (instanceId) => this.forgetLaunchUrl(instanceId),
+      markStale: (target, decision) =>
+        this.registry.touch(target.instanceId, {
+          state: "stale",
+          staleReason: decision.reason,
+          staleAt: new Date().toISOString(),
+        }),
+      log: (event, data) => this.log(event, data),
+    });
+    this.log("dshChat.instance.reap", { instanceId: record.instanceId, reason, ...result });
+    return result;
   }
 
-  /** Reap dormant records of windows that are gone. */
-  reapStaleInstances() {
+  /**
+   * Reap stale records this window owns, or records whose owning window process is
+   * provably dead. A live other window's record is never touched, and unknown
+   * liveness (or a missing window PID) means "do nothing".
+   */
+  async reapStaleInstances() {
     for (const record of this.registry.list()) {
-      if (!record || record.instanceId === (this.record ? this.record.instanceId : null)) continue;
-      const heartbeat = Date.parse(String(record.heartbeatAt ?? record.startedAt ?? ""));
-      const stale = !Number.isFinite(heartbeat) || Date.now() - heartbeat > 90_000;
-      if (!stale) continue;
-      this.log("dshChat.instance.stale", { instanceId: record.instanceId, state: record.state });
-      if (record.state === "dormant" || record.state === "running") {
-        this.reapRecord(record, "stale-heartbeat");
-      } else {
-        this.registry.remove(record.instanceId);
-        void this.forgetLaunchUrl(record.instanceId);
+      if (!record || (this.record && record.instanceId === this.record.instanceId)) continue;
+      let windowAlive = null;
+      if (record.windowId !== this.windowId && Number.isInteger(record.windowProcessId)) {
+        windowAlive = await probeProcessAlive(record.windowProcessId);
       }
+      const decision = janitorDecision(record, { windowId: this.windowId, windowAlive });
+      if (decision !== "stop") continue;
+      this.log("dshChat.instance.stale", {
+        instanceId: record.instanceId,
+        state: record.state,
+        windowId: record.windowId,
+        windowAlive,
+      });
+      await this.stopRecord(record, "stale-heartbeat");
     }
   }
 
@@ -1083,7 +1201,7 @@ class DshChatView {
     this.lastError = null;
     this.postState({ status: "connecting", label: "正在连接本机 DSH…" });
     this.log("dshChat.connect.started", { reason, force });
-    this.reapStaleInstances();
+    await this.reapStaleInstances();
 
     const configuration = vscode.workspace.getConfiguration("skillStudio.dshChat");
 
@@ -1110,7 +1228,7 @@ class DshChatView {
     // reload). Ownership is verified before anything is adopted.
     if (!force || true) {
       try {
-        hostInfo = await this.restoreOwnedHost({ configuration });
+        hostInfo = await this.restoreOwnedHost();
       } catch (error) {
         this.log("dshChat.connect.restore-failed", { error: String(error && error.message ? error.message : error) });
       }
@@ -1195,27 +1313,31 @@ class DshChatView {
   /** Stop the DSH host this extension started, if any. */
   async stopOwnHost() {
     let result = await this.launchedHost.stop();
+    let stopAction = null;
     // A restored instance has no live DshHostProcess in this extension host, so
     // "never-started" does not mean "nothing to stop": stop the recorded process
-    // only after re-verifying its identity (PID + creation time).
+    // only under the verified-stop policy. A recycled PID is left marked stale
+    // instead of killed.
     if (result.reason === "never-started" && this.record) {
-      const matched = await processMatches(this.record, { probeProcess: probeWindowsProcess });
-      if (matched) {
-        await new Promise((resolve) => {
-          const { execFile } = require("node:child_process");
-          execFile("taskkill", ["/pid", String(this.record.pid), "/T", "/F"], { windowsHide: true }, () => resolve());
-        });
-        result = { stopped: true, reason: "stopped-verified" };
-      } else {
-        result = { stopped: false, reason: "process-gone" };
-      }
+      const stop = await this.stopRecord(this.record, "stop-command");
+      stopAction = stop.action;
+      result = {
+        stopped: stop.killed || stop.cleaned,
+        reason: stop.action === "kill" ? "stopped-verified" : stop.action === "cleanup" ? "process-gone" : "identity-unverified",
+        status: stop.status,
+      };
     }
     this.stopHeartbeat();
     this.log("dshChat.host.stop", result);
     if (this.record) {
-      this.registry.touch(this.record.instanceId, { state: "stopped" });
-      this.registry.remove(this.record.instanceId);
-      await this.forgetLaunchUrl(this.record.instanceId);
+      if (stopAction !== "leave") {
+        // Either this extension host owned the live child (its exact handle was
+        // stopped above) or the record only describes a process proven gone.
+        this.registry.remove(this.record.instanceId);
+        await this.forgetLaunchUrl(this.record.instanceId);
+      }
+      // On "leave" the record was marked stale and kept: the PID could not be
+      // proven to be ours, so nothing about that process may be touched.
       this.record = null;
     }
     this.patch({ dshChatHostPid: null, dshInstanceId: null });
@@ -1295,10 +1417,22 @@ class DshChatView {
       ownsHost: this.ownsHost,
       themeSync: {
         enabled: this.themeSyncEnabled(),
+        active: this.themeSyncActive(),
+        reason: this.themeSyncStatus().reason,
         followFontSize: this.followFontSize(),
         channel: this.themeState.strategy,
         applied: this.themeState.applied,
         revision: this.themeState.revision,
+        dark: this.themeState.dark ?? null,
+        tokens: this.themeState.tokens ?? null,
+        // The companion reports the full shape (dropped/refused/ok/clearError/
+        // typography); diagnostics must expose it instead of hiding failures.
+        dropped: this.themeState.dropped ?? 0,
+        refused: this.themeState.refused ?? null,
+        ok: this.themeState.ok ?? null,
+        error: this.themeState.error ?? null,
+        clearError: this.themeState.clearError ?? null,
+        typography: this.themeState.typography ?? null,
         bridgeDeployed: this.companionPatchPath() !== null,
         bridgeState: this.themeState,
         compatibility: this.compat,

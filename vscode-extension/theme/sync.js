@@ -44,7 +44,12 @@ const THEME_KIND = Object.freeze({
 /** Message types between the Webview shell and the frame theme companion. */
 const FRAME_MESSAGE = Object.freeze({
   THEME: "skill-studio/theme",
-  THEME_RESET: "skill-studio/theme-reset",
+  /**
+   * Remove the override layer the companion installed. This must stay identical
+   * to the companion's `CLEAR_TYPE` (the companion cannot import extension code);
+   * a manifest/unit assertion keeps the two literals from drifting apart.
+   */
+  THEME_CLEAR: "skill-studio/theme-clear",
   THEME_STATE: "skill-studio/theme-state",
   BRIDGE_READY: "skill-studio/theme-bridge-ready",
 });

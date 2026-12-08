@@ -11,7 +11,10 @@
 #     re-verified below, and only then is that exact process tree stopped.
 #
 # Identity is never "the PID alone": the creation time recorded when the process
-# was started must still match, so a recycled PID is refused.
+# was started must still match, so a recycled PID is refused. The executable path
+# is checked too, and a record that does not carry both facts is never killed —
+# it is only forgotten. This mirrors `stopVerified` in `chat/instances.js`, which
+# is the single verified-stop policy for the extension's own kill paths.
 param(
   [Parameter(Mandatory = $true)][string]$RecordFile,
   [int]$WaitSeconds = 20
@@ -45,9 +48,28 @@ if (-not $process) {
   Remove-Item -LiteralPath $RecordFile -Force
   exit 0
 }
+
+# A recycled PID is never killed: the recorded creation time must still match.
+if (-not $record.processCreationTime) {
+  Remove-Item -LiteralPath $RecordFile -Force
+  exit 0
+}
 $creationTime = $process.CreationDate.ToUniversalTime().ToString('o')
-if ($record.processCreationTime -and $creationTime -ne $record.processCreationTime) {
+if ($creationTime -ne $record.processCreationTime) {
   # A different process now owns this PID. Never stop it; just forget the record.
+  Remove-Item -LiteralPath $RecordFile -Force
+  exit 0
+}
+
+# The executable path is the second identity fact. A record without it cannot be
+# proven, so it is forgotten instead of killed.
+if (-not $record.executablePath -or -not $process.ExecutablePath) {
+  Remove-Item -LiteralPath $RecordFile -Force
+  exit 0
+}
+$recordPath = ([string]$record.executablePath).Replace('/', '\').ToLowerInvariant()
+$processPath = ([string]$process.ExecutablePath).Replace('/', '\').ToLowerInvariant()
+if ($recordPath -ne $processPath) {
   Remove-Item -LiteralPath $RecordFile -Force
   exit 0
 }

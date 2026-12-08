@@ -27,10 +27,12 @@
  * model configuration.
  */
 
-const { spawn, execFile } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+
+const { killProcessTree } = require("./instances.js");
 
 /** Marker env var that identifies a DSH host this extension started. */
 const OWNER_ENV = "DSH_SKILL_STUDIO_OWNER";
@@ -193,6 +195,40 @@ function findLauncher(options = {}) {
     if (resolved) return resolved;
   }
   return null;
+}
+
+/**
+ * Resolve the optional `skillStudio.dshChat.autoStartCommand` override.
+ *
+ * The setting is contributed with `"scope": "machine"`, so a workspace cannot set
+ * it through `.vscode/settings.json`. The workspace-trust gate is a second,
+ * independent barrier: a machine/user setting still applies in a workspace that
+ * is opened in Restricted Mode, and spawning an executable at the workspace's
+ * request while the workspace is untrusted is exactly what the trust model
+ * forbids. Restricted Mode therefore refuses the override with an actionable
+ * reason instead of running it; the default launcher (a machine installation, not
+ * a workspace file) is still resolved when no override is configured.
+ *
+ * Pure so it is unit-testable without `vscode`: `trusted` is
+ * `vscode.workspace.isTrusted`, and any answer other than an explicit `true`
+ * fails closed.
+ *
+ * @param {{
+ *   configured?: unknown,
+ *   trusted?: boolean,
+ *   platform?: NodeJS.Platform,
+ * }} [options]
+ * @returns {{ command: string | null, source: "configured" | "default", refusedReason: string | null }}
+ */
+function resolveAutoStartCommand(options = {}) {
+  const configured = typeof options.configured === "string" ? options.configured.trim() : "";
+  if (configured === "") {
+    return { command: null, source: "default", refusedReason: null };
+  }
+  if (options.trusted !== true) {
+    return { command: null, source: "configured", refusedReason: "workspace-restricted" };
+  }
+  return { command: configured, source: "configured", refusedReason: null };
 }
 
 /**
@@ -432,8 +468,9 @@ class DshHostProcess {
    * Stop the child this instance started.
    *
    * A child that already exited is not signalled again. On Windows the launcher
-   * is a `cmd.exe` wrapper, so the process tree is killed by pid with `taskkill
-   * /T`; otherwise `SIGTERM` is sent. Only ever called for an owned child.
+   * is a `cmd.exe` wrapper, so the process tree is stopped through the shared
+   * process-tree kill helper; otherwise `SIGTERM` is sent. Only ever called for an
+   * owned child, whose live `ChildProcess` handle is the identity.
    *
    * @param {{ gracefulMs?: number, killTree?: (pid: number) => Promise<void> }} [options]
    * @returns {Promise<{ stopped: boolean, reason: string }>}
@@ -450,9 +487,11 @@ class DshHostProcess {
     this.log("dshHost.stop", { pid: pid ?? null });
 
     if (this.platform === "win32" && typeof pid === "number") {
-      await new Promise((resolve) => {
-        execFile("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true }, () => resolve());
-      });
+      // The live ChildProcess handle identifies the process exactly, so no PID
+      // reuse is possible here; the shared process-tree helper keeps the one kill
+      // primitive in `instances.js` (`stopVerified` applies the identity policy to
+      // recorded PIDs).
+      await killProcessTree(pid);
     } else {
       try {
         child.kill("SIGTERM");
@@ -509,5 +548,6 @@ module.exports = {
   findLauncher,
   parseLaunchLine,
   quoteForCmd,
+  resolveAutoStartCommand,
   resolveLauncher,
 };
