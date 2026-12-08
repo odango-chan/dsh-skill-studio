@@ -3,17 +3,17 @@
 /**
  * Local DSH launcher (Node extension host only).
  *
- * The extension can start its own DSH Web host so the user never has to open the
- * DSH Desktop app first. Three rules drive the design, and they were each
- * established by inspecting the real Windows installation rather than assumed:
+ * The extension starts its own DSH Web host so the user never has to open the DSH
+ * Desktop app first, and it starts a **separate** host for every VS Code window.
+ * Three rules drive the design, each established against the real installation:
  *
- *  1. **A running host always wins.** DSH Desktop and a terminal `dsh web` both
- *     bind a loopback port; discovery finds them by their authentication
- *     fingerprint and the launcher is never reached. The extension never starts a
- *     second host beside a live one.
- *  2. **Only the process this extension started is ever stopped.** The child is
- *     tracked by PID *and* by a per-instance marker environment variable; a host
- *     the user started fails that check and is left alone.
+ *  1. **Only an instance this extension started is ever used.** A DSH the user
+ *     runs (Desktop, `dsh web`, another app, another window) is never discovered,
+ *     adopted, themed or stopped. See `instances.js` for the ownership proof.
+ *  2. **The instance is isolated by `DSH_HOME`.** Each instance gets its own
+ *     home, so sessions, storages, plugins and logs cannot collide with the
+ *     user's own DSH. The user's credential document and model configuration are
+ *     supplied per-process through `--patch` overlays, read-only.
  *  3. **The launch URL is the credential.** `dsh web` prints exactly one line,
  *     `dsh web: http://127.0.0.1:<port>/?token=<token>`, and that `?token=` is
  *     redeemed for the signed browser-session cookie. The launcher parses that
@@ -21,9 +21,10 @@
  *     that the installed CLI does not document.
  *
  * `dsh web --help` on the installed 0.2.2-rc.5 documents `--host`, `--no-open`,
- * `--port`, `--public-url`, `--trusted-host`, `--tls-cert` and `--tls-key`; this
- * module passes only `--no-open` and `--port 0`, so no undocumented flag can
- * break a future upgrade.
+ * `--port`, `--public-url`, `--trusted-host`, `--tls-cert` and `--tls-key`; the
+ * launcher additionally passes `--host 127.0.0.1` so the listener can never be a
+ * LAN interface, and `--patch` overlays for the theme companion and the user's
+ * model configuration.
  */
 
 const { spawn, execFile } = require("node:child_process");
@@ -39,28 +40,29 @@ const OWNER_VALUE = "skill-studio-vscode";
 /** The one line `dsh web` prints on a successful boot. */
 const LAUNCH_LINE = /^\s*dsh web:\s*(https?:\/\/\S+)\s*$/u;
 
-const DEFAULT_ARGS = Object.freeze(["web", "--no-open", "--port", "0"]);
-
 /** How long to wait for the launch line after spawn. */
 const DEFAULT_TIMEOUT_MS = 45000;
 
 /**
  * Build the argument list for a DSH Web host this extension starts.
  *
- * Two constraints, both from observing the installed CLI rather than assuming:
+ * Every flag used here is documented by `dsh --help` / `dsh web --help` on the
+ * installed 0.2.2-rc.5:
  *
- *  - `dsh web` is shorthand for `dsh --profile web`. Once `--profile` is present
- *    the app arguments follow the launcher flags directly; passing a trailing
- *    `web` is rejected with "too many arguments".
- *  - The theme bridge companion is loaded through `--patch`, a per-process
- *    user-layer overlay. That is what lets the embedded DSH client receive the
- *    VS Code appearance through the official `ctx.theme` service without writing
- *    anything into the DSH profile or touching DSH core files.
+ *  - `--profile <name>`: a profile under `$DSH_HOME/profiles`.
+ *  - `--from-default-profile <template>`: create that profile from a shipped
+ *    template. Used only when the instance home has no profile yet.
+ *  - `--patch <path>` (repeatable): a per-process user-layer overlay. This is how
+ *    the theme companion and the user's own model configuration are applied
+ *    without writing anything into the DSH profile.
+ *  - `--no-open`, `--port 0`: no browser, an OS-assigned port so instances never
+ *    collide.
  *
  * @param {{
- *   patchPath?: string | null,
+ *   patchPaths?: string[],
  *   profile?: string,
  *   port?: number,
+ *   fromDefaultProfile?: string | null,
  *   extraArgs?: string[],
  * }} [options]
  * @returns {string[]}
@@ -69,13 +71,17 @@ function buildDshWebArgs(options = {}) {
   const profile = typeof options.profile === "string" && options.profile !== "" ? options.profile : "web";
   const port = Number.isInteger(options.port) ? options.port : 0;
   const args = [`--profile`, profile];
-  if (typeof options.patchPath === "string" && options.patchPath !== "") {
-    args.push("--patch", options.patchPath);
+  if (typeof options.fromDefaultProfile === "string" && options.fromDefaultProfile !== "") {
+    args.push("--from-default-profile", options.fromDefaultProfile);
+  }
+  for (const patchPath of options.patchPaths ?? []) {
+    if (typeof patchPath === "string" && patchPath !== "") args.push("--patch", patchPath);
   }
   // `--no-open` is documented and keeps the boot from stealing focus and opening
-  // a browser window; `--port 0` asks the OS for a free port so two instances
-  // never collide.
-  args.push("--no-open", "--port", String(port));
+  // a browser window; `--host 127.0.0.1` pins the listener to loopback so the
+  // managed instance is never reachable from the LAN; `--port 0` asks the OS for a
+  // free port so two instances never collide.
+  args.push("--host", "127.0.0.1", "--no-open", "--port", String(port));
   for (const extra of options.extraArgs ?? []) args.push(String(extra));
   return args;
 }
@@ -90,19 +96,25 @@ function buildDshWebArgs(options = {}) {
  * @param {{ platform?: NodeJS.Platform, env?: NodeJS.ProcessEnv, home?: string }} [options]
  * @returns {Array<{ command: string, args: string[], label: string }>}
  */
+/** Platform-correct path API: a win32 path must be parsed as win32 even on a POSIX test host. */
+function pathApiFor(platform) {
+  return platform === "win32" ? path.win32 : path.posix;
+}
+
 function dshLauncherCandidates(options = {}) {
   const platform = options.platform ?? process.platform;
+  const pathApi = pathApiFor(platform);
   const env = options.env ?? process.env;
   const home = options.home ?? os.homedir();
   const candidates = [];
 
-  const localAppData = env.LOCALAPPDATA ?? path.join(home, "AppData", "Local");
+  const localAppData = env.LOCALAPPDATA ?? pathApi.join(home, "AppData", "Local");
   const programFiles = env.ProgramFiles ?? "C:\\Program Files";
 
   if (platform === "win32") {
     // The DSH Desktop installation ships the only launcher that is guaranteed to
     // match the installed version.
-    const desktopCli = path.join(
+    const desktopCli = pathApi.join(
       localAppData,
       "Programs",
       "DeepSeek Harness",
@@ -115,11 +127,11 @@ function dshLauncherCandidates(options = {}) {
     candidates.push({ command: desktopCli, args: [], label: "dsh-desktop-cli" });
     candidates.push({ command: "dsh.cmd", args: [], label: "dsh-on-path" });
     candidates.push({ command: "dsh", args: [], label: "dsh-on-path" });
-    const npmGlobal = path.join(env.APPDATA ?? path.join(home, "AppData", "Roaming"), "npm", "dsh.cmd");
+    const npmGlobal = pathApi.join(env.APPDATA ?? pathApi.join(home, "AppData", "Roaming"), "npm", "dsh.cmd");
     candidates.push({ command: npmGlobal, args: [], label: "dsh-npm-global" });
   } else {
     candidates.push({ command: "dsh", args: [], label: "dsh-on-path" });
-    candidates.push({ command: path.join(programFiles, "dsh", "dsh"), args: [], label: "dsh-program-files" });
+    candidates.push({ command: pathApi.join(programFiles, "dsh", "dsh"), args: [], label: "dsh-program-files" });
   }
 
   return candidates;
@@ -137,6 +149,8 @@ function dshLauncherCandidates(options = {}) {
  * @returns {{ command: string, args: string[], label: string } | null}
  */
 function resolveLauncher(candidate, options = {}) {
+  const platform = options.platform ?? process.platform;
+  const pathApi = pathApiFor(platform);
   const exists = options.exists ?? ((file) => {
     try {
       return fs.statSync(file).isFile();
@@ -144,24 +158,24 @@ function resolveLauncher(candidate, options = {}) {
       return false;
     }
   });
-  const absolute = path.isAbsolute(candidate.command);
+  const absolute = pathApi.isAbsolute(candidate.command);
   if (absolute) return exists(candidate.command) ? candidate : null;
   // A bare name is resolved by the shell at spawn time. Verify it is on PATH so
   // the reported failure names the real problem ("DSH is not installed") instead
   // of an ENOENT from `spawn`.
   const env = options.env ?? process.env;
   const pathValue = env.PATH ?? env.Path ?? "";
-  const separator = path.delimiter;
-  const extensions = process.platform === "win32"
+  const separator = pathApi.delimiter;
+  const extensions = platform === "win32"
     ? (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean)
     : [""];
   const dirs = pathValue.split(separator).filter(Boolean);
   for (const dir of dirs) {
     for (const extension of extensions) {
-      const file = path.join(dir, candidate.command + (candidate.command.endsWith(extension.toLowerCase()) ? "" : extension));
+      const file = pathApi.join(dir, candidate.command + (extension !== "" && candidate.command.endsWith(extension.toLowerCase()) ? "" : extension));
       if (exists(file)) return { ...candidate, command: file };
     }
-    const direct = path.join(dir, candidate.command);
+    const direct = pathApi.join(dir, candidate.command);
     if (exists(direct)) return { ...candidate, command: direct };
   }
   return null;
@@ -175,7 +189,7 @@ function resolveLauncher(candidate, options = {}) {
  */
 function findLauncher(options = {}) {
   for (const candidate of dshLauncherCandidates(options)) {
-    const resolved = resolveLauncher(candidate, { env: options.env, exists: options.exists });
+    const resolved = resolveLauncher(candidate, { platform: options.platform, env: options.env, exists: options.exists });
     if (resolved) return resolved;
   }
   return null;
@@ -236,7 +250,7 @@ function quoteForCmd(value) {
  * @param {{ platform?: NodeJS.Platform }} [options]
  * @returns {{ file: string, args: string[], windowsVerbatimArguments: boolean }}
  */
-function buildSpawnArgs(launcher, extraArgs = DEFAULT_ARGS, options = {}) {
+function buildSpawnArgs(launcher, extraArgs = [], options = {}) {
   const platform = options.platform ?? process.platform;
   const args = [...launcher.args, ...extraArgs];
   if (platform !== "win32") {
@@ -291,10 +305,18 @@ class DshHostProcess {
   /**
    * Start a DSH Web host and resolve once it printed its launch URL.
    *
+   * The child is bound to one instance home: `DSH_HOME` is overridden so its
+   * sessions, storages, plugin tree and logs can never collide with the user's
+   * own DSH, while the user's credential document and model configuration are
+   * supplied read-only through loader overlays.
+   *
    * @param {{
    *   launcher?: { command: string, args: string[], label: string } | null,
    *   args?: string[],
    *   timeoutMs?: number,
+   *   dshHome?: string | null,
+   *   instanceId?: string | null,
+   *   cwd?: string,
    * }} [options]
    * @returns {Promise<{ url: string, port: number, token: string, pid: number, launcher: string }>}
    */
@@ -303,11 +325,10 @@ class DshHostProcess {
     const launcher = options.launcher ?? findLauncher({ platform: this.platform, env: this.env });
     if (!launcher) {
       throw new Error(
-        "No DSH launcher was found. Install DSH Desktop, or put `dsh` on PATH, and retry. " +
-          "You can also set skillStudio.dshChat.autoStartCommand to the launcher's absolute path.",
+        "No DSH launcher was found. Install DSH Desktop, or put `dsh` on PATH, and retry.",
       );
     }
-    const args = Array.isArray(options.args) && options.args.length > 0 ? options.args : DEFAULT_ARGS;
+    const args = Array.isArray(options.args) && options.args.length > 0 ? options.args : [];
     const timeoutMs = Number.isFinite(options.timeoutMs) ? options.timeoutMs : DEFAULT_TIMEOUT_MS;
     const spawnArgs = buildSpawnArgs(launcher, args, { platform: this.platform });
 
@@ -317,14 +338,36 @@ class DshHostProcess {
     this.startedAt = new Date().toISOString();
     this.log("dshHost.spawn", { launcher: launcher.label, command: launcher.command, args });
 
-    const child = this.spawnProcess(spawnArgs.file, spawnArgs.args, {
-      cwd: os.homedir(),
-      env: { ...this.env, [OWNER_ENV]: this.ownerMarker },
-      windowsVerbatimArguments: spawnArgs.windowsVerbatimArguments,
-      windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    const childEnv = { ...this.env, [OWNER_ENV]: this.ownerMarker };
+    if (typeof options.dshHome === "string" && options.dshHome !== "") childEnv.DSH_HOME = options.dshHome;
+    if (typeof options.instanceId === "string" && options.instanceId !== "") childEnv.DSH_SKILL_STUDIO_INSTANCE = options.instanceId;
+    let child;
+    try {
+      child = this.spawnProcess(spawnArgs.file, spawnArgs.args, {
+        cwd: typeof options.cwd === "string" && options.cwd !== "" ? options.cwd : os.homedir(),
+        env: childEnv,
+        windowsVerbatimArguments: spawnArgs.windowsVerbatimArguments,
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (error) {
+      // A spawn failure is otherwise a bare "spawn EINVAL"; name the exact launch
+      // shape so the user's diagnostic is actionable.
+      const detail = {
+        file: spawnArgs.file,
+        args: spawnArgs.args.map((value) => String(value).slice(0, 300)),
+        windowsVerbatimArguments: spawnArgs.windowsVerbatimArguments,
+        cwd: options.cwd ?? os.homedir(),
+        envKeys: Object.keys(childEnv).filter((key) => key.startsWith("DSH_") || key === "PATH" || key === "ComSpec"),
+        message: error && error.message ? error.message : String(error),
+        code: error && error.code ? error.code : null,
+      };
+      this.log("dshHost.spawn-failed", detail);
+      throw new Error(`could not start the DSH launcher: ${detail.message} ${JSON.stringify(detail)}`);
+    }
     this.child = child;
+    this.dshHome = childEnv.DSH_HOME ?? null;
+    this.instanceId = childEnv.DSH_SKILL_STUDIO_INSTANCE ?? null;
 
     return await new Promise((resolve, reject) => {
       let settled = false;
@@ -444,6 +487,9 @@ class DshHostProcess {
       pid: this.child?.pid ?? null,
       startedAt: this.startedAt,
       launchPort: this.launch?.port ?? null,
+      dshHome: this.dshHome ?? null,
+      instanceId: this.instanceId ?? null,
+      ownerMarker: this.ownerMarker,
       exit: this.exited,
       lastStdout: this.stdout.trim().slice(-800),
       lastStderr: this.stderr.trim().slice(-800),
@@ -451,25 +497,7 @@ class DshHostProcess {
   }
 }
 
-/**
- * Decide whether a discovered host belongs to this extension.
- *
- * Discovery learns the host's port, not its pid, so ownership is proven by the
- * child this instance tracks: the port it printed must match the port discovery
- * sees. Anything else — including DSH Desktop — is the user's and is never
- * stopped.
- *
- * @param {{ launch: { port: number } | null, running: boolean }} state
- * @param {{ port: number } | null} discovered
- * @returns {boolean}
- */
-function isOwnedInstance(state, discovered) {
-  if (!state.running || !state.launch || !discovered) return false;
-  return state.launch.port === discovered.port;
-}
-
 module.exports = {
-  DEFAULT_ARGS,
   DEFAULT_TIMEOUT_MS,
   LAUNCH_LINE,
   OWNER_ENV,
@@ -479,7 +507,6 @@ module.exports = {
   buildSpawnArgs,
   dshLauncherCandidates,
   findLauncher,
-  isOwnedInstance,
   parseLaunchLine,
   quoteForCmd,
   resolveLauncher,

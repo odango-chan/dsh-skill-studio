@@ -1,0 +1,22 @@
+[
+  {
+    "n": "no secret, non-browser client",
+    "status": 403,
+    "body": "adapter access denied"
+  },
+  {
+    "n": "forged fetch metadata without the secret",
+    "status": 403,
+    "body": "adapter access denied"
+  },
+  {
+    "n": "cross-site with a foreign origin",
+    "status": 403,
+    "body": "adapter access denied"
+  },
+  {
+    "n": "status endpoint",
+    "status": 200,
+    "body": "{\"ok\":true,\"status\":200,\"error\":null,\"upstream\":\"127.0.0.1:58099\",\"source\":\"launch-token\",\"adapter\":\"dsh-chat\",\"stats\":{\"startedAt\":\"2026-12-08T04:13:48.080Z\",\"requests\":42,\"assets\":8,\"apiRequests\":32"
+  }
+]

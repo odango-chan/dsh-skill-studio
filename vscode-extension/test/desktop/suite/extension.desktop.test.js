@@ -1,7 +1,8 @@
 "use strict";
 
 const assert = require("node:assert");
-const http = require("node:http");
+const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const vscode = require("vscode");
 
@@ -42,6 +43,7 @@ suite("SKILL Studio on VS Code Desktop", () => {
       "skillStudio.showDiagnostics",
       "skillStudio.retryView",
       "skillStudio.openDshChat",
+      "skillStudio.restoreDshChat",
       "skillStudio.reconnectDshChat",
       "skillStudio.openDshChatInBrowser",
       "skillStudio.dshChatDiagnostics",
@@ -105,29 +107,13 @@ suite("SKILL Studio on VS Code Desktop", () => {
     );
   });
 
-  test("the DSH host will be discovered and authenticated", async () => {
-    const found = await host.discoverDshHost();
-    if (!found) {
-      // A machine without a running DSH is a valid environment: the view then
-      // shows its documented "DSH not found" state instead of a blank frame.
-      const report = await vscode.commands.executeCommand("skillStudio.dshChatDiagnostics");
-      assert.equal(report.connected, false, JSON.stringify(report));
-      return;
-    }
-    assert.equal(typeof found.port, "number");
-    assert.equal(found.authority, `127.0.0.1:${found.port}`);
-    assert.ok(found.cookie.startsWith("dsh-auth-"));
-    const index = await host.request(`http://${found.authority}/`, { headers: { cookie: found.cookie } });
-    assert.equal(index.status, 200);
-    assert.ok(index.body.includes("__DSH_BOOT__"), "The discovered host must serve the DSH Web UI.");
-  });
-
-  test("opens the DSH Chat view and reaches a real, frame-loading state", async () => {
+  test("the DSH Chat view starts or restores this window's managed instance", async () => {
     const result = await vscode.commands.executeCommand("skillStudio.openDshChat");
     assert.ok(result, JSON.stringify(result));
 
     if (!result.baseUrl) {
-      // No DSH on this machine: the view must report that instead of spinning.
+      // A machine without a DSH installation is a valid environment: the view
+      // must report that explicitly instead of spinning.
       assert.ok(result.view, JSON.stringify(result));
       assert.equal(result.view.connected, false);
       assert.ok(String(result.view.lastError || "").length > 0, "A missing DSH must produce an explicit error.");
@@ -144,9 +130,23 @@ suite("SKILL Studio on VS Code Desktop", () => {
     assert.equal(snapshot.dshChatFrameLoaded, true, JSON.stringify(snapshot));
     assert.equal(snapshot.dshChatLastError, null, JSON.stringify(snapshot));
     assert.ok(snapshot.dshChatViewResolved, JSON.stringify(snapshot));
+    // The instance must be recorded with a verifiable identity, not just a PID.
+    const report = await vscode.commands.executeCommand("skillStudio.dshChatDiagnostics");
+    assert.ok(report.instance, "the managed instance must be recorded");
+    assert.equal(report.instance.owner, "odango-chan.skill-studio");
+    assert.ok(report.instance.processCreationTime, "the instance identity must include the process creation time");
+    assert.ok(report.instance.commandFingerprint, "the instance identity must include the command fingerprint");
+    assert.ok(report.instance.workspaceKey, "the instance identity must include the workspace");
+    assert.ok(String(report.instance.authority).startsWith("127.0.0.1:"));
+    assert.ok(fs.existsSync(report.instance.dshHome), "the managed instance must have its own isolated DSH_HOME");
+    assert.notEqual(
+      path.resolve(report.instance.dshHome),
+      path.resolve(process.env.DSH_HOME || path.join(os.homedir(), ".dsh")),
+      "the managed instance must not share the user's DSH_HOME",
+    );
   });
 
-  test("reconnect keeps the same DSH upstream and mints a fresh adapter", async () => {
+  test("reconnect re-adopts the same managed instance instead of duplicating it", async () => {
     const before = await vscode.commands.executeCommand("skillStudio.dshChatDiagnostics");
     const after = await vscode.commands.executeCommand("skillStudio.reconnectDshChat");
     assert.ok(after, JSON.stringify(after));
@@ -155,7 +155,8 @@ suite("SKILL Studio on VS Code Desktop", () => {
       return;
     }
     assert.equal(after.view.connected, true, JSON.stringify(after.view));
-    assert.equal(after.view.upstream, before.upstream, "Reconnect must attach to the same DSH host.");
+    assert.equal(after.view.upstream, before.upstream, "Reconnect must keep the same instance.");
+    assert.equal(after.view.instance.instanceId, before.instance.instanceId, "Reconnect must not create a second instance.");
   });
 
   test("the Webview shell only frames the loopback adapter", () => {
@@ -163,25 +164,5 @@ suite("SKILL Studio on VS Code Desktop", () => {
     assert.ok(shell.includes("frame-src http://127.0.0.1:*"));
     assert.ok(!/frame-src\s+\*/u.test(shell));
     assert.ok(shell.includes(`"${MESSAGE.SHELL_READY}"`));
-  });
-});
-
-/**
- * A plain local HTTP server is not a DSH host. Its presence must not confuse the
- * fingerprint check that decides which loopback port the adapter attaches to.
- */
-suite("DSH Chat host fingerprint", () => {
-  test("a non-DSH loopback listener is not adopted", async () => {
-    const server = http.createServer((request, response) => {
-      response.writeHead(200, { "content-type": "text/plain" });
-      response.end("not dsh");
-    });
-    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    try {
-      const probe = await host.probeDshPort(server.address().port, { secret: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" });
-      assert.equal(probe, null);
-    } finally {
-      server.close();
-    }
   });
 });

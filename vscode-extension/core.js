@@ -164,7 +164,7 @@ class SkillStudioViewProvider {
   </div>
   <p>SKILL Studio is open in this VS Code workspace.</p>
   <p><strong>Chat:</strong> the DSH Chat lives in the right Secondary Side Bar. Run <strong>SKILL Studio: Open DSH Chat</strong>
-  (default <code>Ctrl+Alt+D</code>) and the extension reuses a running local DSH or starts one for you.</p>
+  (default <code>Ctrl+Alt+D</code>) and the extension starts one isolated DSH instance for this window.</p>
   <p><strong>Theme:</strong> this extension contributes the <em>SKILL Studio Light</em> and <em>SKILL Studio Dark</em>
   color themes, the <em>SKILL Studio File Icons</em> icon theme, and matching Markdown preview styles.
   It never changes your current theme on its own — pick them in <em>Preferences: Color Theme</em>.</p>
@@ -448,6 +448,16 @@ function registerChatCommands(context, chat, log, output) {
     vscode.commands.registerCommand("skillStudio.openDshChat", async () => {
       await revealChat();
       const result = await chat.connect({ reason: "command" });
+      return { ...(result ?? {}), view: await chat.diagnostics() };
+    }),
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand("skillStudio.restoreDshChat", async () => {
+      await revealChat();
+      // Restore first: an instance this window still owns is adopted, and only a
+      // missing or unverifiable one is replaced.
+      const result = await chat.connect({ reason: "restore", force: true });
       return { ...(result ?? {}), view: await chat.diagnostics() };
     }),
   );

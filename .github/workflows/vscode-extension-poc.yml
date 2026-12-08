@@ -6,13 +6,17 @@ on:
       - 'vscode-extension/**'
       - 'docs/poc/vscode-dsh-chat.md'
       - 'docs/poc/vscode-extension-poc.md'
+      - 'docs/poc/vscode-unified-studio.md'
+      - 'docs/evidence/vscode/**'
       - '.github/workflows/vscode-extension-poc.yml'
   push:
     branches:
       - feat/vscode-extension-poc
       - feat-vscode-dsh-chat
+      - feat-unified-studio-suite
     paths:
       - 'vscode-extension/**'
+      - 'docs/poc/vscode-unified-studio.md'
       - 'docs/poc/vscode-dsh-chat.md'
       - 'docs/poc/vscode-extension-poc.md'
       - '.github/workflows/vscode-extension-poc.yml'
@@ -43,7 +47,7 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Build Desktop and Web bundles and verify the manifest
         run: npm run build && npm run check
-      - name: Unit tests for the DSH Chat host adapter (plain Node, no DSH needed)
+      - name: Unit tests (transport, appearance, payload, launcher, instances, assets)
         run: npm run test:unit
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
@@ -55,16 +59,35 @@ jobs:
         run: xvfb-run -a npm run test:desktop
       - name: Package VSIX
         run: npm run package:vsix
-      - name: Verify the VSIX ships both entries and the DSH Chat surfaces
+      - name: Verify the VSIX ships one user-facing surface, the companion and the reaper
         run: |
           set -e
           vsix=$(ls skill-studio-*.vsix | head -n 1)
           unzip -l "$vsix" > vsix-contents.txt
           cat vsix-contents.txt
-          grep -q 'extension/dist/node/extension.js' vsix-contents.txt || { echo 'Missing Node main entry in VSIX'; exit 1; }
-          grep -q 'extension/dist/web/extension.js' vsix-contents.txt || { echo 'Missing Web browser entry in VSIX'; exit 1; }
-          grep -q 'extension/resources/skill-studio.svg' vsix-contents.txt || { echo 'Missing Activity Bar icon in VSIX'; exit 1; }
-          grep -q 'extension/resources/dsh-chat.svg' vsix-contents.txt || { echo 'Missing DSH Chat icon in VSIX'; exit 1; }
+          require() { grep -q "extension/$1" vsix-contents.txt || { echo "Missing $1 in VSIX"; exit 1; }; }
+          # Both entries (Desktop Node + Web browser) and the Activity Bar icon.
+          require 'dist/node/extension.js'
+          require 'dist/web/extension.js'
+          require 'resources/skill-studio.svg'
+          require 'resources/dsh-chat.svg'
+          # The single theme asset source: both colour themes, the icon theme,
+          # the Markdown preview style.
+          require 'themes/skill-studio-light-color-theme.json'
+          require 'themes/skill-studio-dark-color-theme.json'
+          require 'themes/skill-studio-file-icon-theme.json'
+          require 'themes/skill-studio-markdown-preview.css'
+          # The per-instance DSH theme companion is deployed from these files.
+          require 'dsh-companion/client.js'
+          require 'dsh-companion/index.js'
+          require 'dsh-companion/package.json'
+          require 'dsh-companion/cordis.patch.yml'
+          # The reaper that stops a closed window's own instance.
+          require 'resources/reap-instance.ps1'
+          # The retired DOM-injection helpers must never ship again.
+          if grep -q 'chat/inject.js\|theme/agent.js' vsix-contents.txt; then
+            echo 'Retired appearance-injection modules are in the VSIX'; exit 1
+          fi
       - name: Upload VSIX
         uses: actions/upload-artifact@v4
         with:

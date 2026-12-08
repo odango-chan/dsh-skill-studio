@@ -1,8 +1,19 @@
 node_modules/
 dist/
 .vscode-test-web/
+.vscode-test/
 *.vsix
 *.pem
 *.key
-.vscode-test/
 package-lock.json
+
+# Windows GUI acceptance scratch (the driver is committed, its isolated profile,
+# workspace copies, generated registry and screenshots are not)
+test/gui/user-data/
+test/gui/extensions/
+test/gui/workspace/
+test/gui/workspace-two/
+test/gui/evidence/
+test/gui/vscode.pid
+test/gui/*.log
+

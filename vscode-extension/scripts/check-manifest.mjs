@@ -72,6 +72,7 @@ const COMMANDS = [
   "skillStudio.showDiagnostics",
   "skillStudio.retryView",
   "skillStudio.openDshChat",
+  "skillStudio.restoreDshChat",
   "skillStudio.reconnectDshChat",
   "skillStudio.restartDsh",
   "skillStudio.startDsh",
@@ -193,25 +194,31 @@ if (!viewTitle.some((item) => item.when === "view == skillStudio.dshChat")) {
   fail('The DSH Chat view needs a "view/title" menu entry scoped to view == skillStudio.dshChat.');
 }
 
-// The launcher, the theme modules and the injected-script modules must be in the
-// bundle too: a Node bundle that lost them would still render a frame that never
-// starts a host and never follows VS Code.
+// The launcher, the instance manager and the theme modules must be in the bundle
+// too: a Node bundle that lost them would still render a frame that never starts
+// its own host and never follows VS Code.
 const NODE_MODULE_MARKERS = [
-  "browser-session",
   "dsh-auth-",
   "__DSH_BOOT__",
-  "discoverDshHost",
   "dsh web:",
-  "overrideTokens",
-  "dsh-content-font-size",
+  "themeKind",
   "--dsw-alias-bg-base",
+  // Ownership and isolation: the extension must run its own isolated instance per
+  // window and prove ownership before adopting one.
+  "DSH_SKILL_STUDIO_OWNER",
+  "DSH_SKILL_STUDIO_INSTANCE",
+  "processCreationTime",
+  "commandFingerprint",
+  "from-default-profile",
+  "credentials-local",
+  "reap-instance.ps1",
   // The adapter's access boundary: browser-set fetch metadata plus the per-start
   // header secret. A bundle that lost either would proxy unauthenticated clients.
   "sec-fetch-site",
   "x-skill-studio-adapter",
   "skill-studio/theme",
-  // The theme bridge companion must be referenced by the launcher argument
-  // builder; a bundle without it auto-starts a host with no official theme path.
+  // The theme payload contract and the companion deployment.
+  "schemaVersion",
   "cordis.patch.yml",
 ];
 
@@ -309,6 +316,40 @@ for (const forbidden of ["setFontSize(", "setFontFamily("]) {
 // check that keeps a non-embedded page inert.
 if (!companionClient.includes("window.parent !== window")) {
   fail("The companion client must require a real ancestor frame, not just event.source === window.parent.");
+}
+// The companion must validate the payload contract (schema, source, revision,
+// known fields) and must be able to restore DSH's native theme on dispose.
+for (const marker of ["SCHEMA_VERSION", "stale-revision", "schemaVersion", "clearFonts", "theme-bridge-ready"]) {
+  if (!companionClient.includes(marker)) fail(`The companion client must validate the payload contract (missing "${marker}").`);
+}
+// Its package version is the deployment version the extension checks before using
+// it; the two are shipped together, so they must not drift.
+const companionManifest = JSON.parse(await readFile(resolve(root, "dsh-companion/package.json"), "utf8"));
+if (companionManifest.version !== manifest.version) {
+  fail(
+    `The companion version ${companionManifest.version} must equal the extension version ${manifest.version}; ` +
+      "the extension fails closed when they differ.",
+  );
+}
+
+// Appearance must come from the official DSH theme service only. No DOM/CSS
+// injection into the DSH document is allowed, so the bundle must not carry the
+// retired injection helpers.
+for (const forbidden of ["injectFrameHtml", "data-skill-studio-boot", "discoverDshHost", "__dshSkillStudioThemeAgent"]) {
+  if (nodeBundle.includes(forbidden)) {
+    fail(`The Node bundle still references the retired appearance path "${forbidden}".`);
+  }
+}
+
+// The reaper that cleans up a closed window's own instance ships as a resource
+// (scripts/ is excluded from the VSIX) and must not be ignored.
+await access(resolve(root, "resources/reap-instance.ps1")).catch(() => fail("The instance reaper resources/reap-instance.ps1 is missing."));
+if (ignoreRulesText.split(/\r?\n/u).some((line) => /^resources\/(?:\*\*|\*|reap-instance\.ps1)$/u.test(line.trim()))) {
+  fail(".vscodeignore must not exclude resources/reap-instance.ps1.");
+}
+const reaperSource = await readFile(resolve(root, "resources/reap-instance.ps1"), "utf8");
+for (const marker of ["dormant", "processCreationTime", "taskkill"]) {
+  if (!reaperSource.includes(marker)) fail(`The instance reaper is missing its "${marker}" guard.`);
 }
 
 const ignoreRules = await readFile(resolve(root, ".vscodeignore"), "utf8");

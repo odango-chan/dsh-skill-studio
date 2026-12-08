@@ -1,5 +1,11 @@
 # DSH Chat in the VS Code Secondary Side Bar
 
+> **Superseded for current behaviour.** This is the 0.2.0 transport round. The current architecture
+> (0.4.0: one VSIX, per-window managed DSH instances, proof of ownership, the DSH theme companion deployed
+> per instance and the official theme service) is documented in
+> [`vscode-unified-studio.md`](./vscode-unified-studio.md). This file is kept as history; it describes the
+> adapter/authentication design that the current round still relies on.
+
 Status: **IMPLEMENTED / VERIFIED on Windows 11 + VS Code Desktop**
 Extension version: `0.2.0` · DSH `0.2.2-rc.5` (`3f85d88`) · VS Code `1.149.0` (x64)
 

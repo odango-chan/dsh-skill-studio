@@ -1,360 +1,339 @@
 {
-	"name": "skill-studio",
-	"displayName": "SKILL Studio",
-	"description": "SKILL Studio for VS Code: the SKILL Studio theme and file icons, the real DeepSeek Harness Chat in the right Secondary Side Bar, and automatic local DSH startup.",
-	"publisher": "odango-chan",
-	"version": "0.3.0",
-	"engines": {
-		"vscode": "^1.91.0"
-	},
-	"categories": [
-		"Themes",
-		"Other"
-	],
-	"keywords": [
-		"skill-studio",
-		"theme",
-		"light-theme",
-		"dark-theme",
-		"file-icons",
-		"deepseek",
-		"harness",
-		"chat"
-	],
-	"capabilities": {
-		"untrustedWorkspaces": {
-			"supported": true
-		},
-		"virtualWorkspaces": {
-			"supported": true
-		}
-	},
-	"main": "./dist/node/extension.js",
-	"browser": "./dist/web/extension.js",
-	"activationEvents": [
-		"onCommand:skillStudio.open",
-		"onCommand:skillStudio.status",
-		"onCommand:skillStudio.showDiagnostics",
-		"onCommand:skillStudio.retryView",
-		"onCommand:skillStudio.openDshChat",
-		"onCommand:skillStudio.reconnectDshChat",
-		"onCommand:skillStudio.restartDsh",
-		"onCommand:skillStudio.startDsh",
-		"onCommand:skillStudio.stopDsh",
-		"onCommand:skillStudio.openDshChatInBrowser",
-		"onCommand:skillStudio.dshChatDiagnostics",
-		"onCommand:skillStudio.showDshChatDiagnostics",
-		"onCommand:skillStudio.applySkillStudioThemeLight",
-		"onCommand:skillStudio.applySkillStudioThemeDark",
-		"onCommand:skillStudio.applySkillStudioFileIcons",
-		"onView:skillStudio.welcome",
-		"onView:skillStudio.dshChat",
-		"onCommand:skillStudio.showThemeSyncDiagnostics"
-	],
-	"contributes": {
-		"themes": [
-			{
-				"id": "SKILL Studio Light",
-				"label": "SKILL Studio Light",
-				"uiTheme": "vs",
-				"path": "./themes/skill-studio-light-color-theme.json"
-			},
-			{
-				"id": "SKILL Studio Dark",
-				"label": "SKILL Studio Dark",
-				"uiTheme": "vs-dark",
-				"path": "./themes/skill-studio-dark-color-theme.json"
-			}
-		],
-		"iconThemes": [
-			{
-				"id": "skill-studio-file-icons",
-				"label": "SKILL Studio File Icons",
-				"path": "./themes/skill-studio-file-icon-theme.json"
-			}
-		],
-		"markdown.previewStyles": [
-			"./themes/skill-studio-markdown-preview.css"
-		],
-		"commands": [
-			{
-				"command": "skillStudio.openDshChat",
-				"title": "Open DSH Chat",
-				"category": "SKILL Studio"
-			},
-			{
-				"command": "skillStudio.reconnectDshChat",
-				"title": "Reconnect DSH Chat",
-				"category": "SKILL Studio"
-			},
-			{
-				"command": "skillStudio.restartDsh",
-				"title": "Restart the DSH Instance Started by This Extension",
-				"category": "SKILL Studio"
-			},
-			{
-				"command": "skillStudio.startDsh",
-				"title": "Start Local DSH",
-				"category": "SKILL Studio"
-			},
-			{
-				"command": "skillStudio.stopDsh",
-				"title": "Stop the DSH Instance Started by This Extension",
-				"category": "SKILL Studio"
-			},
-			{
-				"command": "skillStudio.openDshChatInBrowser",
-				"title": "Open DSH in Browser",
-				"category": "SKILL Studio"
-			},
-			{
-				"command": "skillStudio.dshChatDiagnostics",
-				"title": "Show DSH Chat Diagnostics",
-				"category": "SKILL Studio"
-			},
-			{
-				"command": "skillStudio.showDshChatDiagnostics",
-				"title": "Show DSH Chat Diagnostics (view)",
-				"category": "SKILL Studio"
-			},
-			{
-				"command": "skillStudio.open",
-				"title": "Open SKILL Studio",
-				"category": "SKILL Studio"
-			},
-			{
-				"command": "skillStudio.status",
-				"title": "Check Status",
-				"category": "SKILL Studio"
-			},
-			{
-				"command": "skillStudio.showDiagnostics",
-				"title": "Show Diagnostics",
-				"category": "SKILL Studio"
-			},
-			{
-				"command": "skillStudio.retryView",
-				"title": "Retry View",
-				"category": "SKILL Studio"
-			},
-			{
-				"command": "skillStudio.applySkillStudioThemeLight",
-				"title": "Apply SKILL Studio Light Theme",
-				"category": "SKILL Studio"
-			},
-			{
-				"command": "skillStudio.applySkillStudioThemeDark",
-				"title": "Apply SKILL Studio Dark Theme",
-				"category": "SKILL Studio"
-			},
-			{
-				"command": "skillStudio.applySkillStudioFileIcons",
-				"title": "Apply SKILL Studio File Icons",
-				"category": "SKILL Studio"
-			},
-			{
-				"command": "skillStudio.showThemeSyncDiagnostics",
-				"title": "Show Theme Sync Diagnostics",
-				"category": "SKILL Studio"
-			}
-		],
-		"keybindings": [
-			{
-				"command": "skillStudio.openDshChat",
-				"key": "ctrl+alt+d",
-				"mac": "cmd+alt+d",
-				"when": "!terminalFocus"
-			}
-		],
-		"menus": {
-			"commandPalette": [
-				{
-					"command": "skillStudio.openDshChat",
-					"when": "true"
-				},
-				{
-					"command": "skillStudio.restartDsh",
-					"when": "true"
-				},
-				{
-					"command": "skillStudio.stopDsh",
-					"when": "true"
-				}
-			],
-			"view/title": [
-				{
-					"command": "skillStudio.reconnectDshChat",
-					"when": "view == skillStudio.dshChat",
-					"group": "navigation@1"
-				},
-				{
-					"command": "skillStudio.openDshChatInBrowser",
-					"when": "view == skillStudio.dshChat",
-					"group": "navigation@2"
-				},
-				{
-					"command": "skillStudio.dshChatDiagnostics",
-					"when": "view == skillStudio.dshChat",
-					"group": "navigation@3"
-				}
-			]
-		},
-		"viewsContainers": {
-			"activitybar": [
-				{
-					"id": "skillStudio",
-					"title": "SKILL Studio",
-					"icon": "resources/skill-studio.svg"
-				}
-			],
-			"secondarySidebar": [
-				{
-					"id": "skillStudioDshChat",
-					"title": "DSH Chat",
-					"icon": "resources/dsh-chat.svg"
-				}
-			]
-		},
-		"views": {
-			"skillStudio": [
-				{
-					"type": "webview",
-					"id": "skillStudio.welcome",
-					"name": "Welcome"
-				}
-			],
-			"skillStudioDshChat": [
-				{
-					"type": "webview",
-					"id": "skillStudio.dshChat",
-					"name": "DSH Chat",
-					"icon": "resources/dsh-chat.svg",
-					"contextualTitle": "DeepSeek Harness"
-				}
-			]
-		},
-		"configuration": {
-			"title": "SKILL Studio",
-			"properties": {
-				"skillStudio.dshChat.serverUrl": {
-					"type": "string",
-					"default": "",
-					"markdownDescription": "Optional launch URL printed by `dsh web` (`http://127.0.0.1:<port>/?token=…`). Leave empty to detect a running local DSH host automatically, including the DSH Desktop app on an OS-assigned port."
-				},
-				"skillStudio.dshChat.adapterPort": {
-					"type": "number",
-					"default": 0,
-					"minimum": 0,
-					"maximum": 65535,
-					"markdownDescription": "Preferred loopback port for the local DSH connection bridge. `0` picks a free port. A taken port silently falls back to a free one."
-				},
-				"skillStudio.dshChat.autoStart": {
-					"type": "boolean",
-					"default": true,
-					"markdownDescription": "Start a local DSH Web host when no running instance is found. A DSH that the user started (DSH Desktop, or `dsh web` in a terminal) is always reused instead of starting another one."
-				},
-				"skillStudio.dshChat.autoStartCommand": {
-					"type": "string",
-					"default": "",
-					"markdownDescription": "Command that starts a DSH Web host, used only when `#skillStudio.dshChat.autoStart#` is enabled and no running host was found. Leave empty to detect the installed DSH launcher. The command must behave like `dsh web --no-open --port 0` and print the launch URL on stdout."
-				},
-				"skillStudio.dshChat.autoStartArgs": {
-					"type": "array",
-					"items": {
-						"type": "string"
-					},
-					"default": [],
-					"markdownDescription": "Optional extra arguments appended after the built-in DSH launcher arguments. Leave empty in normal use: the extension builds the documented dsh --profile web --patch <companion> --no-open --port 0 form itself, which is what loads the theme bridge. When non-empty, these arguments replace the built-in ones, so a custom launcher must include the theme-bridge --patch itself if it wants official theme sync."
-				},
-				"skillStudio.dshChat.autoStartTimeoutMs": {
-					"type": "number",
-					"default": 45000,
-					"minimum": 5000,
-					"maximum": 180000,
-					"markdownDescription": "How long to wait for an auto-started DSH Web host to print its launch URL."
-				},
-				"skillStudio.dshChat.stopOnExit": {
-					"type": "boolean",
-					"default": true,
-					"markdownDescription": "Stop the DSH host that this extension started when VS Code exits. A DSH the user started is never stopped."
-				},
-				"skillStudio.themeSync.enabled": {
-					"type": "boolean",
-					"default": true,
-					"markdownDescription": "Make the embedded DSH Chat follow the active VS Code color theme, the UI font and the editor code font. Turn off to keep the DSH Chat on its own appearance settings."
-				},
-				"skillStudio.themeSync.followFontSize": {
-					"type": "boolean",
-					"default": true,
-					"markdownDescription": "Map the VS Code UI and editor font sizes onto the DSH Chat text and code sizes while theme sync is enabled."
-				},
-				"skillStudio.themeSync.extraTokens": {
-					"type": "object",
-					"default": {},
-					"additionalProperties": {
-						"type": "object",
-						"properties": {
-							"light": {
-								"type": "string"
-							},
-							"dark": {
-								"type": "string"
-							}
-						},
-						"required": [
-							"light",
-							"dark"
-						]
-					},
-					"markdownDescription": "Additional DSH alias-token overrides applied by the theme sync, keyed by CSS custom property. Each value needs a `light` and a `dark` entry, because DSH requires one value per palette."
-				},
-				"skillStudio.dshChat.hostMode": {
-					"type": "string",
-					"enum": [
-						"auto",
-						"managed"
-					],
-					"default": "auto",
-					"enumDescriptions": [
-						"Reuse a running local DSH (DSH Desktop or a terminal dsh web). The VS Code theme follows only when the host is started by this extension.",
-						"Always start a DSH host owned by this extension. The VS Code theme then applies through the official DSH theme service. Your own DSH is never stopped."
-					],
-					"markdownDescription": "Which local DSH host the DSH Chat connects to. \u0007uto reuses a host you already run; managed always starts one owned by this extension, which is what enables the official theme bridge."
-				}
-			}
-		}
-	},
-	"scripts": {
-		"build": "node scripts/build.mjs",
-		"build:node": "node scripts/build.mjs node",
-		"build:web": "node scripts/build.mjs web",
-		"build:test": "node scripts/build-tests.mjs",
-		"check": "node scripts/check-manifest.mjs",
-		"test:unit": "node test/unit/all.cjs",
-		"test:web": "npm run build && npm run check && npm run build:test && vscode-test-web --browserType=chromium --extensionDevelopmentPath=. --extensionTestsPath=./dist/web/test/suite/index.js --headless",
-		"test:desktop": "npm run build && npm run check && node scripts/run-desktop-tests.mjs",
-		"vscode:prepublish": "npm run build",
-		"package:vsix": "vsce package",
-		"serve:sideload": "node scripts/serve-sideload.mjs",
-		"test:unit:transport": "node test/unit/run.cjs",
-		"test:unit:appearance": "node test/unit/appearance.cjs"
-	},
-	"devDependencies": {
-		"@vscode/test-electron": "2.5.2",
-		"@vscode/test-web": "0.0.81",
-		"@vscode/vsce": "^3.6.0",
-		"esbuild": "^0.25.0",
-		"mocha": "^11.0.0"
-	},
-	"repository": {
-		"type": "git",
-		"url": "https://github.com/odango-chan/dsh-skill-studio.git"
-	},
-	"bugs": {
-		"url": "https://github.com/odango-chan/dsh-skill-studio/issues"
-	},
-	"homepage": "https://github.com/odango-chan/dsh-skill-studio#readme",
-	"allowScripts": {
-		"esbuild@0.25.12": true
-	}
+  "name": "skill-studio",
+  "displayName": "SKILL Studio",
+  "description": "SKILL Studio for VS Code: the SKILL Studio theme and file icons, the real DeepSeek Harness Chat in the right Secondary Side Bar, and automatic local DSH startup.",
+  "publisher": "odango-chan",
+  "version": "0.4.0",
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Themes",
+    "Other"
+  ],
+  "keywords": [
+    "skill-studio",
+    "theme",
+    "light-theme",
+    "dark-theme",
+    "file-icons",
+    "deepseek",
+    "harness",
+    "chat"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": {
+      "supported": true
+    }
+  },
+  "main": "./dist/node/extension.js",
+  "browser": "./dist/web/extension.js",
+  "activationEvents": [
+    "onCommand:skillStudio.open",
+    "onCommand:skillStudio.status",
+    "onCommand:skillStudio.showDiagnostics",
+    "onCommand:skillStudio.retryView",
+    "onCommand:skillStudio.restoreDshChat",
+    "onCommand:skillStudio.openDshChat",
+    "onCommand:skillStudio.reconnectDshChat",
+    "onCommand:skillStudio.restartDsh",
+    "onCommand:skillStudio.startDsh",
+    "onCommand:skillStudio.stopDsh",
+    "onCommand:skillStudio.openDshChatInBrowser",
+    "onCommand:skillStudio.dshChatDiagnostics",
+    "onCommand:skillStudio.showDshChatDiagnostics",
+    "onCommand:skillStudio.applySkillStudioThemeLight",
+    "onCommand:skillStudio.applySkillStudioThemeDark",
+    "onCommand:skillStudio.applySkillStudioFileIcons",
+    "onView:skillStudio.welcome",
+    "onView:skillStudio.dshChat",
+    "onCommand:skillStudio.showThemeSyncDiagnostics"
+  ],
+  "contributes": {
+    "themes": [
+      {
+        "id": "SKILL Studio Light",
+        "label": "SKILL Studio Light",
+        "uiTheme": "vs",
+        "path": "./themes/skill-studio-light-color-theme.json"
+      },
+      {
+        "id": "SKILL Studio Dark",
+        "label": "SKILL Studio Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/skill-studio-dark-color-theme.json"
+      }
+    ],
+    "iconThemes": [
+      {
+        "id": "skill-studio-file-icons",
+        "label": "SKILL Studio File Icons",
+        "path": "./themes/skill-studio-file-icon-theme.json"
+      }
+    ],
+    "markdown.previewStyles": [
+      "./themes/skill-studio-markdown-preview.css"
+    ],
+    "commands": [
+      {
+        "command": "skillStudio.openDshChat",
+        "title": "Open DSH Chat",
+        "category": "SKILL Studio"
+      },
+      {
+        "command": "skillStudio.restoreDshChat",
+        "title": "Restore DSH Chat",
+        "category": "SKILL Studio"
+      },
+      {
+        "command": "skillStudio.reconnectDshChat",
+        "title": "Reconnect DSH Chat",
+        "category": "SKILL Studio"
+      },
+      {
+        "command": "skillStudio.restartDsh",
+        "title": "Restart the DSH Instance Started by This Extension",
+        "category": "SKILL Studio"
+      },
+      {
+        "command": "skillStudio.startDsh",
+        "title": "Start Local DSH",
+        "category": "SKILL Studio"
+      },
+      {
+        "command": "skillStudio.stopDsh",
+        "title": "Stop the DSH Instance Started by This Extension",
+        "category": "SKILL Studio"
+      },
+      {
+        "command": "skillStudio.openDshChatInBrowser",
+        "title": "Open DSH in Browser",
+        "category": "SKILL Studio"
+      },
+      {
+        "command": "skillStudio.dshChatDiagnostics",
+        "title": "Show DSH Chat Diagnostics",
+        "category": "SKILL Studio"
+      },
+      {
+        "command": "skillStudio.showDshChatDiagnostics",
+        "title": "Show DSH Chat Diagnostics (view)",
+        "category": "SKILL Studio"
+      },
+      {
+        "command": "skillStudio.open",
+        "title": "Open SKILL Studio",
+        "category": "SKILL Studio"
+      },
+      {
+        "command": "skillStudio.status",
+        "title": "Check Status",
+        "category": "SKILL Studio"
+      },
+      {
+        "command": "skillStudio.showDiagnostics",
+        "title": "Show Diagnostics",
+        "category": "SKILL Studio"
+      },
+      {
+        "command": "skillStudio.retryView",
+        "title": "Retry View",
+        "category": "SKILL Studio"
+      },
+      {
+        "command": "skillStudio.applySkillStudioThemeLight",
+        "title": "Apply SKILL Studio Light Theme",
+        "category": "SKILL Studio"
+      },
+      {
+        "command": "skillStudio.applySkillStudioThemeDark",
+        "title": "Apply SKILL Studio Dark Theme",
+        "category": "SKILL Studio"
+      },
+      {
+        "command": "skillStudio.applySkillStudioFileIcons",
+        "title": "Apply SKILL Studio File Icons",
+        "category": "SKILL Studio"
+      },
+      {
+        "command": "skillStudio.showThemeSyncDiagnostics",
+        "title": "Show Theme Sync Diagnostics",
+        "category": "SKILL Studio"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "skillStudio.openDshChat",
+        "key": "ctrl+alt+d",
+        "mac": "cmd+alt+d",
+        "when": "!terminalFocus"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "skillStudio.restoreDshChat",
+          "when": "true"
+        },
+        {
+          "command": "skillStudio.openDshChat",
+          "when": "true"
+        },
+        {
+          "command": "skillStudio.restartDsh",
+          "when": "true"
+        },
+        {
+          "command": "skillStudio.stopDsh",
+          "when": "true"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "skillStudio.reconnectDshChat",
+          "when": "view == skillStudio.dshChat",
+          "group": "navigation@1"
+        },
+        {
+          "command": "skillStudio.openDshChatInBrowser",
+          "when": "view == skillStudio.dshChat",
+          "group": "navigation@2"
+        },
+        {
+          "command": "skillStudio.dshChatDiagnostics",
+          "when": "view == skillStudio.dshChat",
+          "group": "navigation@3"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "skillStudio",
+          "title": "SKILL Studio",
+          "icon": "resources/skill-studio.svg"
+        }
+      ],
+      "secondarySidebar": [
+        {
+          "id": "skillStudioDshChat",
+          "title": "DSH Chat",
+          "icon": "resources/dsh-chat.svg"
+        }
+      ]
+    },
+    "views": {
+      "skillStudio": [
+        {
+          "type": "webview",
+          "id": "skillStudio.welcome",
+          "name": "Welcome"
+        }
+      ],
+      "skillStudioDshChat": [
+        {
+          "type": "webview",
+          "id": "skillStudio.dshChat",
+          "name": "DSH Chat",
+          "icon": "resources/dsh-chat.svg",
+          "contextualTitle": "DeepSeek Harness"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "SKILL Studio",
+      "properties": {
+        "skillStudio.dshChat.adapterPort": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 65535,
+          "markdownDescription": "Preferred loopback port for the local DSH connection bridge. `0` picks a free port. A taken port silently falls back to a free one."
+        },
+        "skillStudio.dshChat.autoStartCommand": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Optional absolute path of the DSH launcher. Leave empty to use the DSH Desktop launcher, then `dsh` on PATH. The extension starts one isolated DSH instance per VS Code window and never reuses a DSH you started yourself."
+        },
+        "skillStudio.dshChat.autoStartTimeoutMs": {
+          "type": "number",
+          "default": 45000,
+          "minimum": 5000,
+          "maximum": 180000,
+          "markdownDescription": "How long to wait for a managed DSH instance to print its launch URL."
+        },
+        "skillStudio.dshChat.stopOnExit": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Stop the DSH instance this window started when the window really closes. Closing the Chat never stops it; an extension-host reload re-adopts it instead. A DSH the user started is never stopped."
+        },
+        "skillStudio.themeSync.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Make the embedded DSH Chat follow the active VS Code color theme and fonts. This uses the official DSH theme service through the theme companion plugin that is deployed into this window's managed instance."
+        },
+        "skillStudio.themeSync.followFontSize": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Map the VS Code UI and editor font sizes onto the DSH Chat text and code sizes while theme sync is enabled."
+        },
+        "skillStudio.themeSync.extraTokens": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "light": {
+                "type": "string"
+              },
+              "dark": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "light",
+              "dark"
+            ]
+          },
+          "markdownDescription": "Additional DSH alias-token overrides applied by the theme sync, keyed by CSS custom property. Each value needs a `light` and a `dark` entry, because DSH requires one value per palette."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:node": "node scripts/build.mjs node",
+    "build:web": "node scripts/build.mjs web",
+    "build:test": "node scripts/build-tests.mjs",
+    "check": "node scripts/check-manifest.mjs",
+    "test:unit": "node test/unit/all.cjs",
+    "test:web": "npm run build && npm run check && npm run build:test && vscode-test-web --browserType=chromium --extensionDevelopmentPath=. --extensionTestsPath=./dist/web/test/suite/index.js --headless",
+    "test:desktop": "npm run build && npm run check && node scripts/run-desktop-tests.mjs",
+    "vscode:prepublish": "npm run build",
+    "package:vsix": "vsce package",
+    "serve:sideload": "node scripts/serve-sideload.mjs",
+    "test:unit:transport": "node test/unit/run.cjs",
+    "test:unit:appearance": "node test/unit/appearance.cjs"
+  },
+  "devDependencies": {
+    "@vscode/test-electron": "2.5.2",
+    "@vscode/test-web": "0.0.81",
+    "@vscode/vsce": "^3.6.0",
+    "esbuild": "^0.25.0",
+    "mocha": "^11.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/odango-chan/dsh-skill-studio.git"
+  },
+  "bugs": {
+    "url": "https://github.com/odango-chan/dsh-skill-studio/issues"
+  },
+  "homepage": "https://github.com/odango-chan/dsh-skill-studio#readme",
+  "allowScripts": {
+    "esbuild@0.25.12": true
+  }
 }

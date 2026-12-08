@@ -1,0 +1,60 @@
+{
+  "hasBridge": true,
+  "bridgeState": {
+    "strategy": "official-override-tokens",
+    "applied": 45,
+    "revision": 9,
+    "tokens": 45,
+    "dropped": 0,
+    "typography": {
+      "sizes": {
+        "text": 13,
+        "code": 14
+      },
+      "families": {
+        "text": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
+        "code": "\"Consolas\", \"Courier New\", monospace"
+      },
+      "weight": "normal",
+      "lineHeight": 0
+    },
+    "schemaVersion": "1.0",
+    "themeKind": "dark",
+    "nonceConfigured": false,
+    "ok": true,
+    "error": null
+  },
+  "bridgeMarker": "1",
+  "darkAttribute": true,
+  "themeSource": "dark",
+  "colorScheme": "dark",
+  "tokens": {
+    "bgBase": "#15171b",
+    "labelPrimary": "#e6ebf2",
+    "borderL1": "#2c313a",
+    "sidebarFill": "#1b1e24",
+    "brandPrimary": "#2fb39c",
+    "menu": "#22262e",
+    "bubble": "#20262c",
+    "codeBlock": "#1e222a"
+  },
+  "fonts": {
+    "content": "13px",
+    "code": "14px",
+    "familyText": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
+    "familyCode": "\"Consolas\", \"Courier New\", monospace"
+  },
+  "bodyBackground": "rgb(21, 23, 27)",
+  "bodyColor": "rgb(230, 235, 242)",
+  "innerWidth": 434,
+  "clientWidth": 434,
+  "scrollWidth": 434,
+  "overflowX": false,
+  "composer": {
+    "w": 392,
+    "h": 52
+  },
+  "session": "{\"sessionId\":\"session-5d5d2fcc-9af6-411c-b665-cb9f8cab052e\"}",
+  "timeOrigin": 1796703160017.6,
+  "transcriptTail": "Workspaces\nInto the Unknown\nPreview\nDefault workspace\nStandard mode\nDescribe what you want to build, / commands, @ files or sessions\ndeepseek-v4.1-flash"
+}

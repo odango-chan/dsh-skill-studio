@@ -1,0 +1,834 @@
+{
+  "01-workbench-light.png": {
+    "exists": true,
+    "size": [
+      1920,
+      1140
+    ],
+    "unique_colors": 3609,
+    "mean_brightness": 252.6,
+    "dominant": [
+      {
+        "rgb": [
+          255,
+          255,
+          255
+        ],
+        "share": 0.898
+      },
+      {
+        "rgb": [
+          245,
+          247,
+          251
+        ],
+        "share": 0.0323
+      },
+      {
+        "rgb": [
+          242,
+          242,
+          242
+        ],
+        "share": 0.0243
+      },
+      {
+        "rgb": [
+          243,
+          250,
+          249
+        ],
+        "share": 0.018
+      },
+      {
+        "rgb": [
+          221,
+          224,
+          227
+        ],
+        "share": 0.0051
+      }
+    ],
+    "palette_ok": true
+  },
+  "02-chat-light.png": {
+    "exists": true,
+    "size": [
+      1920,
+      1140
+    ],
+    "unique_colors": 2793,
+    "mean_brightness": 252.4,
+    "dominant": [
+      {
+        "rgb": [
+          255,
+          255,
+          255
+        ],
+        "share": 0.8979
+      },
+      {
+        "rgb": [
+          245,
+          247,
+          251
+        ],
+        "share": 0.0338
+      },
+      {
+        "rgb": [
+          242,
+          242,
+          242
+        ],
+        "share": 0.0243
+      },
+      {
+        "rgb": [
+          221,
+          224,
+          227
+        ],
+        "share": 0.0048
+      },
+      {
+        "rgb": [
+          254,
+          254,
+          254
+        ],
+        "share": 0.0036
+      }
+    ],
+    "palette_ok": true
+  },
+  "03-chat-light-bridge.png": {
+    "exists": true,
+    "size": [
+      1920,
+      1140
+    ],
+    "unique_colors": 2791,
+    "mean_brightness": 252.4,
+    "dominant": [
+      {
+        "rgb": [
+          255,
+          255,
+          255
+        ],
+        "share": 0.8979
+      },
+      {
+        "rgb": [
+          245,
+          247,
+          251
+        ],
+        "share": 0.0338
+      },
+      {
+        "rgb": [
+          242,
+          242,
+          242
+        ],
+        "share": 0.0243
+      },
+      {
+        "rgb": [
+          221,
+          224,
+          227
+        ],
+        "share": 0.0048
+      },
+      {
+        "rgb": [
+          254,
+          254,
+          254
+        ],
+        "share": 0.0036
+      }
+    ],
+    "palette_ok": true
+  },
+  "04-chat-dark.png": {
+    "exists": true,
+    "size": [
+      1920,
+      1140
+    ],
+    "unique_colors": 2940,
+    "mean_brightness": 27.1,
+    "dominant": [
+      {
+        "rgb": [
+          21,
+          23,
+          27
+        ],
+        "share": 0.65
+      },
+      {
+        "rgb": [
+          28,
+          30,
+          36
+        ],
+        "share": 0.2907
+      },
+      {
+        "rgb": [
+          15,
+          16,
+          19
+        ],
+        "share": 0.0243
+      },
+      {
+        "rgb": [
+          58,
+          60,
+          66
+        ],
+        "share": 0.0048
+      },
+      {
+        "rgb": [
+          78,
+          178,
+          156
+        ],
+        "share": 0.0028
+      }
+    ],
+    "palette_ok": true
+  },
+  "05-font-size-20.png": {
+    "exists": true,
+    "size": [
+      1920,
+      1140
+    ],
+    "unique_colors": 2942,
+    "mean_brightness": 27.1,
+    "dominant": [
+      {
+        "rgb": [
+          21,
+          23,
+          27
+        ],
+        "share": 0.65
+      },
+      {
+        "rgb": [
+          28,
+          30,
+          36
+        ],
+        "share": 0.2907
+      },
+      {
+        "rgb": [
+          15,
+          16,
+          19
+        ],
+        "share": 0.0243
+      },
+      {
+        "rgb": [
+          58,
+          60,
+          66
+        ],
+        "share": 0.0048
+      },
+      {
+        "rgb": [
+          78,
+          178,
+          156
+        ],
+        "share": 0.0028
+      }
+    ],
+    "palette_ok": true
+  },
+  "06-high-contrast.png": {
+    "exists": true,
+    "size": [
+      1920,
+      1140
+    ],
+    "unique_colors": 1867,
+    "mean_brightness": 5.4,
+    "dominant": [
+      {
+        "rgb": [
+          0,
+          0,
+          0
+        ],
+        "share": 0.9502
+      },
+      {
+        "rgb": [
+          60,
+          60,
+          60
+        ],
+        "share": 0.0243
+      },
+      {
+        "rgb": [
+          127,
+          194,
+          223
+        ],
+        "share": 0.0067
+      },
+      {
+        "rgb": [
+          232,
+          135,
+          18
+        ],
+        "share": 0.002
+      },
+      {
+        "rgb": [
+          255,
+          255,
+          255
+        ],
+        "share": 0.0019
+      }
+    ],
+    "palette_ok": true
+  },
+  "07-narrow-300.png": {
+    "exists": true,
+    "size": [
+      1920,
+      1140
+    ],
+    "unique_colors": 2696,
+    "mean_brightness": 252.6,
+    "dominant": [
+      {
+        "rgb": [
+          255,
+          255,
+          255
+        ],
+        "share": 0.9056
+      },
+      {
+        "rgb": [
+          245,
+          247,
+          251
+        ],
+        "share": 0.0328
+      },
+      {
+        "rgb": [
+          242,
+          242,
+          242
+        ],
+        "share": 0.0243
+      },
+      {
+        "rgb": [
+          221,
+          224,
+          227
+        ],
+        "share": 0.0047
+      },
+      {
+        "rgb": [
+          254,
+          254,
+          254
+        ],
+        "share": 0.0025
+      }
+    ],
+    "palette_ok": true
+  },
+  "07-narrow-400.png": {
+    "exists": true,
+    "size": [
+      1920,
+      1140
+    ],
+    "unique_colors": 2812,
+    "mean_brightness": 252.5,
+    "dominant": [
+      {
+        "rgb": [
+          255,
+          255,
+          255
+        ],
+        "share": 0.9017
+      },
+      {
+        "rgb": [
+          245,
+          247,
+          251
+        ],
+        "share": 0.0329
+      },
+      {
+        "rgb": [
+          242,
+          242,
+          242
+        ],
+        "share": 0.0243
+      },
+      {
+        "rgb": [
+          221,
+          224,
+          227
+        ],
+        "share": 0.0047
+      },
+      {
+        "rgb": [
+          254,
+          254,
+          254
+        ],
+        "share": 0.0031
+      }
+    ],
+    "palette_ok": true
+  },
+  "07-narrow-600.png": {
+    "exists": true,
+    "size": [
+      1920,
+      1140
+    ],
+    "unique_colors": 2807,
+    "mean_brightness": 252.4,
+    "dominant": [
+      {
+        "rgb": [
+          255,
+          255,
+          255
+        ],
+        "share": 0.8914
+      },
+      {
+        "rgb": [
+          245,
+          247,
+          251
+        ],
+        "share": 0.0354
+      },
+      {
+        "rgb": [
+          242,
+          242,
+          242
+        ],
+        "share": 0.0243
+      },
+      {
+        "rgb": [
+          221,
+          224,
+          227
+        ],
+        "share": 0.0048
+      },
+      {
+        "rgb": [
+          254,
+          254,
+          254
+        ],
+        "share": 0.0045
+      }
+    ],
+    "palette_ok": true
+  },
+  "08-real-agent-reply.png": {
+    "exists": true,
+    "size": [
+      1920,
+      1140
+    ],
+    "unique_colors": 3185,
+    "mean_brightness": 252.3,
+    "dominant": [
+      {
+        "rgb": [
+          255,
+          255,
+          255
+        ],
+        "share": 0.8859
+      },
+      {
+        "rgb": [
+          245,
+          247,
+          251
+        ],
+        "share": 0.0338
+      },
+      {
+        "rgb": [
+          242,
+          242,
+          242
+        ],
+        "share": 0.0243
+      },
+      {
+        "rgb": [
+          241,
+          246,
+          244
+        ],
+        "share": 0.0121
+      },
+      {
+        "rgb": [
+          221,
+          224,
+          227
+        ],
+        "share": 0.0048
+      }
+    ],
+    "palette_ok": true
+  },
+  "09-session-restored.png": {
+    "exists": true,
+    "size": [
+      1920,
+      1140
+    ],
+    "unique_colors": 2954,
+    "mean_brightness": 253.0,
+    "dominant": [
+      {
+        "rgb": [
+          255,
+          255,
+          255
+        ],
+        "share": 0.9171
+      },
+      {
+        "rgb": [
+          245,
+          247,
+          251
+        ],
+        "share": 0.0338
+      },
+      {
+        "rgb": [
+          242,
+          242,
+          242
+        ],
+        "share": 0.0243
+      },
+      {
+        "rgb": [
+          221,
+          224,
+          227
+        ],
+        "share": 0.0052
+      },
+      {
+        "rgb": [
+          246,
+          247,
+          251
+        ],
+        "share": 0.0023
+      }
+    ],
+    "palette_ok": true
+  },
+  "10-external-dsh-parallel.png": {
+    "exists": true,
+    "size": [
+      1920,
+      1140
+    ],
+    "unique_colors": 3090,
+    "mean_brightness": 252.6,
+    "dominant": [
+      {
+        "rgb": [
+          255,
+          255,
+          255
+        ],
+        "share": 0.8993
+      },
+      {
+        "rgb": [
+          245,
+          247,
+          251
+        ],
+        "share": 0.0338
+      },
+      {
+        "rgb": [
+          242,
+          242,
+          242
+        ],
+        "share": 0.0243
+      },
+      {
+        "rgb": [
+          221,
+          224,
+          227
+        ],
+        "share": 0.0052
+      },
+      {
+        "rgb": [
+          254,
+          254,
+          254
+        ],
+        "share": 0.0036
+      }
+    ],
+    "palette_ok": true
+  },
+  "11-restarted.png": {
+    "exists": true,
+    "size": [
+      1920,
+      1140
+    ],
+    "unique_colors": 2710,
+    "mean_brightness": 252.7,
+    "dominant": [
+      {
+        "rgb": [
+          255,
+          255,
+          255
+        ],
+        "share": 0.901
+      },
+      {
+        "rgb": [
+          245,
+          247,
+          251
+        ],
+        "share": 0.0338
+      },
+      {
+        "rgb": [
+          242,
+          242,
+          242
+        ],
+        "share": 0.0243
+      },
+      {
+        "rgb": [
+          221,
+          224,
+          227
+        ],
+        "share": 0.0052
+      },
+      {
+        "rgb": [
+          254,
+          254,
+          254
+        ],
+        "share": 0.0037
+      }
+    ],
+    "palette_ok": true
+  },
+  "12-two-windows.png": {
+    "exists": true,
+    "size": [
+      1500,
+      1000
+    ],
+    "unique_colors": 2694,
+    "mean_brightness": 31.1,
+    "dominant": [
+      {
+        "rgb": [
+          18,
+          19,
+          20
+        ],
+        "share": 0.4471
+      },
+      {
+        "rgb": [
+          25,
+          26,
+          27
+        ],
+        "share": 0.3664
+      },
+      {
+        "rgb": [
+          13,
+          13,
+          14
+        ],
+        "share": 0.0354
+      },
+      {
+        "rgb": [
+          79,
+          147,
+          189
+        ],
+        "share": 0.0343
+      },
+      {
+        "rgb": [
+          32,
+          33,
+          34
+        ],
+        "share": 0.0184
+      }
+    ],
+    "palette_ok": true
+  },
+  "13-after-reload.png": {
+    "exists": true,
+    "size": [
+      1500,
+      1000
+    ],
+    "unique_colors": 2117,
+    "mean_brightness": 27.0,
+    "dominant": [
+      {
+        "rgb": [
+          18,
+          19,
+          20
+        ],
+        "share": 0.4686
+      },
+      {
+        "rgb": [
+          25,
+          26,
+          27
+        ],
+        "share": 0.3773
+      },
+      {
+        "rgb": [
+          13,
+          13,
+          14
+        ],
+        "share": 0.0354
+      },
+      {
+        "rgb": [
+          66,
+          119,
+          152
+        ],
+        "share": 0.0324
+      },
+      {
+        "rgb": [
+          32,
+          33,
+          34
+        ],
+        "share": 0.018
+      }
+    ],
+    "palette_ok": true
+  },
+  "14-final-three-pane.png": {
+    "exists": true,
+    "size": [
+      1500,
+      1000
+    ],
+    "unique_colors": 2591,
+    "mean_brightness": 31.1,
+    "dominant": [
+      {
+        "rgb": [
+          18,
+          19,
+          20
+        ],
+        "share": 0.4472
+      },
+      {
+        "rgb": [
+          25,
+          26,
+          27
+        ],
+        "share": 0.3664
+      },
+      {
+        "rgb": [
+          13,
+          13,
+          14
+        ],
+        "share": 0.0354
+      },
+      {
+        "rgb": [
+          79,
+          147,
+          189
+        ],
+        "share": 0.0343
+      },
+      {
+        "rgb": [
+          32,
+          33,
+          34
+        ],
+        "share": 0.0184
+      }
+    ],
+    "palette_ok": true
+  }
+}

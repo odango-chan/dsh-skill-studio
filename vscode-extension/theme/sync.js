@@ -41,12 +41,16 @@ const THEME_KIND = Object.freeze({
   HIGH_CONTRAST_LIGHT: 4,
 });
 
-/** Message types between the Webview shell and the frame theme agent. */
+/** Message types between the Webview shell and the frame theme companion. */
 const FRAME_MESSAGE = Object.freeze({
   THEME: "skill-studio/theme",
   THEME_RESET: "skill-studio/theme-reset",
   THEME_STATE: "skill-studio/theme-state",
+  BRIDGE_READY: "skill-studio/theme-bridge-ready",
 });
+
+/** Version of the theme payload contract this build speaks. */
+const THEME_PAYLOAD_SCHEMA = "1.0";
 
 /** Font-family generic keywords, which must stay unquoted in a CSS list. */
 const GENERIC_FAMILIES = new Set([
@@ -196,6 +200,20 @@ function describeKind(kind) {
   }
 }
 
+/** The payload's declared theme kind, per the payload contract. */
+function themeKindFor(kind) {
+  switch (kind) {
+    case THEME_KIND.DARK:
+      return "dark";
+    case THEME_KIND.HIGH_CONTRAST_DARK:
+      return "high-contrast";
+    case THEME_KIND.HIGH_CONTRAST_LIGHT:
+      return "high-contrast-light";
+    default:
+      return "light";
+  }
+}
+
 /**
  * Normalize a font list into the form DSH stores, mirroring
  * `normalizeFontFamily` in `@deepseek-ai/dsh-client-ui-theme`: names are comma
@@ -288,9 +306,16 @@ function readVsCodeAppearance({ getConfiguration, kind, uiFontFamily = "", uiFon
   return {
     kind,
     scheme: describeKind(kind),
+    themeKind: themeKindFor(kind),
     dark: isDarkKind(kind),
     highContrast: isHighContrastKind(kind),
     uiFontSizePx: uiPx,
+    // Editor weight and line height are part of the payload contract. DSH has no
+    // verified token for them yet, so the companion carries them without applying
+    // them; they are still read here so the contract does not silently drop the
+    // setting.
+    fontWeight: normalizeFontWeight(editorConfig.get("fontWeight")),
+    lineHeight: clampLineHeight(editorConfig.get("lineHeight")),
     fontSizes: {
       text: clampFontSize("text", uiPx),
       code: clampFontSize("code", editorPx),
@@ -302,6 +327,31 @@ function readVsCodeAppearance({ getConfiguration, kind, uiFontFamily = "", uiFon
       terminal: normalizeFontFamily(stringOr(terminalConfig.get("fontFamily"), "")),
     },
   };
+}
+
+/** Normalize `editor.fontWeight` into a CSS-safe font-weight keyword or number. */
+function normalizeFontWeight(value) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return String(Math.max(100, Math.min(900, Math.round(value))));
+  }
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim().toLowerCase();
+  if (/^(normal|bold|bolder|lighter)$/u.test(trimmed)) return trimmed;
+  if (/^[1-9]00$/u.test(trimmed)) return trimmed;
+  // VS Code also allows "bold" style multi-values such as "normal" / "bold"; keep
+  // only the first token rather than forwarding an unparsed string.
+  const first = trimmed.split(/\s+/u)[0];
+  return /^(normal|bold|bolder|lighter|[1-9]00)$/u.test(first) ? first : "";
+}
+
+/** Clamp `editor.lineHeight` (0 = auto) into a sane CSS line height. */
+function clampLineHeight(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return 0;
+  if (number === 0) return 0;
+  if (number < 0) return 0;
+  // VS Code allows a multiplier (<= 8) or absolute pixels; normalise both to px.
+  return number <= 8 ? Math.round(number * 100) / 100 : Math.round(Math.min(number, 400));
 }
 
 /** Static palette used only when a VS Code theme leaves a key unset. */
@@ -411,19 +461,44 @@ function buildTokenOverrides({ kind, colors, extraTokens = {} }) {
 }
 
 /**
- * Build the complete payload the frame theme agent consumes.
+ * Build the complete payload the frame theme companion consumes.
+ *
+ * Contract (the single schema the shell and the companion both speak):
+ *
+ * ```ts
+ * interface SkillStudioThemePayload {
+ *   schemaVersion: "1.0";
+ *   source: "vscode";
+ *   revision: number;          // monotonic; a companion ignores stale revisions
+ *   themeKind: "light" | "dark" | "high-contrast" | "high-contrast-light";
+ *   dark: boolean;
+ *   highContrast: boolean;
+ *   colors: { canvas, foreground, secondary, border, accent };
+ *   tokens: Record<string, { light: string, dark: string }>;  // DSH override layer
+ *   fonts: null | {
+ *     uiFamily: string; uiSize: number;
+ *     editorFamily: string; editorSize: number;
+ *     editorWeight?: string; editorLineHeight?: number;
+ *   };
+ * }
+ * ```
  *
  * @param {{
  *   appearance: ReturnType<typeof readVsCodeAppearance>,
  *   colors: Record<string, string | undefined>,
  *   extraTokens?: Record<string, { light?: string, dark?: string }>,
  *   followFontSize?: boolean,
+ *   revision?: number,
  * }} options
  */
-function buildThemePayload({ appearance, colors, extraTokens = {}, followFontSize = true }) {
+function buildThemePayload({ appearance, colors, extraTokens = {}, followFontSize = true, revision = 1 }) {
   const fallback = fallbackFor(appearance.kind);
   const highContrast = appearance.highContrast;
   return {
+    schemaVersion: THEME_PAYLOAD_SCHEMA,
+    source: "vscode",
+    revision: Number.isFinite(revision) ? Number(revision) : 1,
+    themeKind: themeKindFor(appearance.kind),
     version: 1,
     dark: appearance.dark,
     highContrast,
@@ -440,12 +515,14 @@ function buildThemePayload({ appearance, colors, extraTokens = {}, followFontSiz
       ),
       accent: pickColor(colors, ["button.background", "activityBarBadge.background", "focusBorder"], fallback.accent),
     },
-    fontSizes: followFontSize ? appearance.fontSizes : null,
-    fontFamilies: followFontSize
+    fonts: followFontSize
       ? {
-          text: appearance.fontFamilies.text,
-          code: appearance.fontFamilies.code,
-          terminal: appearance.fontFamilies.terminal,
+          uiFamily: appearance.fontFamilies.text,
+          uiSize: appearance.fontSizes.text,
+          editorFamily: appearance.fontFamilies.code,
+          editorSize: appearance.fontSizes.code,
+          editorWeight: appearance.fontWeight,
+          editorLineHeight: appearance.lineHeight,
         }
       : null,
     tokens: buildTokenOverrides({ kind: appearance.kind, colors, extraTokens }),
@@ -483,16 +560,20 @@ module.exports = {
   GENERIC_FAMILIES,
   PROBED_COLOR_IDS,
   THEME_KIND,
+  THEME_PAYLOAD_SCHEMA,
   TOKEN_MAP,
   buildThemePayload,
   buildTokenOverrides,
   clampFontSize,
+  clampLineHeight,
   colorProbeExpression,
   describeKind,
   fallbackFor,
   isDarkKind,
   isHighContrastKind,
   normalizeFontFamily,
+  normalizeFontWeight,
   pickColor,
   readVsCodeAppearance,
+  themeKindFor,
 };

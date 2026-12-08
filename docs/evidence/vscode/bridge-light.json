@@ -1,0 +1,147 @@
+{
+  "state": {
+    "hasBridge": true,
+    "bridgeState": {
+      "strategy": "official-override-tokens",
+      "applied": 45,
+      "revision": 5,
+      "tokens": 45,
+      "dropped": 0,
+      "typography": {
+        "sizes": {
+          "text": 13,
+          "code": 14
+        },
+        "families": {
+          "text": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
+          "code": "\"Consolas\", \"Courier New\", monospace"
+        },
+        "weight": "normal",
+        "lineHeight": 0
+      },
+      "schemaVersion": "1.0",
+      "themeKind": "light",
+      "nonceConfigured": false,
+      "ok": true,
+      "error": null
+    },
+    "bridgeMarker": "1",
+    "darkAttribute": false,
+    "themeSource": "light",
+    "colorScheme": "light",
+    "tokens": {
+      "bgBase": "#ffffff",
+      "labelPrimary": "#20314a",
+      "borderL1": "#e1e7ef",
+      "sidebarFill": "#ffffff",
+      "brandPrimary": "#087e72",
+      "menu": "#ffffff",
+      "bubble": "#f0f6f4",
+      "codeBlock": "#edf3f9"
+    },
+    "fonts": {
+      "content": "13px",
+      "code": "14px",
+      "familyText": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
+      "familyCode": "\"Consolas\", \"Courier New\", monospace"
+    },
+    "bodyBackground": "rgb(255, 255, 255)",
+    "bodyColor": "rgb(32, 49, 74)",
+    "innerWidth": 434,
+    "clientWidth": 434,
+    "scrollWidth": 434,
+    "overflowX": false,
+    "composer": {
+      "w": 392,
+      "h": 52
+    },
+    "session": "{\"sessionId\":\"session-5d5d2fcc-9af6-411c-b665-cb9f8cab052e\"}",
+    "timeOrigin": 1796703160017.6,
+    "transcriptTail": "Workspaces\nInto the Unknown\nPreview\nDefault workspace\nStandard mode\nDescribe what you want to build, / commands, @ files or sessions\ndeepseek-v4.1-flash"
+  },
+  "connect": {
+    "event": "dshChat.connect.ok",
+    "data": {
+      "extensionActivated": true,
+      "providerRegistered": true,
+      "viewResolved": false,
+      "htmlAssigned": false,
+      "rendered": false,
+      "lastError": null,
+      "extensionVersion": "0.4.0",
+      "entryKind": "node",
+      "hostKind": "desktop-node",
+      "vscodeVersion": "1.149.0",
+      "updatedAt": "2026-12-08T04:12:40.011Z",
+      "dshChatViewResolved": true,
+      "dshChatRendered": true,
+      "dshChatFrameLoaded": false,
+      "dshChatConnected": false,
+      "dshChatUpstream": null,
+      "dshChatSource": null,
+      "dshChatAdapterPort": null,
+      "dshChatConnectMs": null,
+      "dshChatLastError": null,
+      "viewId": "skillStudio.dshChat",
+      "reason": "command",
+      "force": false,
+      "version": "0.4.0",
+      "dshVersion": "0.2.2-rc.5",
+      "themeCompatibility": {
+        "ok": true,
+        "reason": "supported",
+        "dshVersion": "0.2.2-rc.5",
+        "supportedSeries": "0.2.2"
+      },
+      "dshInstanceId": "d82498a8ddf570e78c5761df",
+      "dshInstanceHome": "c:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\accept040\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\d82498a8ddf570e78c5761df\\home",
+      "dshChatHostArgs": [
+        "--profile",
+        "skillstudio",
+        "--from-default-profile",
+        "web",
+        "--patch",
+        "c:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\accept040\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\d82498a8ddf570e78c5761df\\companion\\cordis.patch.yml",
+        "--patch",
+        "c:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\accept040\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\d82498a8ddf570e78c5761df\\credentials.patch.yml",
+        "--patch",
+        "C:\\Users\\z00587616\\.dsh\\profiles\\desktop\\cordis.patch.yml",
+        "--host",
+        "127.0.0.1",
+        "--no-open",
+        "--port",
+        "0"
+      ],
+      "dshChatThemeBridge": true,
+      "dshCompanionVersion": "0.4.0",
+      "dshCompanionReason": "deployed",
+      "launcher": "dsh-desktop-cli",
+      "command": "C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\dsh.cmd",
+      "args": [
+        "--profile",
+        "skillstudio",
+        "--from-default-profile",
+        "web",
+        "--patch",
+        "c:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\accept040\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\d82498a8ddf570e78c5761df\\companion\\cordis.patch.yml",
+        "--patch",
+        "c:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\accept040\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\d82498a8ddf570e78c5761df\\credentials.patch.yml",
+        "--patch",
+        "C:\\Users\\z00587616\\.dsh\\profiles\\desktop\\cordis.patch.yml",
+        "--host",
+        "127.0.0.1",
+        "--no-open",
+        "--port",
+        "0"
+      ],
+      "port": 58099,
+      "pid": 36944,
+      "upstream": "127.0.0.1:58099",
+      "instanceId": "d82498a8ddf570e78c5761df",
+      "adapterPort": 58106,
+      "elapsedMs": 7687,
+      "ownsHost": true,
+      "phase": "provider-registered"
+    }
+  }
+}
