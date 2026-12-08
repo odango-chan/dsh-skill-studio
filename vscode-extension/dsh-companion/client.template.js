@@ -48,6 +48,18 @@ const CLEAR_TYPE = "skill-studio/theme-clear";
 const STATE_TYPE = "skill-studio/theme-state";
 /** Bridge → shell: the bridge is live, so the shell may use it. */
 const READY_TYPE = "skill-studio/theme-bridge-ready";
+/**
+ * Global the HOST half injects the per-instance nonce into.
+ *
+ * DSH 0.2.2-rc.5 does not deliver a Loader row's `config` to the client half
+ * (`ClientEntries.create()` passes `{ name: id }` only, and the boot graph has
+ * no config field). The supported host→page channel is the official
+ * `webserver/index-inject` event, which DSH's own theme plugin uses to pass boot
+ * state: the companion's host half subscribes and pushes
+ * `{ kind: "global", name: NONCE_GLOBAL, value: nonce }`. That is the only place
+ * the nonce is exposed — never in a URL, a log line or a diagnostic payload.
+ */
+const NONCE_GLOBAL = "dshSkillStudioThemeBridgeNonce";
 /** Kinds the payload contract allows. */
 const THEME_KINDS = new Set(["light", "dark", "high-contrast", "high-contrast-light"]);
 
@@ -155,43 +167,102 @@ function validatePayload(raw, lastRevision, expectedNonce, envelopeNonce) {
  *
  * These are DSH's documented consumer properties; `setFontSize` is not used
  * because it writes durable settings into the profile.
+ *
+ * The bridge does not own these variables: DSH's own ThemePresenter writes
+ * `--dsh-content-font-size`, `--dsh-code-font-size`, `--dsh-terminal-font-size`
+ * and the family lists onto `<body>` at boot. The lifecycle below therefore
+ * snapshots each property the FIRST time the bridge writes it (value, priority
+ * and whether it existed) and restores that snapshot when the payload stops
+ * asking for the role or the plugin is disposed. That is the single mechanism
+ * behind both the `followFontSize` off switch and cleanup, so the bridge can
+ * never delete a DSH-managed value it did not set.
+ *
+ * @type {Map<string, { existed: boolean, value: string, priority: string }>}
  */
-function applyFonts(fonts) {
-  const applied = { sizes: {}, families: {} };
-  if (!fonts || typeof fonts !== "object") return applied;
-  const body = document.body;
-  const textPx = clampFontSize("text", fonts.uiSize);
-  if (textPx !== null) {
-    body.style.setProperty(FONT_LIMITS.text.variable, `${textPx}px`);
-    applied.sizes.text = textPx;
-  }
-  const codePx = clampFontSize("code", fonts.editorSize);
-  if (codePx !== null) {
-    body.style.setProperty(FONT_LIMITS.code.variable, `${codePx}px`);
-    applied.sizes.code = codePx;
-  }
-  if (typeof fonts.uiFamily === "string") {
-    body.style.setProperty(FAMILY_VARIABLES.text, fonts.uiFamily);
-    applied.families.text = fonts.uiFamily;
-  }
-  if (typeof fonts.editorFamily === "string") {
-    body.style.setProperty(FAMILY_VARIABLES.code, fonts.editorFamily);
-    applied.families.code = fonts.editorFamily;
-  }
-  // Weight and line height are part of the payload contract but DSH exposes no
-  // verified token for them, so they are carried and reported, not applied.
-  applied.weight = typeof fonts.editorWeight === "string" ? fonts.editorWeight : "";
-  applied.lineHeight = Number.isFinite(Number(fonts.editorLineHeight)) ? Number(fonts.editorLineHeight) : 0;
-  return applied;
+const fontOwnership = new Map();
+
+/** Snapshot one inline custom property's current state from `<body>`. */
+function readFontProperty(body, variable) {
+  const value = body.style.getPropertyValue(variable);
+  return { existed: value !== "", value, priority: body.style.getPropertyPriority(variable) };
 }
 
-/** Remove every typography variable this bridge set. */
-function clearFonts() {
+/** Write one property, snapshotting its pre-bridge state the first time. */
+function writeOwnedFontProperty(variable, value) {
   const body = document.body;
-  for (const role of Object.keys(FONT_LIMITS)) {
-    body.style.removeProperty(FONT_LIMITS[role].variable);
-    body.style.removeProperty(FAMILY_VARIABLES[role]);
+  if (!fontOwnership.has(variable)) fontOwnership.set(variable, readFontProperty(body, variable));
+  body.style.setProperty(variable, value);
+}
+
+/** Restore one owned property to its pre-bridge state; false when not owned. */
+function restoreOwnedFontProperty(variable) {
+  const original = fontOwnership.get(variable);
+  if (original === undefined) return false;
+  const body = document.body;
+  if (original.existed) body.style.setProperty(variable, original.value, original.priority);
+  else body.style.removeProperty(variable);
+  fontOwnership.delete(variable);
+  return true;
+}
+
+/**
+ * Restore every typography property this bridge changed. Idempotent: a second
+ * call is a no-op because ownership is empty. Properties the bridge never
+ * touched stay exactly as DSH set them (terminal variables are never written by
+ * the bridge, so they are never in the map).
+ *
+ * @returns {number} how many properties were restored
+ */
+function restoreFonts() {
+  let restored = 0;
+  for (const variable of [...fontOwnership.keys()]) {
+    if (restoreOwnedFontProperty(variable)) restored += 1;
   }
+  return restored;
+}
+
+/**
+ * Apply the payload's typography.
+ *
+ * `fonts: null` (or a missing/empty role) means "do not override this role", so
+ * an owned property is restored instead of left behind — that is what makes
+ * `followFontSize: true → false` reversible. Repeated applies keep the ORIGINAL
+ * snapshot, so a value the bridge itself wrote can never become the restore
+ * target.
+ */
+function applyFonts(fonts) {
+  const applied = { sizes: {}, families: {}, restored: 0, weight: "", lineHeight: 0 };
+  const desired = new Map();
+  if (fonts !== null && fonts !== undefined && typeof fonts === "object") {
+    const textPx = clampFontSize("text", fonts.uiSize);
+    if (textPx !== null) {
+      desired.set(FONT_LIMITS.text.variable, `${textPx}px`);
+      applied.sizes.text = textPx;
+    }
+    const codePx = clampFontSize("code", fonts.editorSize);
+    if (codePx !== null) {
+      desired.set(FONT_LIMITS.code.variable, `${codePx}px`);
+      applied.sizes.code = codePx;
+    }
+    if (typeof fonts.uiFamily === "string" && fonts.uiFamily.trim() !== "") {
+      desired.set(FAMILY_VARIABLES.text, fonts.uiFamily);
+      applied.families.text = fonts.uiFamily;
+    }
+    if (typeof fonts.editorFamily === "string" && fonts.editorFamily.trim() !== "") {
+      desired.set(FAMILY_VARIABLES.code, fonts.editorFamily);
+      applied.families.code = fonts.editorFamily;
+    }
+    // Weight and line height are part of the payload contract but DSH exposes no
+    // verified token for them, so they are carried and reported, not applied.
+    applied.weight = typeof fonts.editorWeight === "string" ? fonts.editorWeight : "";
+    applied.lineHeight = Number.isFinite(Number(fonts.editorLineHeight)) ? Number(fonts.editorLineHeight) : 0;
+  }
+  // Roles the new desired state no longer covers go back to DSH's own value.
+  for (const variable of [...fontOwnership.keys()]) {
+    if (!desired.has(variable) && restoreOwnedFontProperty(variable)) applied.restored += 1;
+  }
+  for (const [variable, value] of desired) writeOwnedFontProperty(variable, value);
+  return applied;
 }
 
 /** The client plugin module. */
@@ -206,9 +277,23 @@ const plugin = {
     // without reading any other plugin's DOM.
     document.documentElement.dataset.skillStudioThemeBridge = "1";
 
-    const expectedNonce = config && typeof config.nonce === "string" ? config.nonce : "";
+    const configNonce = config && typeof config.nonce === "string" ? config.nonce : "";
     // The row config is not delivered to the client half on DSH 0.2.2-rc.5, so
-    // this fallback must still name the version this build was shipped with.
+    // the host half relays the same per-instance nonce through the supported
+    // index-injection channel (see NONCE_GLOBAL). Config still wins when a host
+    // does deliver it, which keeps the client correct without a second source.
+    const injectedNonce = (() => {
+      try {
+        const value = window[NONCE_GLOBAL];
+        return typeof value === "string" ? value : "";
+      } catch {
+        return "";
+      }
+    })();
+    const expectedNonce = configNonce !== "" ? configNonce : injectedNonce;
+    const nonceSource = configNonce !== "" ? "config" : injectedNonce !== "" ? "index-inject" : "none";
+    // The client half gets no row config on this DSH version, so the shipped
+    // package version is the last-resort label for diagnostics.
     const packageVersion =
       (config && typeof config.version === "string" ? config.version : "") || "0.4.0";
     let disposeOverrides;
@@ -223,6 +308,7 @@ const plugin = {
       contractVersion: CONTRACT.CONTRACT_VERSION,
       mode: STANDALONE ? "standalone" : "managed",
       nonceConfigured: expectedNonce !== "",
+      nonceSource,
     };
 
     /** Post one state reply to the embedding parent. */
@@ -312,6 +398,7 @@ const plugin = {
         themeVersion: packageVersion,
         reason: reason || "standalone",
         nonceConfigured: expectedNonce !== "",
+        nonceSource,
         ok: error === null,
         error,
       };
@@ -380,6 +467,7 @@ const plugin = {
         mode: "managed",
         themeKind: payload.themeKind,
         nonceConfigured: expectedNonce !== "",
+        nonceSource,
         ok: error === null,
         error,
       };
@@ -387,7 +475,13 @@ const plugin = {
       return lastState;
     }
 
-    /** Remove our override layer and every attribute/variable we set. */
+    /**
+     * Remove our override layer and every attribute/variable we set.
+     *
+     * Typography is restored through the same ownership snapshot used by
+     * `fonts: null`; in standalone mode the map is empty because this plugin
+     * never applied fonts, so DSH's own presenter values stay untouched.
+     */
     function clearTheme() {
       if (disposeOverrides !== undefined) {
         try {
@@ -397,7 +491,7 @@ const plugin = {
         }
         disposeOverrides = undefined;
       }
-      clearFonts();
+      const restoredFonts = restoreFonts();
       // Only a managed frame owns these attributes; plain DSH's presenter does.
       if (!STANDALONE) {
         const body = document.body;
@@ -405,7 +499,7 @@ const plugin = {
         document.documentElement.removeAttribute("data-ds-theme-source");
         document.documentElement.style.removeProperty("color-scheme");
       }
-      lastState = { strategy: "none", applied: 0, revision, tokens: 0, ok: true, mode: STANDALONE ? "standalone" : "managed" };
+      lastState = { strategy: "none", applied: 0, revision, tokens: 0, restoredFonts, ok: true, mode: STANDALONE ? "standalone" : "managed" };
       reply({ type: STATE_TYPE, ...lastState });
       return lastState;
     }
@@ -452,7 +546,7 @@ const plugin = {
           }
           disposeOverrides = undefined;
         }
-        clearFonts();
+        restoreFonts();
         // In standalone mode the presenter attributes belong to DSH; this plugin
         // never set them, so disposal must not strip them.
         if (!STANDALONE) {

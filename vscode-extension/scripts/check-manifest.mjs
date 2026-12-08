@@ -387,9 +387,22 @@ if (!companionClient.includes("window.parent !== window")) {
   fail("The companion client must require a real ancestor frame, not just event.source === window.parent.");
 }
 // The companion must validate the payload contract (schema, source, revision,
-// known fields) and must be able to restore DSH's native theme on dispose.
-for (const marker of ["SCHEMA_VERSION", "stale-revision", "schemaVersion", "clearFonts", "theme-bridge-ready"]) {
+// known fields) and restore DSH's native theme on dispose. Font cleanup must be
+// the ownership snapshot/restore path, never an unconditional delete of DSH's
+// own presenter variables.
+for (const marker of ["SCHEMA_VERSION", "stale-revision", "schemaVersion", "fontOwnership", "restoreFonts", "theme-bridge-ready"]) {
   if (!companionClient.includes(marker)) fail(`The companion client must validate the payload contract (missing "${marker}").`);
+}
+if (companionClient.includes("clearFonts")) {
+  fail("The companion client must not keep the retired unconditional clearFonts() cleanup path.");
+}
+if (!companionClient.includes("getPropertyPriority")) {
+  fail("The companion client must snapshot the original font priority before overriding it.");
+}
+// The nonce must come from the supported Host→page channel when DSH does not
+// deliver the Loader row config to the client half.
+if (!companionClient.includes("dshSkillStudioThemeBridgeNonce")) {
+  fail("The companion client must read the index-injected per-instance nonce global.");
 }
 // Its package version is the deployment version the extension checks before using
 // it; the two are shipped together, so they must not drift.

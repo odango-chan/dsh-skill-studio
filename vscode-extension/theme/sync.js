@@ -121,6 +121,11 @@ const PROBED_COLOR_IDS = Object.freeze(
         "activityBarBadge.background",
         "focusBorder",
         "contrastBorder",
+        "contrastActiveBorder",
+        // Kept as an optional forward-compatible candidate: VS Code 1.149.0 does
+        // not define `contrastForeground`, but a host that does would win in the
+        // high-contrast semantic fallback (see contract.cjs).
+        "contrastForeground",
         "toolbar.hoverBackground",
         "textCodeBlock.background",
         "notifications.background",
@@ -358,8 +363,11 @@ const pickColor = contract.pickColor;
  *
  * Resolution is owned by the DSH Theme contract: brand/brand-neutral rules use
  * the SKILL Studio palette (both schemes), context rules follow the supplied
- * VS Code colours, a high-contrast theme defers every rule to the editor, and a
- * user's `extraTokens` win last. The VS Code ids are this module's only input.
+ * VS Code colours, a high-contrast theme defers every rule to the editor (with a
+ * high-contrast semantic fallback when the theme omits a probe id), and a user's
+ * `extraTokens` win last — except in high contrast, where they may not override a
+ * token a high-contrast rule manages. The VS Code ids are this module's only
+ * input.
  *
  * @param {{
  *   kind: number,
@@ -369,11 +377,27 @@ const pickColor = contract.pickColor;
  * @returns {Record<string, { light: string, dark: string }>}
  */
 function buildTokenOverrides({ kind, colors, extraTokens = {} }) {
+  return resolveTokenOverrides({ kind, colors, extraTokens }).tokens;
+}
+
+/**
+ * Full contract resolution, including the high-contrast fallback and
+ * `extraTokens` diagnostics the shell/diagnostics surface reports.
+ *
+ * @param {{
+ *   kind: number,
+ *   colors: Record<string, string | undefined>,
+ *   extraTokens?: Record<string, { light?: string, dark?: string }>,
+ * }} options
+ * @returns {ReturnType<typeof contract.resolveOverrides>}
+ */
+function resolveTokenOverrides({ kind, colors, extraTokens = {} }) {
   return contract.resolveOverrides({
     highContrast: isHighContrastKind(kind),
+    dark: isDarkKind(kind),
     colors,
     extraTokens,
-  }).tokens;
+  });
 }
 
 /**
@@ -410,6 +434,9 @@ function buildTokenOverrides({ kind, colors, extraTokens = {} }) {
 function buildThemePayload({ appearance, colors, extraTokens = {}, followFontSize = true, revision = 1 }) {
   const fallback = fallbackFor(appearance.kind);
   const highContrast = appearance.highContrast;
+  // In high contrast the diagnostic colours must degrade to the host's contrast
+  // tones as well, never to the ordinary Light/Dark palette.
+  const hcTones = highContrast ? contract.highContrastFallbackTones(colors, appearance.dark) : null;
   return {
     schemaVersion: THEME_PAYLOAD_SCHEMA,
     source: "vscode",
@@ -426,14 +453,14 @@ function buildThemePayload({ appearance, colors, extraTokens = {}, followFontSiz
       secondary: pickColor(colors, ["descriptionForeground", "foreground"], fallback.secondary),
       border: pickColor(
         colors,
-        highContrast ? ["contrastBorder", "panel.border"] : ["panel.border", "sideBar.border", "editorGroup.border"],
-        fallback.border,
+        highContrast ? ["contrastBorder", "contrastActiveBorder", "panel.border"] : ["panel.border", "sideBar.border", "editorGroup.border"],
+        highContrast ? hcTones.border : fallback.border,
       ),
       // Diagnostic brand accent. Outside high contrast it is the SKILL Studio
       // brand, never VS Code's button colour (which is what used to repaint the
       // DSH brand when the user switched editor themes).
       accent: highContrast
-        ? pickColor(colors, ["button.background", "activityBarBadge.background", "focusBorder"], fallback.foreground)
+        ? pickColor(colors, ["button.background", "activityBarBadge.background", "focusBorder"], hcTones.accent)
         : (appearance.dark ? contract.BRAND_PALETTE.dark.accent : contract.BRAND_PALETTE.light.accent),
     },
     fonts: followFontSize
@@ -502,5 +529,6 @@ module.exports = {
   pickColor,
   readVsCodeAppearance,
   resolveOverrides: contract.resolveOverrides,
+  resolveTokenOverrides,
   themeKindFor,
 };

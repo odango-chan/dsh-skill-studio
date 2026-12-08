@@ -74,7 +74,13 @@ const CONTRACT = (() => {
  *    follow the host theme's own semantic ids; nothing is turned green merely
  *    for brand consistency.
  *  - **High contrast wins.** In a high-contrast VS Code theme every rule falls
- *    back to the editor's contrast colours; the brand pair is not forced.
+ *    back to the editor's contrast colours; the brand pair is not forced, and a
+ *    user `extraTokens` entry may not override a token a high-contrast rule owns.
+ *    When a sparse or custom high-contrast theme omits a probe id, the rule uses
+ *    a high-contrast *semantic* fallback derived from the host's contrast
+ *    foreground/border/background, never the ordinary Light/Dark palette, and
+ *    the fallback is reported through {@link resolveOverrides} diagnostics
+ *    instead of being presented as a contrast-verified value.
  *
  * Payload protocol 1.0 (unchanged, compatibility boundary): the embedding shell
  * still sends the same `skill-studio/theme` / `skill-studio/theme-clear`
@@ -334,7 +340,10 @@ const CONTEXT_RULES = Object.freeze([
   { token: "--dsw-alias-label-on-color", ids: ["button.foreground", "editor.background"], hc: ["button.foreground"], fallback: "onColor" },
   // Semantic state colours stay semantic (host-owned).
   { token: "--dsw-alias-state-error-primary", ids: ["errorForeground", "editorError.foreground"], hc: ["errorForeground"], fallback: "foreground" },
-  { token: "--dsw-alias-state-success-primary", ids: ["gitDecoration.addedResourceForeground", "terminal.ansiGreen"], hc: ["gitDecoration.addedResourceForeground"], fallback: "accent" },
+  // A success colour has no interactive meaning: when a high-contrast theme omits
+  // every success probe it degrades to the contrast TEXT tone, not the focus
+  // accent (which would paint "success" in the focus orange of HC themes).
+  { token: "--dsw-alias-state-success-primary", ids: ["gitDecoration.addedResourceForeground", "terminal.ansiGreen"], hc: ["gitDecoration.addedResourceForeground"], fallback: "accent", hcFallback: "foreground" },
   { token: "--dsw-alias-state-warn-primary", ids: ["editorWarning.foreground", "list.warningForeground"], hc: ["editorWarning.foreground"], fallback: "foreground" },
   { token: "--dsw-alias-state-warn-label", ids: ["editorWarning.foreground", "list.warningForeground"], hc: ["editorWarning.foreground"], fallback: "foreground" },
   { token: "--dsw-alias-state-idle-primary", ids: ["disabledForeground", "descriptionForeground"], hc: ["disabledForeground"], fallback: "tertiary" },
@@ -538,6 +547,14 @@ const DSH_TOKEN_SET = new Set(DSH_TOKEN_NAMES);
 /** Tokens this contract maps (a subset of the verified names). */
 const MAPPED_TOKEN_NAMES = Object.freeze(TOKEN_RULES.map((rule) => rule.token));
 
+/**
+ * Tokens a high-contrast rule owns. Every mapped token is high-contrast managed:
+ * in a high-contrast theme the rule's `hc`/`ids` resolution (or its high-contrast
+ * semantic fallback) is the final authority, so `extraTokens` may not override
+ * it. Tokens outside this set remain user-extensible in high contrast.
+ */
+const HC_MANAGED_TOKENS = new Set(MAPPED_TOKEN_NAMES);
+
 /** Extra-token names must be a DSH alias/specific token; nothing else is legal. */
 const EXTRA_TOKEN_PATTERN = /^--dsw-(?:alias|specific)-[a-z0-9-]+$/u;
 
@@ -599,31 +616,110 @@ function palettePair(key) {
   return { light, dark };
 }
 
+/** The first valid colour among `ids`, or null when the host supplied none. */
+function pickColorOrNull(colors, ids) {
+  for (const id of ids) {
+    const value = colors !== null && typeof colors === "object" ? colors[id] : undefined;
+    if (typeof value === "string" && value.trim() !== "") {
+      const trimmed = value.trim();
+      if (isCssColor(trimmed)) return trimmed;
+    }
+  }
+  return null;
+}
+
+/**
+ * High-contrast semantic fallback tones.
+ *
+ * Only used when a sparse/custom high-contrast theme omits every probe id of a
+ * rule. The tones are derived from the host's own contrast colours so the result
+ * keeps the accessibility intent instead of falling back to the ordinary
+ * Light/Dark palette (which is what previously reintroduced low-contrast brand
+ * and surface values):
+ *
+ *  - text tones (`foreground`/`secondary`/`tertiary`/`onColor`) use the host's
+ *    maximum-contrast text colour;
+ *  - `border` uses the host's contrast border;
+ *  - `accent` uses the host's focus/contrast border, never the brand accent;
+ *  - surfaces (`canvas`/`surface`/`raised`) use the host's editor background.
+ *
+ * `contrastForeground` is kept as the first candidate for hosts that expose it;
+ * VS Code 1.149.0 does not define that color id, so real high-contrast themes
+ * resolve through `foreground`/`editor.foreground` (their maximum-contrast text
+ * colour). A missing scheme is completed with the scheme-safe #fff/#000 pair.
+ *
+ * @param {Record<string, string | undefined>} colors
+ * @param {boolean} dark
+ * @returns {Record<string, string>}
+ */
+function highContrastFallbackTones(colors, dark) {
+  const schemeText = dark === true ? "#FFFFFF" : "#000000";
+  const schemeCanvas = dark === true ? "#000000" : "#FFFFFF";
+  const foreground = pickColor(colors, ["contrastForeground", "foreground", "editor.foreground"], schemeText);
+  const border = pickColor(colors, ["contrastBorder", "contrastActiveBorder", "focusBorder", "panel.border"], foreground);
+  const canvas = pickColor(colors, ["editor.background"], schemeCanvas);
+  const accent = pickColor(colors, ["focusBorder", "contrastActiveBorder", "contrastBorder"], foreground);
+  return {
+    canvas,
+    surface: canvas,
+    raised: canvas,
+    foreground,
+    secondary: foreground,
+    tertiary: foreground,
+    border,
+    accent,
+    onColor: foreground,
+  };
+}
+
 /**
  * Resolve one rule against a host context.
  *
  * @param {object} rule
- * @param {{ highContrast: boolean, colors: Record<string, string | undefined>, fallback: ReturnType<typeof fallbackFor> }} context
- * @returns {{ pair: { light: string, dark: string }, source: "brand" | "neutral" | "context" }}
+ * @param {{
+ *   highContrast: boolean,
+ *   colors: Record<string, string | undefined>,
+ *   fallback: ReturnType<typeof fallbackFor>,
+ *   hcFallback: Record<string, string> | null,
+ * }} context
+ * @returns {{
+ *   pair: { light: string, dark: string },
+ *   source: "brand" | "neutral" | "context" | "hc-fallback",
+ * }}
  */
 function resolveRule(rule, context) {
   const brandKey = rule.brand ?? rule.neutral;
   if (brandKey !== undefined && context.highContrast !== true) {
     return { pair: palettePair(brandKey), source: rule.brand !== undefined ? "brand" : "neutral" };
   }
-  // High contrast (and every context rule) follows the host's resolved colours.
-  const ids = context.highContrast === true ? [...(rule.hc ?? []), ...(rule.ids ?? [])] : (rule.ids ?? []);
-  const value = pickColor(context.colors ?? {}, ids, toneColor(rule.fallback ?? "foreground", context.fallback));
+  const colors = context.colors ?? {};
+  if (context.highContrast === true) {
+    // High contrast: the editor's own contrast colours always win; the brand
+    // pair is never forced. A missing probe id must not silently fall through to
+    // the ordinary Light/Dark palette, so it degrades to a high-contrast
+    // semantic tone and is reported as `hc-fallback`.
+    const value = pickColorOrNull(colors, [...(rule.hc ?? []), ...(rule.ids ?? [])]);
+    if (value !== null) return { pair: { light: value, dark: value }, source: "context" };
+    const tones = context.hcFallback ?? highContrastFallbackTones(colors, false);
+    const tone = rule.hcFallback ?? rule.fallback ?? "foreground";
+    const fallbackValue = typeof tones[tone] === "string" ? tones[tone] : tones.foreground;
+    return { pair: { light: fallbackValue, dark: fallbackValue }, source: "hc-fallback" };
+  }
+  // Normal Light/Dark context rule: follow the host, degrade to the static tone.
+  const value = pickColor(colors, rule.ids ?? [], toneColor(rule.fallback ?? "foreground", context.fallback));
   return { pair: { light: value, dark: value }, source: "context" };
 }
 
 /**
  * Validate and copy one extra-token map supplied by a user.
  *
- * Precedence: extra tokens are applied **after** the brand and context defaults,
- * so a configured token always wins. Unknown names are carried through (the
- * client's allow-list decides their fate) but are reported so diagnostics can
- * show why a value did not take effect.
+ * Precedence: in the ordinary Light/Dark path extra tokens are applied **after**
+ * the brand and context defaults, so a configured token wins. In high contrast
+ * they are applied only to tokens no high-contrast rule manages (see
+ * {@link HC_MANAGED_TOKENS}); accessibility is the higher priority, so a
+ * configured value cannot repaint a managed brand/border/surface token.
+ * Unknown names are carried through (the client's allow-list decides their fate)
+ * but are reported so diagnostics can show why a value did not take effect.
  *
  * @param {Record<string, { light?: unknown, dark?: unknown }>} extraTokens
  * @returns {{ tokens: Record<string, { light: string, dark: string }>, rejected: string[], unknown: string[] }}
@@ -659,36 +755,85 @@ function sanitizeExtraTokens(extraTokens) {
 /**
  * Build the full override layer for a managed (VS Code-driven) appearance.
  *
+ * Precedence, final and documented:
+ *  1. High contrast (accessibility) owns every token a high-contrast rule
+ *     manages; its resolution or high-contrast semantic fallback decides.
+ *  2. In the ordinary path, brand/neutral rules and context rules resolve from
+ *     the fixed palette / the host's resolved colours.
+ *  3. `extraTokens` applies last and wins for ordinary tokens. In high contrast
+ *     it only extends tokens no high-contrast rule manages; an entry that would
+ *     override a managed token is reported as suppressed instead of applied.
+ *
  * @param {{
  *   highContrast?: boolean,
+ *   dark?: boolean,
  *   colors?: Record<string, string | undefined>,
  *   extraTokens?: Record<string, { light?: unknown, dark?: unknown }>,
  * }} [options]
  * @returns {{
  *   tokens: Record<string, { light: string, dark: string }>,
- *   sources: { brand: number, neutral: number, context: number },
- *   extra: { applied: number, rejected: string[], unknown: string[] },
+ *   sources: { brand: number, neutral: number, context: number, hcFallback: number },
+ *   extra: { applied: number, rejected: string[], unknown: string[], suppressedByHighContrast: string[] },
+ *   highContrast: null | {
+ *     fallback: { used: number, tokens: string[] },
+ *     missingProbeIds: string[],
+ *     managedTokens: number,
+ *   },
  * }}
  */
 function resolveOverrides(options = {}) {
   const highContrast = options.highContrast === true;
   const colors = options.colors && typeof options.colors === "object" ? options.colors : {};
-  const dark = isDarkColor(pickColor(colors, ["editor.background"], FALLBACK_COLORS.light.canvas));
+  const dark = typeof options.dark === "boolean"
+    ? options.dark
+    : isDarkColor(pickColor(colors, ["editor.background"], FALLBACK_COLORS.light.canvas));
   const fallback = fallbackFor(dark);
+  const hcFallback = highContrast ? highContrastFallbackTones(colors, dark) : null;
   const tokens = {};
-  const sources = { brand: 0, neutral: 0, context: 0 };
+  const sources = { brand: 0, neutral: 0, context: 0, hcFallback: 0 };
+  const fallbackTokens = [];
   for (const rule of TOKEN_RULES) {
-    const { pair, source } = resolveRule(rule, { highContrast, colors, fallback });
+    const { pair, source } = resolveRule(rule, { highContrast, colors, fallback, hcFallback });
     tokens[rule.token] = pair;
-    sources[source] += 1;
+    sources[source === "hc-fallback" ? "hcFallback" : source] += 1;
+    if (source === "hc-fallback") fallbackTokens.push(rule.token);
   }
   const extra = sanitizeExtraTokens(options.extraTokens ?? {});
   let applied = 0;
+  const suppressedByHighContrast = [];
   for (const [name, pair] of Object.entries(extra.tokens)) {
+    if (highContrast && HC_MANAGED_TOKENS.has(name)) {
+      suppressedByHighContrast.push(name);
+      continue;
+    }
     tokens[name] = pair;
     applied += 1;
   }
-  return { tokens, sources, extra: { applied, rejected: extra.rejected, unknown: extra.unknown } };
+  // Diagnostics for the sparse/custom high-contrast case: which probe ids the
+  // host omitted, and which tokens therefore used a semantic fallback. The
+  // fallback is a safe degradation, not a claim that contrast was verified.
+  let highContrastReport = null;
+  if (highContrast) {
+    const probeIds = new Set();
+    for (const rule of TOKEN_RULES) {
+      for (const id of [...(rule.hc ?? []), ...(rule.ids ?? [])]) probeIds.add(id);
+    }
+    const missingProbeIds = [...probeIds].filter((id) => {
+      const value = colors[id];
+      return !(typeof value === "string" && value.trim() !== "" && isCssColor(value.trim()));
+    });
+    highContrastReport = {
+      fallback: { used: fallbackTokens.length, tokens: fallbackTokens },
+      missingProbeIds,
+      managedTokens: HC_MANAGED_TOKENS.size,
+    };
+  }
+  return {
+    tokens,
+    sources,
+    extra: { applied, rejected: extra.rejected, unknown: extra.unknown, suppressedByHighContrast },
+    highContrast: highContrastReport,
+  };
 }
 
 /**
@@ -762,6 +907,7 @@ module.exports = {
   CONTRACT_VERSION,
   DSH_TOKEN_NAMES,
   FALLBACK_COLORS,
+  HC_MANAGED_TOKENS,
   LAYER_SOURCE,
   MAPPED_TOKEN_NAMES,
   NEUTRAL_RULES,
@@ -770,6 +916,7 @@ module.exports = {
   VERIFIED_DSH_VERSION,
   describe,
   fallbackFor,
+  highContrastFallbackTones,
   isCssColor,
   isDarkColor,
   pickColor,
@@ -793,6 +940,18 @@ const CLEAR_TYPE = "skill-studio/theme-clear";
 const STATE_TYPE = "skill-studio/theme-state";
 /** Bridge → shell: the bridge is live, so the shell may use it. */
 const READY_TYPE = "skill-studio/theme-bridge-ready";
+/**
+ * Global the HOST half injects the per-instance nonce into.
+ *
+ * DSH 0.2.2-rc.5 does not deliver a Loader row's `config` to the client half
+ * (`ClientEntries.create()` passes `{ name: id }` only, and the boot graph has
+ * no config field). The supported host→page channel is the official
+ * `webserver/index-inject` event, which DSH's own theme plugin uses to pass boot
+ * state: the companion's host half subscribes and pushes
+ * `{ kind: "global", name: NONCE_GLOBAL, value: nonce }`. That is the only place
+ * the nonce is exposed — never in a URL, a log line or a diagnostic payload.
+ */
+const NONCE_GLOBAL = "dshSkillStudioThemeBridgeNonce";
 /** Kinds the payload contract allows. */
 const THEME_KINDS = new Set(["light", "dark", "high-contrast", "high-contrast-light"]);
 
@@ -900,43 +1059,102 @@ function validatePayload(raw, lastRevision, expectedNonce, envelopeNonce) {
  *
  * These are DSH's documented consumer properties; `setFontSize` is not used
  * because it writes durable settings into the profile.
+ *
+ * The bridge does not own these variables: DSH's own ThemePresenter writes
+ * `--dsh-content-font-size`, `--dsh-code-font-size`, `--dsh-terminal-font-size`
+ * and the family lists onto `<body>` at boot. The lifecycle below therefore
+ * snapshots each property the FIRST time the bridge writes it (value, priority
+ * and whether it existed) and restores that snapshot when the payload stops
+ * asking for the role or the plugin is disposed. That is the single mechanism
+ * behind both the `followFontSize` off switch and cleanup, so the bridge can
+ * never delete a DSH-managed value it did not set.
+ *
+ * @type {Map<string, { existed: boolean, value: string, priority: string }>}
  */
-function applyFonts(fonts) {
-  const applied = { sizes: {}, families: {} };
-  if (!fonts || typeof fonts !== "object") return applied;
-  const body = document.body;
-  const textPx = clampFontSize("text", fonts.uiSize);
-  if (textPx !== null) {
-    body.style.setProperty(FONT_LIMITS.text.variable, `${textPx}px`);
-    applied.sizes.text = textPx;
-  }
-  const codePx = clampFontSize("code", fonts.editorSize);
-  if (codePx !== null) {
-    body.style.setProperty(FONT_LIMITS.code.variable, `${codePx}px`);
-    applied.sizes.code = codePx;
-  }
-  if (typeof fonts.uiFamily === "string") {
-    body.style.setProperty(FAMILY_VARIABLES.text, fonts.uiFamily);
-    applied.families.text = fonts.uiFamily;
-  }
-  if (typeof fonts.editorFamily === "string") {
-    body.style.setProperty(FAMILY_VARIABLES.code, fonts.editorFamily);
-    applied.families.code = fonts.editorFamily;
-  }
-  // Weight and line height are part of the payload contract but DSH exposes no
-  // verified token for them, so they are carried and reported, not applied.
-  applied.weight = typeof fonts.editorWeight === "string" ? fonts.editorWeight : "";
-  applied.lineHeight = Number.isFinite(Number(fonts.editorLineHeight)) ? Number(fonts.editorLineHeight) : 0;
-  return applied;
+const fontOwnership = new Map();
+
+/** Snapshot one inline custom property's current state from `<body>`. */
+function readFontProperty(body, variable) {
+  const value = body.style.getPropertyValue(variable);
+  return { existed: value !== "", value, priority: body.style.getPropertyPriority(variable) };
 }
 
-/** Remove every typography variable this bridge set. */
-function clearFonts() {
+/** Write one property, snapshotting its pre-bridge state the first time. */
+function writeOwnedFontProperty(variable, value) {
   const body = document.body;
-  for (const role of Object.keys(FONT_LIMITS)) {
-    body.style.removeProperty(FONT_LIMITS[role].variable);
-    body.style.removeProperty(FAMILY_VARIABLES[role]);
+  if (!fontOwnership.has(variable)) fontOwnership.set(variable, readFontProperty(body, variable));
+  body.style.setProperty(variable, value);
+}
+
+/** Restore one owned property to its pre-bridge state; false when not owned. */
+function restoreOwnedFontProperty(variable) {
+  const original = fontOwnership.get(variable);
+  if (original === undefined) return false;
+  const body = document.body;
+  if (original.existed) body.style.setProperty(variable, original.value, original.priority);
+  else body.style.removeProperty(variable);
+  fontOwnership.delete(variable);
+  return true;
+}
+
+/**
+ * Restore every typography property this bridge changed. Idempotent: a second
+ * call is a no-op because ownership is empty. Properties the bridge never
+ * touched stay exactly as DSH set them (terminal variables are never written by
+ * the bridge, so they are never in the map).
+ *
+ * @returns {number} how many properties were restored
+ */
+function restoreFonts() {
+  let restored = 0;
+  for (const variable of [...fontOwnership.keys()]) {
+    if (restoreOwnedFontProperty(variable)) restored += 1;
   }
+  return restored;
+}
+
+/**
+ * Apply the payload's typography.
+ *
+ * `fonts: null` (or a missing/empty role) means "do not override this role", so
+ * an owned property is restored instead of left behind — that is what makes
+ * `followFontSize: true → false` reversible. Repeated applies keep the ORIGINAL
+ * snapshot, so a value the bridge itself wrote can never become the restore
+ * target.
+ */
+function applyFonts(fonts) {
+  const applied = { sizes: {}, families: {}, restored: 0, weight: "", lineHeight: 0 };
+  const desired = new Map();
+  if (fonts !== null && fonts !== undefined && typeof fonts === "object") {
+    const textPx = clampFontSize("text", fonts.uiSize);
+    if (textPx !== null) {
+      desired.set(FONT_LIMITS.text.variable, `${textPx}px`);
+      applied.sizes.text = textPx;
+    }
+    const codePx = clampFontSize("code", fonts.editorSize);
+    if (codePx !== null) {
+      desired.set(FONT_LIMITS.code.variable, `${codePx}px`);
+      applied.sizes.code = codePx;
+    }
+    if (typeof fonts.uiFamily === "string" && fonts.uiFamily.trim() !== "") {
+      desired.set(FAMILY_VARIABLES.text, fonts.uiFamily);
+      applied.families.text = fonts.uiFamily;
+    }
+    if (typeof fonts.editorFamily === "string" && fonts.editorFamily.trim() !== "") {
+      desired.set(FAMILY_VARIABLES.code, fonts.editorFamily);
+      applied.families.code = fonts.editorFamily;
+    }
+    // Weight and line height are part of the payload contract but DSH exposes no
+    // verified token for them, so they are carried and reported, not applied.
+    applied.weight = typeof fonts.editorWeight === "string" ? fonts.editorWeight : "";
+    applied.lineHeight = Number.isFinite(Number(fonts.editorLineHeight)) ? Number(fonts.editorLineHeight) : 0;
+  }
+  // Roles the new desired state no longer covers go back to DSH's own value.
+  for (const variable of [...fontOwnership.keys()]) {
+    if (!desired.has(variable) && restoreOwnedFontProperty(variable)) applied.restored += 1;
+  }
+  for (const [variable, value] of desired) writeOwnedFontProperty(variable, value);
+  return applied;
 }
 
 /** The client plugin module. */
@@ -951,9 +1169,23 @@ const plugin = {
     // without reading any other plugin's DOM.
     document.documentElement.dataset.skillStudioThemeBridge = "1";
 
-    const expectedNonce = config && typeof config.nonce === "string" ? config.nonce : "";
+    const configNonce = config && typeof config.nonce === "string" ? config.nonce : "";
     // The row config is not delivered to the client half on DSH 0.2.2-rc.5, so
-    // this fallback must still name the version this build was shipped with.
+    // the host half relays the same per-instance nonce through the supported
+    // index-injection channel (see NONCE_GLOBAL). Config still wins when a host
+    // does deliver it, which keeps the client correct without a second source.
+    const injectedNonce = (() => {
+      try {
+        const value = window[NONCE_GLOBAL];
+        return typeof value === "string" ? value : "";
+      } catch {
+        return "";
+      }
+    })();
+    const expectedNonce = configNonce !== "" ? configNonce : injectedNonce;
+    const nonceSource = configNonce !== "" ? "config" : injectedNonce !== "" ? "index-inject" : "none";
+    // The client half gets no row config on this DSH version, so the shipped
+    // package version is the last-resort label for diagnostics.
     const packageVersion =
       (config && typeof config.version === "string" ? config.version : "") || "0.4.0";
     let disposeOverrides;
@@ -968,6 +1200,7 @@ const plugin = {
       contractVersion: CONTRACT.CONTRACT_VERSION,
       mode: STANDALONE ? "standalone" : "managed",
       nonceConfigured: expectedNonce !== "",
+      nonceSource,
     };
 
     /** Post one state reply to the embedding parent. */
@@ -1057,6 +1290,7 @@ const plugin = {
         themeVersion: packageVersion,
         reason: reason || "standalone",
         nonceConfigured: expectedNonce !== "",
+        nonceSource,
         ok: error === null,
         error,
       };
@@ -1125,6 +1359,7 @@ const plugin = {
         mode: "managed",
         themeKind: payload.themeKind,
         nonceConfigured: expectedNonce !== "",
+        nonceSource,
         ok: error === null,
         error,
       };
@@ -1132,7 +1367,13 @@ const plugin = {
       return lastState;
     }
 
-    /** Remove our override layer and every attribute/variable we set. */
+    /**
+     * Remove our override layer and every attribute/variable we set.
+     *
+     * Typography is restored through the same ownership snapshot used by
+     * `fonts: null`; in standalone mode the map is empty because this plugin
+     * never applied fonts, so DSH's own presenter values stay untouched.
+     */
     function clearTheme() {
       if (disposeOverrides !== undefined) {
         try {
@@ -1142,7 +1383,7 @@ const plugin = {
         }
         disposeOverrides = undefined;
       }
-      clearFonts();
+      const restoredFonts = restoreFonts();
       // Only a managed frame owns these attributes; plain DSH's presenter does.
       if (!STANDALONE) {
         const body = document.body;
@@ -1150,7 +1391,7 @@ const plugin = {
         document.documentElement.removeAttribute("data-ds-theme-source");
         document.documentElement.style.removeProperty("color-scheme");
       }
-      lastState = { strategy: "none", applied: 0, revision, tokens: 0, ok: true, mode: STANDALONE ? "standalone" : "managed" };
+      lastState = { strategy: "none", applied: 0, revision, tokens: 0, restoredFonts, ok: true, mode: STANDALONE ? "standalone" : "managed" };
       reply({ type: STATE_TYPE, ...lastState });
       return lastState;
     }
@@ -1197,7 +1438,7 @@ const plugin = {
           }
           disposeOverrides = undefined;
         }
-        clearFonts();
+        restoreFonts();
         // In standalone mode the presenter attributes belong to DSH; this plugin
         // never set them, so disposal must not strip them.
         if (!STANDALONE) {
