@@ -53,13 +53,18 @@ The DSH Chat follows the active VS Code colour theme, the measured UI font, the 
 sizes, and it updates live — switching the theme or changing `editor.fontSize` never reloads the DSH document
 and never recreates a session.
 
-The appearance is applied by a real DSH client plugin (`dsh-companion/`, deployed into the instance from this
-VSIX) through DSH's **official** theme service — `ctx.theme.overrideTokens("skill-studio-theme-bridge", …)`.
-There is no DOM styling, no injected stylesheet, no `!important`. UI text and code are mapped from different
-sources (measured workbench font vs `editor.fontFamily`/`editor.fontSize`). The companion validates the
-payload schema (version, source, revision, token allow-list, font ranges) and restores DSH's native theme on
-disposal. Turning `skillStudio.themeSync.enabled` off (or failing closed on an unsupported DSH) sends an
-explicit clear to the companion, so the last VS Code palette is not left frozen in the DSH document.
+The colour/brand layer is applied by a real DSH client plugin (`dsh-companion/`, deployed into the instance
+from this VSIX) through DSH's **official** theme service — `ctx.theme.overrideTokens(
+"skill-studio-theme-bridge", …)`. It injects no CSS rules of its own, writes no colour styles over the DOM,
+takes over no DSH colour-token ownership and uses no `!important`. A limited typography exception writes only
+DSH's agreed font CSS custom properties, snapshotting the previous value/priority/existence and restoring them
+when sync is disabled or the companion is disposed; the presenter attributes (`data-ds-dark-theme` /
+`data-ds-theme-source`) and `color-scheme` are set only in the managed instance, never in standalone mode. UI
+text and code are mapped from different sources (measured workbench font vs `editor.fontFamily`/
+`editor.fontSize`). The companion validates the payload schema (version, source, revision, token allow-list,
+font ranges) and restores DSH's native theme on disposal. Turning `skillStudio.themeSync.enabled` off
+(or failing closed on an unsupported DSH) sends an explicit clear to the companion, so the last VS Code
+palette is not left frozen in the DSH document.
 
 The theme definition itself is a single contract owned by the DSH side:
 `dsh-companion/contract.cjs` (brand palette, semantic split, 88 token rules, the verified DSH

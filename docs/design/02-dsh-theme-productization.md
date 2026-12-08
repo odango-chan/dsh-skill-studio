@@ -46,10 +46,11 @@ vscode-extension/dsh-companion/contract.cjs        ← 唯一可编辑的主题�
 | Semantic Colors | 不新建一套：success/error/warning 仍由宿主主题的语义 id 驱动（High Contrast 亦然） |
 | Token Rules | 88 条：brand 19 / neutral 26 / context 43；每条带 `hc`/`ids` fallback |
 | Allow-list | DSH `0.2.2-rc.5` 实际定义的 155 个 alias/specific/menu-surface Token（证据见 `docs/evidence/theme/dsh-0.2.2-rc.5-tokens.json`） |
-| Theme Application | 仅调用官方 `ctx.theme.overrideTokens(source, { light, dark })`；不注入 CSS、不写 DOM 样式 |
+| Theme Application（颜色主题） | 颜色主题只调用官方 `ctx.theme.overrideTokens(source, { light, dark })` 应用；不自行注入 CSS 规则、不写颜色 DOM 样式；不接管 DSH 的 color-token 所有权 |
+| Theme Application（字体与生命周期，受限例外） | 字体是受限例外：只写入约定的 DSH 字体 CSS 自定义属性（`--dsh-content-font-size` / `--dsh-code-font-size` / font family）；首次写入前快照原值、priority 与是否存在；sync-off 与 dispose 时恢复；只清理 Companion 自己拥有的属性，绝不删除 DSH ThemePresenter 维护的值；presenter 属性（`data-ds-dark-theme` / `data-ds-theme-source`）与 `color-scheme` 只在受管模式设置，standalone 不触碰 |
 | Theme Lifecycle | 一层一 source、重复 apply 替换；`theme-clear` 移除并恢复 DSH 原生主题；不使用会持久化 Profile 的 API |
-| Typography Lifecycle | 只覆盖 Companion 实际写过的 `--dsh-content-font-size` / `--dsh-code-font-size` / family 变量；首次写入前快照原值、priority 与是否存在，`fonts: null` 与 dispose 共用同一恢复机制；DSH ThemePresenter 自身写入的 terminal/family 值不被删除 |
-| Payload | `schemaVersion "1.0"` 冻结：`source/revision/themeKind/dark/highContrast/colors/tokens/fonts`，安全边界与消息校验不变 |
+| Typography Lifecycle | 与「Theme Application（字体与生命周期，受限例外）」同一约束：只覆盖 Companion 实际写过的 `--dsh-content-font-size` / `--dsh-code-font-size` / family 变量；首次写入前快照原值、priority 与是否存在，`fonts: null` 与 dispose 共用同一恢复机制；只清理 Companion 拥有的属性，DSH ThemePresenter 自身写入的 terminal/family 值不被删除；presenter 属性与 `color-scheme` 只在受管模式设置 |
+| Payload | `schemaVersion "1.0"` 冻结：`source/revision/themeKind/dark/highContrast/colors/tokens/fonts`；消息 **envelope**（真实父窗口 source / parent origin / per-instance nonce）对 apply 与 clear 共用且不可绕过，payload 校验不依赖 envelope 之外的信任 |
 
 ### 2.3 分辨率优先级
 
@@ -132,9 +133,9 @@ vscode-extension/dsh-companion/contract.cjs        ← 唯一可编辑的主题�
 
 - SKILL Studio 启动受管实例，把 `dsh-companion` 部署到实例目录，通过 `--patch` overlay 加载。
 - Webview shell 在渲染后的文档里读取 `--vscode-*` 与字体，按同一契约生成 payload。
-- companion 校验 payload（schema/source/revision/themeKind/nonce/token allow-list/颜色字面量），
+- companion 先校验消息 **envelope**（真实父窗口 source、声明的 parent origin、per-instance nonce；apply 与 clear 走同一套校验，managed 模式未配置 nonce 时整体 fail-closed），再校验 payload（schema/source/revision/themeKind/token allow-list/颜色字面量），
   按 payload 的 `dark` 折叠 pair 后调用 `overrideTokens`，并维护 presenter 属性、字体变量与清理。
-- nonce 的实际传递：DSH 0.2.2-rc.5 不把 Loader row `config` 交给 client half（`ClientEntries.create()` 只传 `{ name: id }`，boot graph 也没有 config 字段）；companion 的 Host half 因此使用官方 `webserver/index-inject` 事件把同一 per-instance nonce 以结构化 `global` row 注入页面，client half 读取后真实执行 nonce 比较。source/origin 校验保留，nonce 不进入 URL/日志/诊断值。
+- nonce 的实际传递：DSH 0.2.2-rc.5 不把 Loader row `config` 交给 client half（`ClientEntries.create()` 只传 `{ name: id }`，boot graph 也没有 config 字段）；companion 的 Host half 因此使用官方 `webserver/index-inject` 事件把同一 per-instance nonce 以结构化 `global` row 注入页面，client half 读取后真实执行 nonce 比较。nonce 由平台 CSPRNG（`crypto.getRandomValues`，32 字节 hex）生成，不使用 `Math.random`；source/origin 校验保留，nonce 不进入 URL/日志/诊断值。
 - 切换 VS Code 主题：shell 重新测量并推送新 revision；同一 DSH 文档、无重载、无状态残留。
 
 ## 5. 独立安装 vs 受管加载（边界调查结论）
@@ -159,10 +160,10 @@ vscode-extension/dsh-companion/contract.cjs        ← 唯一可编辑的主题�
 
 已具备：
 
-1. 只使用官方 `ctx.theme` 服务（`overrideTokens`/`inspectTokens`），不注入 CSS、不改上游；
+1. 颜色主题只使用官方 `ctx.theme` 服务（`overrideTokens`/`inspectTokens`），不注入 CSS 规则、不改上游；字体与 presenter 生命周期是受限例外（只写约定的 DSH 字体变量、只清理自己拥有的属性、standalone 不触碰 presenter 属性）；
 2. browser half 无 `vscode` import，也不依赖扩展进程；
 3. 主题定义已从"扩展里的两份逻辑"收敛为 DSH 侧单一契约，扩展仅消费生成副本；
-4. payload 1.0、nonce/origin/allow-list/生命周期边界已验证；nonce 通过官方 `webserver/index-inject` 通道真实生效（正确 nonce 通过、错误/缺失 nonce 被拒绝），source/origin 校验同时保留；
+4. payload 1.0、nonce/origin/allow-list/生命周期边界已验证；nonce 由平台 CSPRNG 生成，并通过官方 `webserver/index-inject` 通道真实生效；`skill-studio/theme` 与 `skill-studio/theme-clear` 共用同一 envelope 校验（正确 nonce 通过、错误/缺失 nonce 与错误 origin 被拒绝且不改变当前主题），source/origin 校验同时保留；
 5. standalone 模式已能只靠 contract 应用品牌默认值。
 
 仍缺少（本轮明确不做）：
@@ -175,8 +176,8 @@ vscode-extension/dsh-companion/contract.cjs        ← 唯一可编辑的主题�
 
 ## 8. 验证与证据
 
-- 自动化：`vscode-extension/test/unit/appearance.cjs`（85 项，含字体所有权、HC fallback、extraTokens 优先级、nonce 通道）+ 生成物 parity + DSH Token 证据断言。
-- 真实 GUI：`docs/evidence/theme/gui/`（8 类必选场景截图 + JSON/诊断）。
+- 自动化：`vscode-extension/test/unit/appearance.cjs`（93 项，含字体所有权、HC fallback、extraTokens 优先级、apply/clear 共用 envelope/nonce、CSPRNG 非 Math.random）+ `test/unit/tool-evidence.cjs`（10 项工具卡片 false-positive 负向用例）+ 生成物 parity + DSH Token 证据断言。
+- 真实 GUI：`docs/evidence/theme/gui/`（必选场景截图 + JSON/诊断；本轮复跑工具卡片与 nonce/clear 证据、字体、HC、主题切换）。
 - 整改报告：`docs/evidence/theme/remediation-report.md`。
 - Token 映射：`docs/design/03-theme-token-mapping.md`。
 

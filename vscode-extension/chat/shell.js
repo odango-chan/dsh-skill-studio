@@ -24,11 +24,13 @@ const { FRAME_MESSAGE } = require("../theme/sync.js");
  *
  * ## Appearance channels
  *
- * There is exactly one: the **official** DSH theme service, reached by the
- * companion plugin the extension deploys into the instance it started. The
- * extension never injects styles or scripts into the DSH document and never
- * writes DSH custom properties over the DOM; a frame that reports no companion
- * is reported as "no bridge" rather than silently styled another way.
+ * Colour goes through exactly one channel: the **official** DSH theme service,
+ * reached by the companion plugin the extension deploys into the instance it
+ * started. The extension never injects styles or scripts into the DSH document
+ * and never writes colour custom properties over the DOM; the only DOM writes
+ * are the companion's agreed font custom properties and its managed-mode
+ * presenter attributes. A frame that reports no companion is reported as
+ * "no bridge" rather than silently styled another way.
  *
  * A host-to-page `postMessage` delivers live editor-font updates without
  * reloading the frame. If a Webview build does not deliver it, the extension host
