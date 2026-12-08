@@ -1041,6 +1041,37 @@ test("the instance reaper verifies identity before stopping anything", () => {
   assert.ok(reaper.includes("state -ne 'dormant'"), "an adopted instance must be left alone");
 });
 
+test("the instance reaper grace tolerates slow extension-host reloads", () => {
+  const reaper = fs.readFileSync(path.join(root, "resources", "reap-instance.ps1"), "utf8");
+  const defaultMatch = /\[int\]\$WaitSeconds = (\d+)/u.exec(reaper);
+  assert.ok(defaultMatch, "the reaper must declare its default grace period");
+  const scriptDefault = Number(defaultMatch[1]);
+  // A reload under concurrent load measured ~55 s; 20 s killed the instance before
+  // adoption. Keep at least a 2-minute grace.
+  assert.ok(scriptDefault >= 120, `the reaper default grace must be >= 120 s (got ${scriptDefault})`);
+  // One shared value instead of magic numbers in two places.
+  assert.ok(instances.REAPER_GRACE_SECONDS >= 120, "REAPER_GRACE_SECONDS must be >= 120");
+  assert.equal(scriptDefault, instances.REAPER_GRACE_SECONDS, "the script default and REAPER_GRACE_SECONDS must match");
+  const view = fs.readFileSync(path.join(root, "chat", "view.js"), "utf8");
+  assert.ok(
+    /"-WaitSeconds",\s*String\(REAPER_GRACE_SECONDS\)/u.test(view),
+    "spawnReaper must pass REAPER_GRACE_SECONDS to the script",
+  );
+  assert.ok(!/"-WaitSeconds",\s*"20"/u.test(view), "the old 20 s magic number must be gone");
+  // The longer sleep must not weaken the policy: the adopted-record check and every
+  // identity guard still run after it, and the heartbeat-age window derives from
+  // the same WaitSeconds value.
+  const sleepAt = reaper.indexOf("Start-Sleep");
+  assert.ok(sleepAt >= 0, "the reaper must still wait before doing anything");
+  for (const marker of ["state -ne 'dormant'", "processCreationTime", "executablePath", "taskkill"]) {
+    assert.ok(
+      reaper.indexOf(marker) > sleepAt,
+      `the "${marker}" guard must run after the grace sleep, not before it`,
+    );
+  }
+  assert.ok(reaper.includes("($WaitSeconds - 2)"), "the heartbeat-age window must derive from WaitSeconds");
+});
+
 test("every extension kill goes through the verified-stop policy", () => {
   // `taskkill` must exist in exactly one JS module: the verified-stop module. The
   // live-child stop in launcher.js calls the same helper, and the detached

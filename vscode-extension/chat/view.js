@@ -56,6 +56,7 @@ const {
   launchSecretKey,
   probeProcessAlive,
   probeWindowsProcess,
+  REAPER_GRACE_SECONDS,
   recordSafeToForget,
   stopVerified,
   verifyInstance,
@@ -1526,6 +1527,13 @@ class DshChatView {
    * This is what makes a real window close clean up its own DSH while a reload
    * keeps it: adoption rewrites the record's state and heartbeat, and the reaper
    * refuses to kill a record that changed or whose identity no longer matches.
+   *
+   * The grace (`REAPER_GRACE_SECONDS`, 120 s) must tolerate a slow VS Code
+   * extension-host reload: the new host has to start, restore the Chat view and
+   * adopt the record before the reaper may act. A 20 s grace lost the instance (and
+   * the DSH session) when a concurrent-load reload took ~55 s. The trade-off is
+   * that a real window close is cleaned up after up to ~2 minutes instead of 20 s;
+   * adoption inside the grace window still cancels the reaper immediately.
    */
   spawnReaper(record) {
     try {
@@ -1545,12 +1553,16 @@ class DshChatView {
           "-RecordFile",
           this.registry.fileFor(record.instanceId),
           "-WaitSeconds",
-          "20",
+          String(REAPER_GRACE_SECONDS),
         ],
         { detached: true, stdio: "ignore", windowsHide: true },
       );
       child.unref();
-      this.log("dshChat.instance.reaper-spawned", { instanceId: record.instanceId, pid: child.pid ?? null });
+      this.log("dshChat.instance.reaper-spawned", {
+        instanceId: record.instanceId,
+        pid: child.pid ?? null,
+        graceSeconds: REAPER_GRACE_SECONDS,
+      });
     } catch (error) {
       this.log("dshChat.instance.reaper-failed", { error: String(error && error.message ? error.message : error) });
     }

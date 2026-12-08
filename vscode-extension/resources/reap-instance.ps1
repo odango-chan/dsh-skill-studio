@@ -10,6 +10,15 @@
 #   - if the window really closed, the record is still `dormant`, its identity is
 #     re-verified below, and only then is that exact process tree stopped.
 #
+# Grace trade-off: the default is 120 s because the reaper must tolerate a slow
+# VS Code extension-host reload (the new host has to start, restore the Chat view
+# and adopt the record before the reaper may act). A 20 s grace was shorter than a
+# reload under concurrent load (~55 s), so the reaper killed the instance and the
+# DSH session was lost. The cost is that a real window close is cleaned up after up
+# to ~2 minutes instead of 20 s; adoption inside the window still cancels the
+# reaper immediately because the adopted record is no longer `dormant` and its
+# heartbeat is fresh.
+#
 # Identity is never "the PID alone": the creation time recorded when the process
 # was started must still match, so a recycled PID is refused. The executable path
 # is checked too, and a record that does not carry both facts is never killed —
@@ -17,7 +26,7 @@
 # is the single verified-stop policy for the extension's own kill paths.
 param(
   [Parameter(Mandatory = $true)][string]$RecordFile,
-  [int]$WaitSeconds = 20
+  [int]$WaitSeconds = 120
 )
 
 $ErrorActionPreference = 'SilentlyContinue'
@@ -31,7 +40,8 @@ try {
   exit 0
 }
 
-# The instance was adopted by a reloaded extension host; leave it alone.
+# Runs AFTER the sleep: a reloaded host that adopted the instance rewrote the
+# state to `running`, so the reaper must exit without touching the process.
 if ($record.state -ne 'dormant') { exit 0 }
 
 # A heartbeat younger than the grace period means another owner is live.

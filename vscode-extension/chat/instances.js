@@ -70,6 +70,18 @@ const INSTANCE_ENV = "DSH_SKILL_STUDIO_INSTANCE";
 const STALE_HEARTBEAT_MS = 90_000;
 /** How often a live owner refreshes its heartbeat. */
 const HEARTBEAT_INTERVAL_MS = 15_000;
+/**
+ * Grace period (seconds) before the detached reaper may stop a dormant instance.
+ *
+ * Must be comfortably longer than a real VS Code extension-host reload: the reload
+ * has to start the new extension host, restore the Chat view and adopt the record
+ * (which rewrites its state/heartbeat and cancels the reaper). 20 s was shorter
+ * than a slow reload under load, so the reaper killed the instance before adoption
+ * and the DSH session was lost. The cost of the larger window is that a real window
+ * close is cleaned up after up to ~2 minutes instead of 20 s; adoption inside the
+ * window still cancels the reaper immediately.
+ */
+const REAPER_GRACE_SECONDS = 120;
 /** DSH series this build was verified against; theme sync fails closed elsewhere. */
 const SUPPORTED_DSH_SERIES = "0.2.2";
 
@@ -729,6 +741,7 @@ module.exports = {
   OWNER_VALUE,
   PROBE_FAILED,
   PROCESS_IDENTITY,
+  REAPER_GRACE_SECONDS,
   STALE_HEARTBEAT_MS,
   STOP_ACTION,
   SUPPORTED_DSH_SERIES,
