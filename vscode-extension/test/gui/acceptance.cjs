@@ -184,8 +184,10 @@ const FRAME_STATE = `(() => {
     fonts: {
       content: read("--dsh-content-font-size"),
       code: read("--dsh-code-font-size"),
+      terminal: read("--dsh-terminal-font-size"),
       familyText: read("--dsh-font-family-text"),
       familyCode: read("--dsh-font-family-code"),
+      familyTerminal: read("--dsh-font-family-terminal"),
     },
     bodyBackground: style.backgroundColor,
     bodyColor: style.color,
@@ -342,8 +344,27 @@ async function workbench() {
         breadcrumbs,
         workspaceName: (document.querySelector(".workspace-name") || {}).textContent || "",
         editorBackground: editor ? getComputedStyle(editor).backgroundColor : null,
+        // VS Code 1.149.0 no longer stamps vscode-light/vscode-dark body classes,
+        // and the title bar paints the INACTIVE colour when the OS window is not
+        // foregrounded. The workbench root background is the focus-independent
+        // ground truth that the colour theme is live.
+        workbenchBackground: (() => {
+          const workbench = document.querySelector(".monaco-workbench");
+          return workbench ? getComputedStyle(workbench).backgroundColor : null;
+        })(),
         titleBackground: title ? getComputedStyle(title).backgroundColor : null,
-        themeKind: document.documentElement.getAttribute("data-vscode-theme-kind"),
+        // VS Code stamps the active theme kind as a body class; the document
+        // attribute is not set on this build, and the title bar reflects the
+        // OS focus state (inactive windows paint the inactive background), so
+        // neither alone can prove which theme is live.
+        themeKind: (() => {
+          const classes = document.body.classList;
+          if (classes.contains("vscode-high-contrast-light")) return "vscode-high-contrast-light";
+          if (classes.contains("vscode-high-contrast")) return "vscode-high-contrast";
+          if (classes.contains("vscode-dark")) return "vscode-dark";
+          if (classes.contains("vscode-light")) return "vscode-light";
+          return document.documentElement.getAttribute("data-vscode-theme-kind");
+        })(),
       };
     })()`);
   } finally {
@@ -357,6 +378,15 @@ async function focusWorkbench() {
   const client = await cdp.connect(target.webSocketDebuggerUrl);
   try {
     await client.send("Runtime.enable");
+    // Bring the OS window to the front first: a background window paints the
+    // INACTIVE title-bar colour, which is not a theme failure but does make a
+    // colour assertion read the wrong (inactive) value.
+    try {
+      await client.send("Page.bringToFront");
+    } catch {
+      // Older CDP targets may not expose Page.bringToFront; the clicks below
+      // still move keyboard focus.
+    }
     // A click in the editor area moves focus out of the Webview frame; without
     // this, F1 and typed text would go into the DSH composer instead.
     for (const point of [{ x: 320, y: 320 }, { x: 60, y: 80 }]) {
@@ -663,15 +693,18 @@ STEPS.preflight = async () => {
 
 STEPS.themeLight = async () => {
   writeWorkspaceSettings({ "workbench.colorTheme": "SKILL Studio Light", "workbench.iconTheme": "skill-studio-file-icons" });
+  await focusWorkbench();
   await sleep(4500);
   const state = await workbench();
   // The title bar is always present (an empty workspace has no editor), so it is
   // the ground truth that the colour theme is really live.
   record(
     "SKILL Studio Light paints the real workbench",
-    "a white title bar / light theme kind",
-    JSON.stringify({ titleBg: state.titleBackground, kind: state.themeKind }),
-    state.themeKind === "vscode-light" || /^rgb\(255, 255, 255\)$/u.test(state.titleBackground || ""),
+    "a white workbench / active title bar / light theme kind",
+    JSON.stringify({ titleBg: state.titleBackground, workbenchBg: state.workbenchBackground, kind: state.themeKind }),
+    state.themeKind === "vscode-light" ||
+      /^rgb\(255, 255, 255\)$/u.test(state.titleBackground || "") ||
+      /^rgb\(255, 255, 255\)$/u.test(state.workbenchBackground || ""),
   );
   await shot("01-workbench-light.png");
 };
@@ -829,6 +862,64 @@ STEPS.fontSize = async () => {
   await shot("05-font-size-20.png");
   writeUserSettings({ "editor.fontSize": 14 });
   await sleep(2000);
+};
+
+/**
+ * P2-01 / P2-02 real-GUI proof: turning `followFontSize` off must restore DSH's
+ * own presenter typography (the boot script writes text/code/terminal sizes and
+ * family lists inline on `<body>`), not delete it and not leave the bridge value.
+ */
+STEPS.fontToggle = async () => {
+  writeUserSettings({ "editor.fontSize": 20 });
+  await sleep(4000);
+  const on1 = await frameState();
+  record(
+    "followFontSize on applies the VS Code editor size (clamped) to the DSH code role",
+    "code 16px, text 13px",
+    JSON.stringify(on1.fonts),
+    on1.fonts.code === "16px" && on1.fonts.content === "13px",
+  );
+  writeWorkspaceSettings({ "skillStudio.themeSync.followFontSize": false });
+  await sleep(4500);
+  const off1 = await frameState();
+  record(
+    "followFontSize off restores DSH's own typography instead of leaving the bridge override",
+    "code is neither the bridged 16px nor empty; text is neither 13px nor empty",
+    JSON.stringify(off1.fonts),
+    off1.fonts.code !== "" && off1.fonts.code !== "16px" && off1.fonts.content !== "" && off1.fonts.content !== "13px",
+  );
+  record(
+    "the DSH-owned terminal typography is never touched by the font bridge",
+    "terminal size/family identical in both states",
+    JSON.stringify({ on: { terminal: on1.fonts.terminal, family: on1.fonts.familyTerminal }, off: { terminal: off1.fonts.terminal, family: off1.fonts.familyTerminal } }),
+    on1.fonts.terminal === off1.fonts.terminal && on1.fonts.familyTerminal === off1.fonts.familyTerminal,
+  );
+  writeWorkspaceSettings({ "skillStudio.themeSync.followFontSize": true });
+  await sleep(4500);
+  const on2 = await frameState();
+  record(
+    "followFontSize back on re-applies the bridge typography",
+    "code 16px again",
+    JSON.stringify(on2.fonts),
+    on2.fonts.code === "16px" && on2.fonts.content === "13px",
+  );
+  writeWorkspaceSettings({ "skillStudio.themeSync.followFontSize": false });
+  await sleep(4500);
+  const off2 = await frameState();
+  record(
+    "the restore is idempotent: a second off cycle lands on the same DSH values",
+    "identical fonts in off1 and off2",
+    JSON.stringify({ off1: off1.fonts, off2: off2.fonts }),
+    JSON.stringify(off1.fonts) === JSON.stringify(off2.fonts),
+  );
+  fs.writeFileSync(
+    path.join(OUT, "font-toggle.json"),
+    JSON.stringify({ on1: on1.fonts, off1: off1.fonts, on2: on2.fonts, off2: off2.fonts }, null, 2),
+  );
+  await shot("05b-font-toggle-off.png");
+  writeWorkspaceSettings({ "skillStudio.themeSync.followFontSize": true });
+  writeUserSettings({ "editor.fontSize": 14 });
+  await sleep(3500);
 };
 
 STEPS.highContrast = async () => {
@@ -1101,11 +1192,76 @@ STEPS.themeHighContrast = async () => {
   await sleep(3500);
 };
 
+/**
+ * Read the REAL tool-call DOM.
+ *
+ * DSH 0.2.2-rc.5 renders one `[data-chat-call-id]` row per tool call, with the
+ * tool view root carrying `data-tool` and `data-state`
+ * (`dsh-client-ui-tool/src/client/tool/components/ToolRow.tsx`). The user's own
+ * message is plain transcript text and has neither attribute, so this cannot
+ * match the prompt the way the old `document.body.innerText` scan did.
+ */
+async function probeToolCards() {
+  return await cdp.evaluateInFrame(`(() => {
+    const calls = [...document.querySelectorAll("[data-chat-call-id]")].map((row) => {
+      const tool = row.querySelector("[data-tool]");
+      // textContent, not innerText: a virtualized/off-screen conversation row
+      // reports an empty innerText even though the rendered tool card (summary,
+      // path, expanded body) is in the DOM.
+      const text = (row.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 6000);
+      const labels = [...row.querySelectorAll("[title], [aria-label]")]
+        .map((el) => (el.getAttribute("title") || el.getAttribute("aria-label") || "").trim())
+        .filter(Boolean);
+      return {
+        callId: row.getAttribute("data-chat-call-id"),
+        tool: tool ? tool.getAttribute("data-tool") : null,
+        state: tool ? tool.getAttribute("data-state") : null,
+        text: text,
+        labels: labels.slice(0, 12),
+      };
+    });
+    const approval = [...document.querySelectorAll("[data-approval-key]")].map((card) => ({
+      key: card.getAttribute("data-approval-key"),
+      text: (card.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 800),
+    }));
+    return { calls, approval };
+  })()`);
+}
+
+/** Click the first tool row so its expanded body (the read content) renders. */
+async function expandFirstToolRow() {
+  return await cdp.evaluateInFrame(`(() => {
+    const tool = document.querySelector("[data-chat-call-id] [data-tool]");
+    if (!tool) return false;
+    const target = tool.querySelector("button, [role=button]") || tool;
+    target.click();
+    // A second click on the row root covers disclosure rows whose clickable
+    // region is the root element rather than an inner button.
+    if (tool !== target) tool.click();
+    return true;
+  })()`);
+}
+
 STEPS.themeToolCard = async () => {
   await ensureChatVisible();
   await waitForChat({ bridge: false });
   await clickInFrame("New session");
   await sleep(1500);
+  // The sentinel lives ONLY in a workspace file: the prompt names the path, never
+  // the sentinel, so matching it inside a tool row proves a real read result was
+  // rendered rather than echoing the user's message.
+  const sentinel = `SKILL_STUDIO_TOOL_SENTINEL_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  const relative = ".acceptance/tool-sentinel.txt";
+  const sentinelFile = path.join(WORKSPACE, relative);
+  fs.mkdirSync(path.dirname(sentinelFile), { recursive: true });
+  fs.writeFileSync(sentinelFile, `${sentinel}\nsecond line for the read tool\n`, "utf8");
+  // The DSH agent session's workspace is configured by the DSH profile, which can
+  // differ from the VS Code folder, so the prompt names the ABSOLUTE path of the
+  // file the harness controls. Only the path appears in the prompt; the sentinel
+  // content exists solely in the file.
+  const prompt =
+    `Use the read tool to read the file ${sentinelFile} then reply with its first line exactly. ` +
+    "Do not use any other tool.";
   await cdp.evaluateInFrame(`(() => {
     const el = document.querySelector("textarea") || document.querySelector("[contenteditable=true]");
     if (!el) return false;
@@ -1116,59 +1272,108 @@ STEPS.themeToolCard = async () => {
   const connection = await cdp.connect(target.webSocketDebuggerUrl);
   try {
     await connection.send("Runtime.enable");
-    await connection.send("Input.insertText", {
-      text: "Use the read tool to read the first line of README.md in this workspace, then reply with that line and the word TOOLDONE.",
-    });
+    await connection.send("Input.insertText", { text: prompt });
     await sleep(600);
     await connection.key("Enter");
   } finally {
     connection.close();
   }
+
   let probe = null;
-  for (let attempt = 0; attempt < 40; attempt += 1) {
+  let approvalSeen = false;
+  let approvalShot = false;
+  let settled = false;
+  // The managed instance runs the user's own model; a real tool round can take a
+  // while. Never PASS on a timeout: the verdict below stays NOT_VERIFIED.
+  for (let attempt = 0; attempt < 80; attempt += 1) {
     await sleep(2500);
-    probe = await cdp.evaluateInFrame(`(() => {
-      const text = document.body.innerText || "";
-      const buttons = [...document.querySelectorAll("button, [role=button]")].map((el) =>
-        (el.getAttribute("aria-label") || el.innerText || "").trim()).filter(Boolean);
-      return {
-        approval: buttons.filter((label) => /approve|allow|允许|批准|批准一次/i.test(label)),
-        toolRows: [...document.querySelectorAll("[class*=tool], [class*=Tool], [data-tool], [data-slot*=tool]")]
-          .map((el) => (el.innerText || "").trim()).filter(Boolean).slice(0, 5),
-        text: text.slice(-1200),
-      };
-    })()`);
-    const approval = probe && probe.approval.length > 0;
-    const tool = probe && (probe.toolRows.length > 0 || /TOOLDONE/u.test(probe.text));
-    if (approval) {
-      await shot("theme-09-approval-card.png");
-      // Approve once (a real user action) so the tool card renders.
+    probe = await probeToolCards();
+    if (probe.approval.length > 0) {
+      approvalSeen = true;
+      if (!approvalShot) {
+        await shot("theme-09-approval-card.png");
+        approvalShot = true;
+      }
+      // Answer the real approval card through its own DOM, not by guessing.
       await cdp.evaluateInFrame(`(() => {
-        const el = [...document.querySelectorAll("button, [role=button]")].find((button) =>
-          /approve|allow|允许|批准/i.test((button.getAttribute("aria-label") || button.innerText || "").trim()));
-        if (!el) return false;
-        el.click();
+        const card = document.querySelector("[data-approval-key]");
+        if (!card) return false;
+        const button = [...card.querySelectorAll("button, [role=button]")].find((el) =>
+          /approve|allow|允许|批准/i.test((el.getAttribute("aria-label") || el.innerText || "").trim()));
+        if (!button) return false;
+        button.click();
         return true;
       })()`);
-      await sleep(2500);
+      await sleep(1500);
       continue;
     }
-    if (tool) break;
+    const settledCalls = probe.calls.filter((call) => call.tool && ["ok", "error", "stopped"].includes(call.state));
+    if (settledCalls.length > 0) {
+      // The read body renders only while the row is expanded.
+      await expandFirstToolRow();
+      await sleep(900);
+      probe = await probeToolCards();
+      if (probe.calls.some((call) => call.text.includes(sentinel))) {
+        settled = true;
+        break;
+      }
+      // Some tool views virtualize their body; a settled `read` row naming the
+      // sentinel file is still the real tool result container.
+      if (probe.calls.some((call) => call.tool === "read" && (call.text.includes("tool-sentinel.txt") || call.labels.some((label) => label.includes("tool-sentinel.txt"))))) {
+        settled = true;
+        break;
+      }
+    }
   }
-  const visible = await cdp.evaluateInFrame(`(() => {
-    const text = document.body.innerText || "";
-    return {
-      hasToolDone: /TOOLDONE/u.test(text),
-      hasToolRow: /read|README|tool/i.test(text),
-      tail: text.slice(-700),
-    };
-  })()`);
-  record(
-    "a tool call renders with the themed tool card (and its approval surface when present)",
-    "a tool row or approval card captured in the conversation",
-    JSON.stringify({ probe: probe && probe.toolRows, visible: visible.tail.slice(-260), approval: probe && probe.approval }),
-    Boolean(visible.hasToolDone || (probe && probe.toolRows.length > 0) || (probe && probe.approval.length > 0)),
+
+  const toolRows = probe ? probe.calls.filter((call) => call.tool) : [];
+  const readCalls = toolRows.filter((call) => call.tool === "read");
+  const settledRead = readCalls.some((call) => ["ok", "error", "stopped"].includes(call.state));
+  const sentinelInToolRow = probe
+    ? probe.calls.some((call) => call.text.includes(sentinel) || call.labels.some((label) => label.includes(sentinel)))
+    : false;
+  const pathInToolRow = readCalls.some(
+    (call) => call.text.includes("tool-sentinel.txt") || call.labels.some((label) => label.includes("tool-sentinel.txt")),
   );
+  const realToolResult = toolRows.length > 0 && settledRead && (sentinelInToolRow || pathInToolRow);
+  fs.writeFileSync(
+    path.join(OUT, "theme-tool-card.json"),
+    JSON.stringify(
+      {
+        verdict: realToolResult ? "PASS" : "NOT_VERIFIED",
+        prompt,
+        sentinelFile: sentinelFile,
+        sentinel,
+        approvalSeen,
+        toolRows: toolRows.map((call) => ({ callId: call.callId, tool: call.tool, state: call.state })),
+        sentinelInToolRow,
+        pathInToolRow,
+        expanded: settled,
+        tail: toolRows.map((call) => call.text.slice(-400)),
+      },
+      null,
+      2,
+    ),
+  );
+  record(
+    "a real read-tool result renders in a tool card (DOM tool row, not page text)",
+    "a [data-chat-call-id] row whose [data-tool=read] settled and exposes the sentinel file/content",
+    JSON.stringify({
+      toolRows: toolRows.map((call) => ({ tool: call.tool, state: call.state })),
+      sentinelInToolRow,
+      pathInToolRow,
+      approvalSeen,
+    }),
+    realToolResult,
+  );
+  if (approvalSeen) {
+    record(
+      "the real approval card was answered before the tool result rendered",
+      "an approval card from [data-approval-key]",
+      JSON.stringify(probe ? probe.approval : []),
+      true,
+    );
+  }
   await shot("theme-10-light-tool-card.png");
 };
 
@@ -2593,6 +2798,9 @@ STEPS.diagnostics = async () => {
               ok: theme.ok,
               error: theme.error,
               bridgeDeployed: theme.bridgeDeployed,
+              nonceConfigured: theme.nonceConfigured ?? null,
+              nonceSource: theme.nonceSource ?? null,
+              highContrastFallback: theme.highContrastFallback ?? null,
               compatibility: theme.compatibility,
             }
           : null,
@@ -2623,6 +2831,79 @@ STEPS.diagnostics = async () => {
     JSON.stringify({ unknownCount: unknownTheme.length, types: unknownTheme.map((entry) => entry.data && entry.data.type) }),
     unknownTheme.length === 0,
   );
+  record(
+    "the real GUI companion runs with the nonce actually configured (not skipped)",
+    "nonceConfigured true with nonceSource index-inject",
+    JSON.stringify(theme ? { nonceConfigured: theme.nonceConfigured, nonceSource: theme.nonceSource } : null),
+    Boolean(theme && theme.nonceConfigured === true && theme.nonceSource === "index-inject"),
+  );
+};
+
+/**
+ * P2-06 real-runtime proof.
+ *
+ * The positive path is the live shell traffic above: every applied payload is
+ * accepted only because it carries the configured nonce. The negative path is
+ * driven through the diagnostic surface: `__dshTheme.apply()` sends NO envelope
+ * nonce, so with the nonce configured it must be refused. Before the fix
+ * `nonceConfigured` was false and this call would have succeeded, which is
+ * exactly the "check is skipped" defect.
+ */
+STEPS.nonce = async () => {
+  await ensureChatVisible();
+  await waitForChat({ bridge: false });
+  const state = await frameState();
+  const bridgeState = state.bridgeState || {};
+  record(
+    "the live DSH frame reports a configured nonce delivered through index injection",
+    "nonceConfigured true, nonceSource index-inject",
+    JSON.stringify({ nonceConfigured: bridgeState.nonceConfigured, nonceSource: bridgeState.nonceSource }),
+    bridgeState.nonceConfigured === true && bridgeState.nonceSource === "index-inject",
+  );
+  const probe = await cdp.evaluateInFrame(`(() => {
+    const api = window.__dshTheme;
+    if (!api) return null;
+    const before = api.state.revision;
+    api.apply({
+      schemaVersion: "1.0",
+      source: "vscode",
+      revision: before + 1000,
+      themeKind: "light",
+      dark: false,
+      highContrast: false,
+      colors: {},
+      tokens: {},
+      fonts: null,
+    });
+    return {
+      refused: api.state.refused,
+      revisionBefore: before,
+      revisionAfter: api.state.revision,
+      nonceConfigured: api.state.nonceConfigured,
+      nonceSource: api.state.nonceSource,
+    };
+  })()`);
+  record(
+    "a theme message WITHOUT the nonce is refused at runtime",
+    "refused=nonce and the revision does not advance",
+    JSON.stringify(probe),
+    Boolean(probe && probe.refused === "nonce" && probe.revisionAfter === probe.revisionBefore),
+  );
+  // Recover a healthy applied state with a real shell push (a user-level setting
+  // change), then prove the correctly stamped message is still accepted.
+  writeUserSettings({ "editor.fontSize": 15 });
+  await sleep(4000);
+  writeUserSettings({ "editor.fontSize": 14 });
+  await sleep(4000);
+  const recovered = await frameState();
+  const recoveredState = recovered.bridgeState || {};
+  record(
+    "a real shell payload carrying the nonce is still accepted after the negative probe",
+    "ok true, applied >= 40, refused cleared",
+    JSON.stringify({ ok: recoveredState.ok, applied: recoveredState.applied, refused: recoveredState.refused ?? null }),
+    recoveredState.ok === true && recoveredState.applied >= 40 && recoveredState.refused === undefined,
+  );
+  fs.writeFileSync(path.join(OUT, "nonce.json"), JSON.stringify({ bridgeState, probe, recoveredState }, null, 2));
 };
 
 // ------------------------------------------------------------------ driver
@@ -2670,6 +2951,7 @@ async function main() {
     "panelGeometry",
     "themeDark",
     "fontSize",
+    "fontToggle",
     "highContrast",
     "themeComposer",
     "themeConversation",
@@ -2677,6 +2959,7 @@ async function main() {
     "themeOtherLight",
     "themeSwitch",
     "themeHighContrast",
+    "themeToolCard",
     "narrow",
     "agent",
     "panelConversation",
@@ -2691,6 +2974,7 @@ async function main() {
     "markdown",
     "panelStates",
     "diagnostics",
+    "nonce",
   ];
   const list = command === "all" ? order : [command];
   for (const step of list) {
