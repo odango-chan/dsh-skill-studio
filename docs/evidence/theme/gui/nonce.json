@@ -2,7 +2,7 @@
   "bridgeState": {
     "strategy": "official-override-tokens",
     "applied": 88,
-    "revision": 45,
+    "revision": 43,
     "tokens": 88,
     "dropped": 0,
     "typography": {
@@ -28,16 +28,40 @@
     "error": null
   },
   "probe": {
-    "refused": "nonce",
-    "revisionBefore": 45,
-    "revisionAfter": 45,
-    "nonceConfigured": true,
-    "nonceSource": "index-inject"
+    "before": {
+      "revision": 43,
+      "applied": 88,
+      "strategy": "official-override-tokens",
+      "brand": "#087E72"
+    },
+    "applyRefused": {
+      "refused": "nonce",
+      "revision": 43,
+      "applied": 88,
+      "strategy": "official-override-tokens"
+    },
+    "clearRefusedMissing": {
+      "refused": "nonce",
+      "applied": 88,
+      "strategy": "official-override-tokens",
+      "brand": "#087E72"
+    },
+    "clearRefusedOrigin": {
+      "refused": "origin",
+      "applied": 88,
+      "strategy": "official-override-tokens"
+    },
+    "clearAccepted": {
+      "strategy": "none",
+      "applied": 0,
+      "ok": true,
+      "brand": "#0f1115"
+    }
   },
   "recoveredState": {
     "strategy": "official-override-tokens",
     "applied": 88,
-    "revision": 49,
+    "revision": 47,
     "tokens": 88,
     "dropped": 0,
     "typography": {

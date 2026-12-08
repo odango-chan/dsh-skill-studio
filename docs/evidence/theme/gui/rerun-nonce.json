@@ -1,6 +1,6 @@
 {
   "command": "nonce",
-  "startedAt": "2026-12-08T10:34:15.415Z",
+  "startedAt": "2026-12-08T11:42:53.631Z",
   "results": [
     {
       "check": "the live DSH frame reports a configured nonce delivered through index injection",
@@ -10,12 +10,30 @@
     },
     {
       "check": "a theme message WITHOUT the nonce is refused at runtime",
-      "expected": "refused=nonce and the revision does not advance",
-      "actual": "{\"refused\":\"nonce\",\"revisionBefore\":45,\"revisionAfter\":45,\"nonceConfigured\":true,\"nonceSource\":\"index-inject\"}",
+      "expected": "refused=nonce and neither the revision nor the applied layer changes",
+      "actual": "{\"refused\":\"nonce\",\"revision\":[43,43]}",
       "pass": true
     },
     {
-      "check": "a real shell payload carrying the nonce is still accepted after the negative probe",
+      "check": "a theme-clear message WITHOUT the nonce is refused and the applied theme survives",
+      "expected": "refused=nonce, same applied token count and strategy, brand still applied",
+      "actual": "{\"refused\":\"nonce\",\"applied\":[88,88],\"strategy\":[\"official-override-tokens\",\"official-override-tokens\"]}",
+      "pass": true
+    },
+    {
+      "check": "a theme-clear message with the correct nonce but a foreign origin is refused",
+      "expected": "refused=origin and the applied layer is untouched",
+      "actual": "{\"refused\":\"origin\",\"applied\":[88,88],\"strategy\":[\"official-override-tokens\",\"official-override-tokens\"]}",
+      "pass": true
+    },
+    {
+      "check": "a theme-clear message with the correct nonce and origin retracts the override layer",
+      "expected": "strategy none, applied 0, and the brand token no longer equals the applied brand",
+      "actual": "{\"accepted\":{\"strategy\":\"none\",\"applied\":0,\"ok\":true,\"brand\":\"#0f1115\"},\"appliedBefore\":88,\"brandBefore\":\"#087E72\"}",
+      "pass": true
+    },
+    {
+      "check": "a real shell payload carrying the nonce is still accepted after the negative probes",
       "expected": "ok true, applied >= 40, refused cleared",
       "actual": "{\"ok\":true,\"applied\":88,\"refused\":null}",
       "pass": true

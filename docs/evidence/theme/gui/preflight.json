@@ -305,12 +305,7 @@
     "homepage": "https://github.com/odango-chan/dsh-skill-studio#readme",
     "allowScripts": {
       "esbuild@0.25.12": true
-    },
-    "__metadata": {
-      "installedTimestamp": 1796725575104,
-      "targetPlatform": "undefined",
-      "size": 431086
     }
   },
-  "desktop": "[{\"Id\":2464,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":4812,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":6588,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":17572,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":21232,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":24100,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":31932,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":32096,\"ProcessName\":\"DeepSeek Harness\"}]\r\n"
+  "desktop": "[{\"Id\":4812,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":17572,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":21232,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":24100,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":28232,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":32096,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":39408,\"ProcessName\":\"DeepSeek Harness\"}]\r\n"
 }

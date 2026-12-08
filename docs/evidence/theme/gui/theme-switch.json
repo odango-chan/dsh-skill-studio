@@ -20,7 +20,7 @@
     "menu": "#ffffff",
     "dark": false,
     "themeSource": "light",
-    "timeOrigin": 1796725609507.8,
+    "timeOrigin": 1796730006171.2,
     "sendButton": {
       "background": "rgb(8, 126, 114)",
       "opacity": "0.4",
@@ -32,7 +32,7 @@
       "state": {
         "strategy": "official-override-tokens",
         "applied": 88,
-        "revision": 33,
+        "revision": 37,
         "tokens": 88,
         "dropped": 0,
         "typography": {
@@ -80,7 +80,7 @@
     "menu": "#212529",
     "dark": true,
     "themeSource": "dark",
-    "timeOrigin": 1796725609507.8,
+    "timeOrigin": 1796730006171.2,
     "sendButton": {
       "background": "rgb(47, 179, 156)",
       "opacity": "0.4",
@@ -92,7 +92,7 @@
       "state": {
         "strategy": "official-override-tokens",
         "applied": 88,
-        "revision": 36,
+        "revision": 40,
         "tokens": 88,
         "dropped": 0,
         "typography": {

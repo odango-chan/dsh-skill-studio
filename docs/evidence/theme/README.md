@@ -1,20 +1,22 @@
 # 0.4.0 主题整改 · 真实 GUI 验收证据
 
 本目录是 2026-12-08 在 **真实 VS Code Desktop + 受管 DSH** 环境完成的主题整改验收证据，
-包含六条 P2 行内评审意见整改后的复测。不是单元测试截图，也不是静态页面：所有断言读取
+包含两轮行内评审意见整改后的复测：第一轮六条 P2（字体生命周期、HC fallback、extraTokens
+优先级、工具卡片、nonce 通道），第二轮四条新增意见（P2-07 clear nonce、P2-08 CSPRNG、
+P2-09 工具卡片收紧、P3-01 文档边界）。不是单元测试截图，也不是静态页面：所有断言读取
 运行中的 DSH 文档、Webview shell、扩展输出通道和隔离 Profile 里的实例记录。
 
 ## 1. 环境与构建
 
 | 项 | 值 |
 |---|---|
-| 时间 | 2026-12-08（Asia/Shanghai） |
+| 时间 | 2026-12-08（第一轮 18:2x；本轮复跑 19:36–19:43 Asia/Shanghai） |
 | 代码 | 分支 `feat/theme-remediation`，Draft PR #21（base `feat/vscode-ui-round`） |
 | OS | Windows 11 x64 |
 | VS Code Desktop | `1.149.0`（`fd90a6deb021003d28f232fd2199a70348aa3d28`，Electron 43.8.13） |
 | DSH | `0.2.2-rc.5`（`9c2670d3bce5275e0d1610272958121af87787bb`） |
-| 扩展 | `odango-chan.skill-studio 0.4.0`，由 VSIX 安装到隔离 `--user-data-dir` / `--extensions-dir` |
-| VSIX | 32 files / 112.63 KB；SHA-256 `4B89A41F5BB8CFB0D2FA2B2928571B700AE4B6125B3F167C61B70C569F03A8EC` |
+| 扩展 | `odango-chan.skill-studio 0.4.0`，由本轮 VSIX 安装到隔离 `--user-data-dir` / `--extensions-dir`（本轮使用全新 profile） |
+| VSIX | 32 files / 113.81 KB；SHA-256 `58839BDB2E0B9B25B6837F0E2DB844374E09211DC4F3FAA864B97F46AD1AFFB3` |
 | 用户自己的 DSH Desktop | 验收期间保持运行、未被触碰 |
 
 > Windows 路径长度说明：本分支位于深层 worktree，受管实例的 DSH profile staging
@@ -24,8 +26,11 @@
 
 ## 2. 驱动
 
-- `vscode-extension/test/gui/acceptance.cjs`（本轮重写工具卡片验收，新增 `fontToggle`、
-  `nonce` 步骤）
+- `vscode-extension/test/gui/acceptance.cjs`（工具卡片验收、`fontToggle`、`nonce` 步骤；
+  第二轮把 nonce 负向/正向探针改为派发真实 `message` 事件，并新增 clear 的四条断言）
+- `vscode-extension/test/gui/tool-evidence.cjs`（本轮新增的纯判定模块：只有同一条
+  `[data-tool=read][data-state=ok]` 行且该行结果文本含 sentinel 才算 PASS；`error`/`stopped`、
+  输入路径、label、其他工具行都不算）
 - `vscode-extension/test/gui/cdp.cjs`（复用既有 workbench / Webview / DSH frame CDP 访问）
 
 驱动只做用户级动作：Command Palette 输入、改 settings.json、真实点击 composer/菜单、
@@ -36,6 +41,11 @@
 - DSH 工具 DOM：`[data-chat-call-id]`、`[data-tool][data-state]`、`[data-approval-key]`；
 - Webview shell：`#frame`、`.overlay`、`getComputedStyle(body)`；
 - 扩展输出通道与 `skillStudio.dshChatDiagnostics` 报告。
+
+`nonce` 步骤的负向探针**不经过** `window.__dshTheme.apply()` 这类同文档诊断入口，而是用
+`window.dispatchEvent(new MessageEvent("message", { source: window.parent, ... }))` 触发
+companion 的真实 listener → origin → envelope 校验链；正确 nonce 只在求值表达式内部读取，
+不返回、不写日志、不写入证据。
 
 复现命令（短路径副本）：
 
@@ -81,17 +91,17 @@ node test/gui/acceptance.cjs stop
 | 实时切换后 / Dark | `gui/theme-07-switch-after-dark.png` | 同一文档切 Dark：品牌 `#2FB39C`、画布 `#15171b` | PASS |
 | High Contrast + DSH | `gui/theme-08-high-contrast.png` | 纯黑画布/白字/对比边框，品牌不强制 | PASS |
 | 字体关闭（P2-01/02） | `gui/05b-font-toggle-off.png` | followFontSize 关闭后回到 DSH 自身 14px/11px | PASS |
-| 工具调用卡片（P2-05） | `gui/theme-10-light-tool-card.png` | 真实 Read 工具卡片；Code block 内含只存在于文件中的 sentinel | PASS |
+| 工具调用卡片（P2-05/P2-09） | `gui/theme-10-light-tool-card.png` | 真实 Read 工具卡片；Code block 内含只存在于文件中的 sentinel；判定要求同一条 `read/ok` 行 | PASS |
 | 审批卡片 | `gui/theme-09-approval-card.png` | 仅在真实审批出现时生成；本场景 read 未触发审批 | N/A（未触发，不宣称已验证） |
 
 ## 4. 诊断与数据
 
 | 文件 | 内容 |
 |---|---|
-| `gui/diagnostics.json` | `channel=official-override-tokens`、`applied=88`、`revision=45`、`dropped=0`、`refused=null`、`ok=true`、`nonceConfigured=true`、`nonceSource=index-inject`、`highContrastFallback` |
-| `gui/nonce.json` | bridge state（`nonceConfigured=true`）、无 nonce 的 `refused="nonce"`、恢复后 `ok=true` |
+| `gui/diagnostics.json` | `channel=official-override-tokens`、`applied=88`、`dropped=0`、`refused=null`、`ok=true`、`nonceConfigured=true`、`nonceSource=index-inject`、`highContrastFallback` |
+| `gui/nonce.json` | bridge state（`nonceConfigured=true`/`nonceSource=index-inject`）；apply 无 nonce → `refused="nonce"` 且 revision 不前进；clear 无 nonce → `refused="nonce"` 且 applied/strategy/brand 不变；clear 正确 nonce + 错误 origin → `refused="origin"`；clear 正确 nonce + origin → `strategy="none"`、`applied=0`；真实 shell push 恢复 `ok=true, applied=88`。**文件不含 nonce 值** |
 | `gui/font-toggle.json` | on=13/16/13、off=14/11/13、再 on=13/16/13、再 off=14/11/13 |
-| `gui/theme-tool-card.json` | `toolRows=[read/ok]`、`sentinelInToolRow=true`、`pathInToolRow=true`、prompt 与 sentinel 对照 |
+| `gui/theme-tool-card.json` | `verdict=PASS`、`toolRows=[read/ok]`、`matchedCallId`（= ok read 行）、`readRowCount=1`、`okReadRowCount=1`、`rejectedReadStates=[]`、`expandedCallIds`；不再记录 `sentinelInToolRow`/`pathInToolRow` 这类可被路径命中的成功字段 |
 | `gui/bridge-light.json` | Light 计算值 + bridge state（`applied=88`、`contractVersion=2.0`、`mode=managed`） |
 | `gui/state-dark.json` | Dark 计算值 |
 | `gui/state-high-contrast.json` | High Contrast 计算值（含 HC fallback 行为） |
@@ -100,33 +110,41 @@ node test/gui/acceptance.cjs stop
 | `gui/theme-switch.json` | 切换前后品牌、画布、同一 `timeOrigin` |
 | `gui/theme-high-contrast.json` | HC 下 base/品牌/焦点实测值 |
 | `gui/theme-conversation.txt` | 真实 agent 轮 transcript 末尾 |
-| `gui/rerun-*.json` | 每步断言记录（合计 52 条） |
+| `gui/rerun-*.json` | 每步断言记录（本轮复跑 32 条；上一轮保留 20 条，合计 52 条） |
 
 ## 5. 结果汇总
+
+### 5.1 本轮复跑（2026-12-08 19:36–19:43，全新隔离 profile）
 
 | 步骤 | 结果 |
 |---|---|
 | preflight | **5/5** |
 | themeLight | **1/1** |
-| chatOpen | **3/3** |
 | bridge | **6/6** |
-| panelGeometry | **4/4** |
-| themeDark | **2/2** |
 | fontSize | **2/2** |
 | fontToggle | **5/5** |
 | highContrast | **1/1** |
+| themeHighContrast | **1/1** |
+| themeSwitch | **1/1** |
+| themeToolCard | **1/1** |
+| nonce（apply + clear envelope） | **6/6** |
+| diagnostics | **3/3** |
+| **本轮合计** | **32/32 PASS** |
+
+### 5.2 上一轮保留证据（本轮未重跑，文件保留）
+
+| 步骤 | 结果 |
+|---|---|
+| chatOpen | **3/3** |
+| panelGeometry | **4/4** |
+| themeDark | **2/2** |
 | themeComposer | **5/5** |
 | themeConversation | **1/1** |
 | themeMenu | **1/1** |
 | themeOtherLight | **1/1** |
-| themeSwitch | **1/1** |
-| themeHighContrast | **1/1** |
-| themeToolCard | **1/1** |
 | narrow | **3/3** |
 | layout | **3/3** |
-| diagnostics | **3/3** |
-| nonce | **3/3** |
-| **合计** | **52/52 PASS** |
+| **保留合计** | **20/20（证据保留）** |
 
 关键证据：
 
@@ -136,17 +154,25 @@ node test/gui/acceptance.cjs stop
   记录 `highContrast:true` 与 6 个 `hcFallbackTokens`，证明缺失 probe id 时走 HC 语义
   fallback 并输出诊断，而不是回退普通 palette。
 - **P2-04**：`suppressedExtraTokens=[]`（本场景未配置 extraTokens）；单测覆盖 HC 下覆盖被抑制。
-- **P2-05**：工具行是真实 `[data-chat-call-id]`/`[data-tool=read][data-state=ok]`；sentinel
-  `SKILL_STUDIO_TOOL_SENTINEL_mxekfb5o_27a07kot` 只存在于 workspace 文件，prompt 中不存在。
-- **P2-06**：`nonceConfigured=true`、`nonceSource=index-inject`；通过诊断面发送不带 nonce 的
-  消息被 `refused="nonce"` 且 revision 不前进；真实 shell push 仍 `ok=true, applied=88`。
+- **P2-05/P2-09**：工具行是真实 `[data-chat-call-id]`/`[data-tool=read][data-state=ok]`；
+  `matchedCallId=call_84880dd7ca3f4cf4af13f965` 与唯一 ok read 行一致，sentinel
+  `SKILL_STUDIO_TOOL_SENTINEL_mxemqvmf_p68pm8cy` 只存在于 workspace 文件、prompt 中不存在；
+  `rejectedReadStates=[]`。判定由 `test/gui/tool-evidence.cjs` 纯函数给出，`error`/`stopped`、
+  路径、label、其他工具行都不可能 PASS（负向单测覆盖）。
+- **P2-06/P2-07**：`nonceConfigured=true`、`nonceSource=index-inject`；真实 `message` 事件
+  （`source=window.parent`）测试：apply 无 nonce → `refused="nonce"` 且 revision 不前进；
+  **clear 无 nonce → `refused="nonce"` 且 applied/strategy/brand 不变**；clear 正确 nonce 但
+  错误 origin → `refused="origin"`；clear 正确 nonce + origin → layer 撤除；随后真实 shell push
+  仍 `ok=true, applied=88`。nonce 值不进入证据/日志/URL。
+- **P2-08**：nonce 由 `crypto.getRandomValues`（32 字节 hex，64 字符）生成；单测断言
+  `Math.random` 零调用、无 CSPRNG 时 fail-closed、64 次生成不重复。
 
 ## 6. 剩余问题
 
 1. **审批卡片未触发**：本场景 read 在该权限下不需要审批，因此没有审批卡片截图；驱动已按
    `[data-approval-key]` 实现真实检测/点击分支，但本报告不宣称审批卡片已验证。
-2. **两轮独立评审待非 DeepSeek 评审者**：执行环境只有 DeepSeek 模型路由，按任务要求不得用
-   DeepSeek 作独立评审者；未伪造评审结论，也未提交 GitHub APPROVE。
+2. **独立复核仍由外部评审者完成**：本轮只实施整改并提交证据，不自行宣布独立复核通过，
+   也未提交 GitHub APPROVE；PR #21 保持 OPEN / Draft。
 3. **DSH 空会话 hero 文案 `Into the Unknown`** 是上游 locale 字符串
    （`dsh-client-ui-conversation/src/client/locales.ts` → `hero.headline`），Theme API 不覆盖
    文案；改它需要上游修改或独立 locale/copy 插件。

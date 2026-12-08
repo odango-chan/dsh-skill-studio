@@ -1,14 +1,14 @@
-# 0.4.0 主题体系整改报告（DSH Chat）· 含六条 P2 评审整改
+# 0.4.0 主题体系整改报告（DSH Chat）· 两轮评审整改
 
 - 基线：`feat/vscode-ui-round` @ `ce41386`（PR #18 / 0.4.0 UI 收敛）
 - 分支：`feat/theme-remediation`；Draft PR #21（base `feat/vscode-ui-round`，保持 OPEN / Draft）
-- 评审基线：PR #21 Head `9f47fc09291a1ee13aa07af74c32415ff5f815fb`；整改后的最新 Head 见 PR 页面
+- 评审基线：第一轮 Head `9f47fc09291a1ee13aa07af74c32415ff5f815fb`（六条 P2）；第二轮 Head `08f6575cf4dabcab96434e00ded6a2cfa8974f48`（P2-07/08/09 + P3-01）
 - 日期：2026-12-08
 - 关联：Issue #19（DSH Theme 独立化方向，仅记录边界，本轮不做产品化拆分）
 
 ## 1. 结论先行
 
-六条 P2 行内评审意见**全部按实现修复**，没有用「只改测试」或「只改文档」的方式绕过：
+两轮共十条行内评审意见**全部按实现修复**，没有用「只改测试」或「只改文档」的方式绕过：
 
 | 项目 | 结果 | 关键证据 |
 |---|---|---|
@@ -16,14 +16,18 @@
 | P2-02 cleanup 字体所有权 | **PASS** | 单测 6 条（standalone/managed dispose、双 dispose、terminal 不变）+ GUI 同一生命周期 |
 | P2-03 High Contrast 专用 fallback | **PASS** | 单测 4 条 + GUI High Contrast（品牌 `#000000`、焦点 `#f38518`、fallback 诊断 6 项） |
 | P2-04 extraTokens 不得覆盖 HC | **PASS** | 单测 3 条 + shell/contract 双向 parity + 设计文档统一优先级 |
-| P2-05 工具卡片 GUI 假阳性 | **PASS** | 真实 `[data-chat-call-id]`/`[data-tool=read][data-state=ok]` + 仅存在于文件中的 sentinel + 截图 |
+| P2-05 工具卡片 GUI 假阳性 | **PASS** | 真实 `[data-chat-call-id]`/`[data-tool=read][data-state=ok]` + 仅存在于文件中的 sentinel + 截图；第二轮进一步收紧 |
 | P2-06 nonce 实际未启用 | **PASS** | 官方 `webserver/index-inject` 通道；GUI `nonceConfigured=true`/`nonceSource=index-inject`；无 nonce 消息被拒绝 |
+| P2-07 clear 绕过 nonce 校验 | **PASS** | 统一 `validateEnvelope`（source/origin/nonce）在 apply 与 clear 前共用；managed 无 nonce fail-closed；GUI clear 无 nonce/错误 origin 被拒绝且主题不变 |
+| P2-08 nonce 生成非 CSPRNG | **PASS** | `diagnostics.js` 改用 `crypto.getRandomValues`（32 字节 hex）；单测断言 `Math.random` 零调用、无 CSPRNG fail-closed、多次不重复 |
+| P2-09 工具卡片验收仍有 false positive | **PASS** | 纯判定模块 `test/gui/tool-evidence.cjs`：只认同一条 `read/ok` 行的结果 sentinel；10 条负向/正向单测；GUI 重新运行 PASS |
+| P3-01 Theme Application 文档矛盾 | **PASS** | 设计文档区分「颜色主题 = 官方 overrideTokens」与「字体/presenter 受限例外」，README 与 shell 注释同步 |
 
-- 自动化：**98/98**（appearance 85 + transport 13）；`test:web` 10 passing；`test:desktop` 8 passing；build/check PASS。
-- 真实 GUI：**52/52** 断言 PASS（VS Code 1.149.0 + DSH 0.2.2-rc.5，VSIX `32 files / 112.63 KB`，SHA-256 `4B89A41F5BB8CFB0D2FA2B2928571B700AE4B6125B3F167C61B70C569F03A8EC`）。
-- **独立复核状态**：两轮独立评审必须由非 DeepSeek 评审者完成；当前执行环境只提供 DeepSeek 路由，因此本报告不宣称独立评审已通过（见 §7），也不提交 GitHub APPROVE。
+- 自动化：**116/116**（appearance 93 + transport 13 + tool-evidence 10）；`test:web` 10 passing；`test:desktop` 8 passing；build/check PASS；VSIX 32 files / 113.81 KB。
+- 真实 GUI：本轮复跑 **32/32** 断言 PASS（VS Code 1.149.0 + DSH 0.2.2-rc.5，全新隔离 profile，VSIX SHA-256 `58839BDB2E0B9B25B6837F0E2DB844374E09211DC4F3FAA864B97F46AD1AFFB3`）；上一轮其余 20 条证据保留，合计 52/52。
+- **独立复核状态**：本轮只负责实施整改与提供证据，不自行宣布独立复核通过；不提交 GitHub APPROVE，PR #21 保持 OPEN / Draft。
 
-## 2. 六条 P2 整改明细
+## 2. 第一轮六条 P2 整改明细
 
 ### 2.1 P2-01 / P2-02：统一字体所有权生命周期
 
@@ -132,7 +136,102 @@ off 后的 `14px/11px` 正是 DSH `theme-settings.ts` 的 presenter 默认值（
 
 **真实 GUI（`gui/nonce.json`）**：`nonceConfigured=true`、`nonceSource="index-inject"`；通过诊断面 `__dshTheme.apply()`（不带 envelope nonce）发送 → `refused="nonce"`、revision 45→45；随后真实 shell push 恢复 `ok=true, applied=88`。
 
-## 3. 本轮修改文件
+## 3. 第二轮四条新增意见整改明细
+
+### 3.1 P2-07：`theme-clear` 与 apply 共用 envelope 校验
+
+**问题（评审原文）**：`REQUEST_TYPE` 进入 `applyTheme()/validatePayload()` 做 nonce 校验，而
+`CLEAR_TYPE` 直接调用 `clearTheme()`，因此缺失/错误 nonce 的 clear 仍能撤销主题层。
+
+**实现（`dsh-companion/client.template.js`）**：
+- 新增纯函数 `validateEnvelope(data, expectedNonce)`：消息对象形状、已知类型、per-instance
+  nonce；**managed 模式 `expectedNonce === ""` 时返回 `nonce-unconfigured`（fail-closed）**。
+- listener 顺序固定为：真实父窗口 source → 声明的 parent origin → `validateEnvelope` → 按
+  type 分派（`CLEAR_TYPE` 才调用 `clearTheme()`）。apply 与 clear 不可能绕过任一检查。
+- 删除旧的 `handle()` 兼容分支（它允许裸 payload 直接进入 apply）；payload 校验不再负责
+  nonce，nonce 只属于 envelope。
+- 新拒绝路径 `refuse(reason)`：只更新 `refused/ok` 并回发 state，**不推进 revision、不替换
+  override layer、不删除 presenter 属性**。
+- `api.apply`/`api.clear` 保留为同文档诊断入口，并在注释中说明它们不是消息通道（跨源父页面
+  无法访问该对象），所有 parent→frame 消息都必须走 listener。
+
+**测试（`test/unit/appearance.cjs` 真实执行 `client.js`，+5 条）**：
+- 正确 nonce 的 clear：策略变 `none`、`applied=0`、disposer 被调用、presenter 属性被移除；
+- 缺失 nonce 的 clear：`refused="nonce"`，strategy/applied/lastPayload/override 数不变；
+- 错误 nonce 的 clear：同上被拒绝；
+- 错误 origin 的 clear：`refused="origin"`，主题不变；
+- managed 未配置 nonce：apply 与 clear 均 `refused="nonce-unconfigured"`，无 layer。
+
+**真实 GUI（`gui/nonce.json`，`nonce` 步骤 6/6）**：负向/正向探针改为派发真实
+`MessageEvent`（`source=window.parent`）而不是调用同文档 `api.apply()`。clear 无 nonce →
+`refused="nonce"` 且 applied 88→88、strategy 不变、brand 仍 `#087E72`；clear 正确 nonce +
+错误 origin → `refused="origin"`；clear 正确 nonce + origin → `strategy="none"`、`applied=0`；
+随后真实 shell push 恢复 `ok=true, applied=88`。
+
+### 3.2 P2-08：nonce 生成改用 CSPRNG
+
+**问题**：`diagnostics.js:createNonce()` 使用 `Math.random()` 逐字符生成 32 位字符串，不是
+密码学安全随机源。
+
+**实现（`vscode-extension/diagnostics.js`）**：
+- `createNonce()` 改为 32 字节 `globalThis.crypto.getRandomValues`（Web Crypto，Node
+  extension host 与 Web Worker host 都可用），hex 编码为 64 字符，满足
+  `^[A-Za-z0-9_-]{16,128}$`，也满足 loader `NONCE_PATTERN`。
+- 没有可用 CSPRNG 时**抛错 fail-closed**，绝不回退 `Math.random`、固定值或包版本号。
+- 保留原调用接口，`chat/view.js`、CSP nonce、companion loader 调用方无需迁移；每个
+  Webview 渲染（`resolveWebviewView`）都重新生成一个 per-instance nonce。
+- 未引入依赖；`node:crypto` 会被 Web bundle 禁止，故使用平台 Web Crypto。
+
+**测试**：`appearance.cjs` 新增 3 条——格式/长度/64 字符 hex、64 次生成不重复；patch
+`getRandomValues` 断言每次 nonce 恰好消费 32 字节且 `Math.random` 零调用；移除
+`globalThis.crypto` 时抛错、恢复后可用。`check-manifest.mjs` 增加源码级守卫（禁止
+`Math.random(`、要求 `getRandomValues`/`NONCE_BYTES`）。`test/suite/extension.test.js` 改为
+断言格式 + 64 字符 + 两次生成不同。
+
+### 3.3 P2-09：收紧真实工具卡片验收
+
+**问题（评审原文）**：`settledRead` 接受 `error`/`stopped`；`realToolResult` 只要求
+sentinel 或路径；`sentinelInToolRow` 扫描所有 tool row，不要求与成功的 read 是同一调用。
+
+**实现**：
+- 新增 `test/gui/tool-evidence.cjs`：纯函数 `evaluateToolCardEvidence(calls, sentinel)`。
+  `pass` 仅当**同一条** `[data-tool=read]` 行 `state === "ok"` 且该行自身 `text` 含 sentinel；
+  `labels` 明确忽略（输入元数据不是结果内容）；空 sentinel 直接判失败；`error`/`stopped`/
+  其他工具行/路径-only 都不是成功依据。返回 `matchedCallId/readRowCount/okReadRowCount/
+  rejectedReadStates` 供证据记录。
+- `acceptance.cjs` 的 `themeToolCard`：轮询只等待 ok read 行，按 call id 精确展开一次，
+  重新探测后才用纯函数判定；超时保持 `NOT_VERIFIED`。`theme-tool-card.json` 删除
+  `sentinelInToolRow`/`pathInToolRow` 这两个可被路径命中的成功字段，改为记录 matched call /
+  行计数 / 被拒绝状态 / expandedCallIds。
+- 审批卡片仍由 `[data-approval-key]` 独立检测，不参与工具卡片判定；工具卡片路径不使用整页
+  `document.body.innerText`。
+
+**负向单测（`test/unit/tool-evidence.cjs`，10/10）**：read error + 路径 → FAIL；read stopped
++ 路径 → FAIL；其他 tool row 有 sentinel → FAIL；write row 有 sentinel → FAIL；read ok 但只有
+路径 → FAIL；sentinel 只在 labels → FAIL；空 sentinel → FAIL；同一条 ok read 行含 sentinel →
+PASS；sentinel 属于兄弟 read 行 → FAIL；ok read 行含 sentinel 但另有失败 read 行 → PASS。
+
+**真实 GUI（`gui/theme-tool-card.json` + 新截图）**：`toolRows=[read/ok]`、
+`matchedCallId=call_84880dd7ca3f4cf4af13f965`、`readRowCount=1`、`okReadRowCount=1`、
+`rejectedReadStates=[]`；行内文本含只存在于文件中的 sentinel，prompt 中不存在。
+
+### 3.4 P3-01：文档区分颜色应用与字体/presenter 例外
+
+**问题**：设计文档称 `Theme Application` 不注入 CSS、不写 DOM 样式，但 Typography Lifecycle
+明确写 DSH CSS 自定义属性，实现还维护 presenter 属性与 `color-scheme`。
+
+**实现（文档，无行为改动）**：
+- `docs/design/02-dsh-theme-productization.md` §2.2 拆成两行：
+  「Theme Application（颜色主题）」= 仅官方 `ctx.theme.overrideTokens(source, {light,dark})`，
+  不自行注入 CSS 规则、不写颜色 DOM 样式、不接管 DSH color-token 所有权；
+  「Theme Application（字体与生命周期，受限例外）」= 只写约定字体自定义属性、首次写入前快照
+  原值/priority/存在性、关闭同步与 dispose 恢复、只清理自己拥有的属性、不删除
+  ThemePresenter 维护的值、presenter 属性/color-scheme 只在 managed 模式设置。
+- 同步 §2.2 Payload 行、§4.2 消息校验描述、§7 结论第 1 条；`vscode-extension/README.md`
+  与 `chat/shell.js` 的同类「无 DOM/CSS」表述收窄到颜色路径。
+- 未改写架构/优先级，未新增规则。
+
+## 4. 本轮修改文件
 
 | 文件 | 变更 |
 |---|---|
@@ -146,59 +245,63 @@ off 后的 `14px/11px` 正是 DSH `theme-settings.ts` 的 presenter 默认值（
 | `vscode-extension/chat/view.js` | push `followFontSize`、nonce/fallback 诊断字段 |
 | `vscode-extension/scripts/check-manifest.mjs` | 校验字体所有权与 nonce 通道标记，禁止回退 `clearFonts` |
 | `vscode-extension/test/unit/appearance.cjs` | 新增 23 条：字体生命周期、HC fallback、extraTokens 优先级、nonce/source/origin、shell live toggle |
-| `vscode-extension/test/gui/acceptance.cjs` | 重写工具卡片验收（真实 DOM）、新增 `fontToggle` / `nonce` 步骤、诊断 nonce 字段、focus 无关的 workbench 主题断言 |
-| `docs/design/02-dsh-theme-productization.md` | 字体生命周期、HC fallback、extraTokens/HC 优先级、nonce 真实通道 |
+| `vscode-extension/test/gui/acceptance.cjs` | 重写工具卡片验收（真实 DOM）、新增 `fontToggle` / `nonce` 步骤、诊断 nonce 字段、focus 无关的 workbench 主题断言；第二轮：工具卡片改为纯函数判定、nonce 负向/正向改为真实 `MessageEvent` 并覆盖 clear |
+| `vscode-extension/test/gui/tool-evidence.cjs`（新增） | 工具卡片成功的纯判定规则（同一条 `read/ok` 行 + 结果 sentinel） |
+| `vscode-extension/test/unit/tool-evidence.cjs`（新增） | 10 条工具卡片 false-positive 负向/正向用例 |
+| `vscode-extension/diagnostics.js` | P2-08：`createNonce()` 改用 `globalThis.crypto.getRandomValues`（32 字节 hex），无 CSPRNG 时 fail-closed |
+| `vscode-extension/dsh-companion/client.template.js` | P2-07：`validateEnvelope` 统一 apply/clear 的 source/origin/nonce 校验，managed 无 nonce fail-closed |
+| `vscode-extension/dsh-companion/index.js` | host half 通过 `webserver/index-inject` 注入 per-instance nonce（注释同步 64 字符 nonce 形状） |
+| `vscode-extension/scripts/check-manifest.mjs` | 校验字体所有权、apply/clear 共用 envelope、禁止 `Math.random(`、要求 CSPRNG |
+| `vscode-extension/test/suite/extension.test.js` | CSPRNG nonce 的格式/长度/唯一性断言 |
+| `docs/design/02-dsh-theme-productization.md` | 字体生命周期、HC fallback、extraTokens/HC 优先级、nonce 真实通道；第二轮：颜色应用与字体/presenter 受限例外分离 |
+| `vscode-extension/README.md` | 第二轮：颜色应用范围与字体/presenter 例外表述同步 |
 | `docs/design/03-theme-token-mapping.md` | 统一优先级、修正「由契约生成」的不准确表述 |
 | `docs/evidence/theme/*` | 新 GUI 证据、本报告、README |
 
 未改：DSH 上游源码、用户全局 DSH Profile/插件、payload 1.0 字段与安全边界、实例隔离/`--patch` 加载、PR #18 的布局工作。
 
-## 4. 自动化测试结果
+## 5. 自动化测试结果
 
-在 `vscode-extension/` 下：
+在 `vscode-extension/` 下（本轮提交前执行）：
 
 ```
 node test/unit/all.cjs
   13/13 transport tests passed
-  85/85 appearance tests passed
-  2/2 suites passed
+  93/93 appearance tests passed
+  10/10 tool-evidence tests passed
+  3/3 suites passed                       # 116/116
 
 npm run build          # node / web bundles
 npm run check          # 生成物 parity + manifest checks passed
 npm run test:web       # 10 passing
 npm run test:desktop   # 8 passing（Electron extension host, VS Code 1.149.0）
+npm run package:vsix   # 32 files, 113.81 KB
 ```
 
-断言只增不减：appearance 从 62 条增加到 85 条；新增测试全部是行为断言（在 VM 中执行真实 `client.js`，或比较 shell 与 contract 输出），不是放宽旧断言。
+断言只增不减：appearance 从 62 → 85 → 93 条；新增工具卡片判定套件 10 条；新增测试全部是行为
+断言（在 VM 中执行真实 `client.js`、patch 平台 CSPRNG、执行纯判定函数），不是放宽旧断言。
 
-## 5. 真实 GUI 验收
+## 6. 真实 GUI 验收
 
-环境与复现见 `docs/evidence/theme/README.md`。**52/52 断言 PASS**：
+环境与复现见 `docs/evidence/theme/README.md`。本轮在全新隔离 profile 复跑 **32/32** 断言 PASS；
+上一轮其余 20 条证据保留（合计 52/52）：
 
 | 步骤 | 结果 | 关键实测 |
 |---|---|---|
-| preflight | 5/5 | 一个 0.4.0 VSIX；两主题+图标+companion；用户 DSH Desktop 未受影响 |
+| preflight | 5/5 | 一个 0.4.0 VSIX（本轮 SHA-256 `58839…FFB3`）；两主题+图标+companion；用户 DSH Desktop 未受影响 |
 | themeLight | 1/1 | workbench `rgb(255,255,255)` |
-| chatOpen | 3/3 | 右侧栏 477px、真实 DSH client、实例绑定 workspace |
 | bridge | 6/6 | `official-override-tokens`、`applied=88`、`nonceConfigured=true`、`nonceSource=index-inject` |
-| panelGeometry | 4/4 | 300/400/600px 无溢出、无 header/padding |
-| themeDark | 2/2 | `#15171b`、`#e6ebf2`、同一 `timeOrigin` |
 | fontSize | 2/2 | code 16px（clamp）、text 13px、不重载 |
 | fontToggle | 5/5 | 关闭 → 14px/11px；再开 → 13px/16px；terminal 恒 13px；幂等 |
 | highContrast | 1/1 | 纯黑/白字/对比边框 |
-| themeComposer | 5/5 | 品牌 `#087E72`、hover `#056D64`、focus `#31A795`、代码块 `#f3f6f5` |
-| themeConversation | 1/1 | 真实 agent 回复 `BRAND_7` |
-| themeMenu | 1/1 | 菜单 `#ffffff` |
-| themeOtherLight | 1/1 | 品牌不变、base 跟随其他主题 |
-| themeSwitch | 1/1 | 同一文档 Light→Dark |
-| themeHighContrast | 1/1 | 品牌不强制 |
-| themeToolCard | 1/1 | 真实 `read/ok` 工具卡片 + 文件内 sentinel |
-| narrow | 3/3 | 300/400/600 重排、无横向溢出 |
-| layout | 3/3 | Explorer + editor + DSH Chat 三栏，无重复 view action |
+| themeHighContrast | 1/1 | 品牌不强制（`#000000`）、focus `#f38518` |
+| themeSwitch | 1/1 | 同一文档 Light→Dark，品牌 `#087E72`→`#2FB39C` |
+| themeToolCard | 1/1 | `matchedCallId` 为同一条 `read/ok` 行；`rejectedReadStates=[]`；文件内 sentinel |
+| nonce（apply + clear） | 6/6 | apply/clear 无 nonce 均被拒绝；clear 错误 origin 被拒绝且主题不变；正确 nonce 的 clear 撤层；真实 shell push 恢复 |
 | diagnostics | 3/3 | `applied=88`、`nonceConfigured=true`、无 unknown theme-state |
-| nonce | 3/3 | 无 nonce 被拒绝；正确 nonce 的 shell push 通过 |
+| chatOpen / panelGeometry / themeDark / themeComposer / themeConversation / themeMenu / themeOtherLight / narrow / layout | 20/20 | 上一轮证据保留（文件未改动） |
 
-## 6. Theme Diagnostics（节选）
+## 7. Theme Diagnostics（节选）
 
 ```json
 {
@@ -222,20 +325,22 @@ npm run test:desktop   # 8 passing（Electron extension host, VS Code 1.149.0）
 
 High Contrast 运行期间 bridge 事件记录 `highContrast:true` 且 `hcFallbackTokens` 含 6 个 Token —— 这些是该内置 HC 主题缺失 probe id 的语义降级项，诊断如实报告为 fallback，不声称对比度已验证。
 
-## 7. 未解决 / 阻塞
+## 8. 未解决 / 阻塞
 
 | 问题 | 状态 | 说明 |
 |---|---|---|
-| 两轮独立评审（非 DeepSeek） | **BLOCKED（外部能力）** | 本执行环境仅提供 DeepSeek 模型路由；按任务要求不得使用 DeepSeek 作独立评审者，因此未伪造独立评审结论，也不提交 GitHub APPROVE。需要在有非 DeepSeek 评审者的环境完成第一轮代码评审与第二轮整合复核。 |
+| 独立复核（外部评审者） | **待外部完成** | 本轮只实施整改并提交证据，不自行宣布独立复核通过，也不提交 GitHub APPROVE；PR #21 保持 OPEN / Draft，交由外部评审者对新 Head 复核。 |
 | 审批卡片真实触发 | 未触发 | 本场景 read 未要求审批；审批 DOM 分支已实现但本报告不宣称其已验证。 |
 | DSH `hero.headline` 文案 | 上游限制 | Theme API 不覆盖文案，需上游或独立 locale 插件。 |
 | 独立安装/独立版本/发布 | 本轮范围外 | 仍随扩展 0.4.0 通过 `--patch` 部署；不做产品化拆分。 |
-| GitHub Actions `verify` | 待推送后确认 | 本地等价命令全部通过；最终远端证据以 PR #21 的 `verify` workflow 为准。 |
+| PR #18 extension-host reload 恢复 | 基础分支独立阻塞 | 属于 stacked base 的独立问题，本轮不处理、不绕过、不宣称已解决。 |
+| GitHub Actions `verify` | 推送后确认 | 本地等价命令全部通过；最终远端证据以 PR #21 的 `verify` workflow 为准。 |
 
-## 8. 自审要点
+## 9. 自审要点
 
-- 没有「只修测试」：每条 P2 都有实现改动 + 行为测试 + 真实 GUI 证据。
-- 没有降低断言：appearance 62 → 85 条，GUI 29 → 52 条。
+- 没有「只修测试」：每条意见都有实现改动 + 行为测试 +（适用时）真实 GUI 证据。
+- 没有降低断言：appearance 62 → 85 → 93 条，新增 tool-evidence 10 条；GUI 本轮 32/32 + 保留 20/20。
 - 单一真源未变：`contract.cjs` 仍是唯一 Theme Contract；`theme/dsh-theme-contract.cjs` 与 `client.js` 由 `build-theme.mjs --check` 校验；shell 与 contract 输出有 parity 测试。
-- payload 1.0、字段/颜色/allow-list 校验、source/origin 边界未放宽；nonce 从「未启用」变为真实启用（诊断可证）。
+- payload 1.0、字段/颜色/allow-list 校验未放宽；消息 envelope（source/origin/nonce）升级为 apply/clear 共用且 managed 无 nonce fail-closed，nonce 生成改为 CSPRNG。
+- 工具卡片判定改为纯函数单点真源，路径/label/其他工具行/error/stopped 均不可能 PASS。
 - 未修改 PR #18 的布局工作、未改 Base、未合并、未发 Tag/包。

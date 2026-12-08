@@ -1,6 +1,6 @@
 {
   "command": "fontSize",
-  "startedAt": "2026-12-08T10:27:25.079Z",
+  "startedAt": "2026-12-08T11:41:33.015Z",
   "results": [
     {
       "check": "changing editor.fontSize updates the DSH code font live",
@@ -11,7 +11,7 @@
     {
       "check": "the font change did not reload the DSH document",
       "expected": "same timeOrigin",
-      "actual": "{\"before\":1796725609507.8,\"after\":1796725609507.8}",
+      "actual": "{\"before\":1796730006171.2,\"after\":1796730006171.2}",
       "pass": true
     }
   ]
