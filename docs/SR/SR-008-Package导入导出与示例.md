@@ -42,7 +42,7 @@ Package Explorer 单独安装时只有只读能力。Skill Python 安装后通�
 - 文件通过中央原生编辑器打开后仍可正常编辑保存；但 Package Explorer 本身不写文件。
 - 不提供 New / Import / Update / Remove / Generate / Validate / Build 等业务操作。
 - 不提供任意文件/目录新增、删除、重命名、移动。
-- Package Explorer 提供版本化 API：当前 Skill 上下文、只读 ResourceProvider、只读 DependencyProvider 和资源导航。
+- Package Explorer 提供版本化 API：当前 Skill 上下文、只读 Dependency 读取、补充 ResourceProvider 注册和资源导航。
 - Feature Extension 自己贡献命令及标题/右键菜单，不修改 Package Explorer 核心。
 
 ## Dependency 声明、Lock 与 Snapshot
@@ -77,7 +77,7 @@ Package Explorer 单独安装时只有只读能力。Skill Python 安装后通�
 | 声明与 Lock | 否 | 负责 |
 | Refresh / Update Lock / Remove | 否 | 负责 |
 
-Importer 是业务相关插件点，首期由 Skill Python 实现。Dependency Service 的契约保持语言无关，首期实现也由 Skill Python 承载；Package Explorer 只通过只读 DependencyProvider 展示结果。
+Importer 是业务相关插件点，首期由 Skill Python 实现。Dependency Service 的契约保持语言无关，首期实现也由 Skill Python 承载；Package Explorer 直接读取声明、Lock 和 Snapshot 的公共契约并只读展示结果，不依赖 Skill Python 提供 DependencyProvider。
 
 ### UI 入口
 
