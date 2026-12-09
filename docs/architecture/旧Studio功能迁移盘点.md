@@ -15,7 +15,7 @@
 | 旧 Package Explorer 语义项目视图 | 作为独立 TypeScript VS Code Extension 重建；与 DSH Workspace 文件树分离。DSH 自身的 Workspace / Skill 浏览仍由 DSH Client 负责 |
 | Source 编辑、文件保存、Undo/Redo、冲突保护 | 保留；接入 DSH 原生 Workspace 和编辑器能力 |
 | Source / Preview 双栏、Markdown Preview | 保留；Source 为唯一真源，Preview 为只读派生视图 |
-| Python / Markdown 语法高亮 | 复用 DSH / 编辑器原生能力 |
+| Python / Markdown 语法高亮 | 复用 VS Code 原生 Python / Markdown 支持；Skill Python 扩展增加 Python DSL 语义高亮 |
 | 旧 CA-SL YAML LSP / semantic tokens | 不直接迁移；新目标是 Python / Skill 语言服务 |
 | 旧 D1–D4 Procedure / Node 图形编辑 | 不继承；以后只读消费真实 Runtime Trace |
 | CA-SL Compiler Check / Build / Inspect | 不继承；使用 Python 标准工具链和真实 Runtime 结果 |
