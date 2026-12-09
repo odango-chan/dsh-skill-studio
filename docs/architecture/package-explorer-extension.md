@@ -73,7 +73,7 @@ This is an API-shape example, not an implementation commitment to the exact fina
 - The built-in Explorer icon continues to open the normal Files, Outline and Timeline views.
 - Users may switch between the two Activity Bar entries at any time.
 - VS Code allows contributed containers/views to be moved by the user to other supported workbench locations. The extension must respect the user's saved layout.
-- visibility: "visible" establishes the initial view visibility for a first-time workspace. VS Code persists later user choices; the extension must not repeatedly force the view open or take focus at startup.
+- visibility: "visible" establishes the initial visibility of the contributed view for a first-time workspace; it does not guarantee that the custom container becomes the active sidebar. The Activity Bar item is the default product entry. If first-run auto-open is later desired, it must be a one-time onboarding action and must never override a user's saved layout or steal focus on every startup. VS Code persists later user choices.
 - Do not add a Webview or custom editor for the tree. Use the VS Code Tree View API and a TypeScript TreeDataProvider.
 
 Official references:
@@ -289,7 +289,10 @@ The generator should target the PR #16 candidate surface, subject to its accepta
 - ordinary Python if / elif / else;
 - immediate ctx.next(node_name);
 - terminal ctx.succeed(), ctx.fail(reason), ctx.unknown(reason), ctx.stop();
-- cross-Node references such as create_context.context.session_keys.
+- cross-Node references such as create_context.context.session_keys;
+- the restricted AST grammar and dominance rules in PR #16, including immediate control-transfer semantics and a proven successful-call path before reading output fields.
+
+The v0.1 candidate does not expose @procedure, @check, explicit bind=, a separate Graph DSL, goto(), author-written return, handwritten Evidence maps or dynamic Node registration. Constructs such as try/finally, except, with and async are outside the accepted candidate grammar and must not be generated.
 
 Do not generate PR #15 prototype-only @node(entry=True), explicit bind= or node_name.bind_name.field syntax as if it were the v0.1 contract.
 
