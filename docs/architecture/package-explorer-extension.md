@@ -170,8 +170,14 @@ The VS Code Extension Pack does not install DSH Client Plugins. Core owns that d
 | Dependency snapshot resolution/locking, when available | Dedicated authoritative Dependency Service; not the TreeView |
 | Compiler BuildResult | Compiler / Build adapter |
 | Runtime execution and evidence | ca-runtime-next / Host / Owner |
+| DSH Session quick launcher and DSH-native Source/Preview | Existing DSH Client Plugin Bundle (`StudioHome` / right Sidebar) |
+| DSH ↔ VS Code open/reveal synchronization | SKILL Studio Core IDE Bridge (parent Issue #20) |
 
 Package Explorer is allowed to compose owner-provided data, but must not silently become the owner of those data.
+
+The existing DSH Client `StudioHome` is intentionally retained as a **Session-scoped quick launcher**: it may list a Skill name and open that Skill in the DSH-native Source/Preview surface. It is not the Package Explorer. It must not grow a second full package tree, file-role inventory, Dependencies/Build Artifacts sections, or Skill Package import/export lifecycle. Package Explorer is the primary VS Code-side project resource view.
+
+Package Explorer file rows open in the central VS Code editor. If a user opens a file from DSH `StudioHome` / Source and wants the corresponding VS Code editor revealed, Core routes that request through the parent IDE Bridge contract. Both surfaces must resolve the same Workspace ID and file URI; neither may maintain a second file copy or competing source of truth.
 
 ### 3.3 Standalone and suite-integrated behavior
 
