@@ -1,10 +1,12 @@
-# F01 Workspace & Skill Explorer
+# F01 DSH Workspace & Skill Navigator
 
 > 版本：0.1.2 · 状态：DRAFT · 日期：2026-12-04
 
 关联需求见 [SR-002](../SR/SR-002-PythonSkill%E5%B7%A5%E4%BD%9C%E5%8C%BA%E4%B8%8E%E6%BA%90%E7%A0%81%E7%BC%96%E8%BE%91.md)。
 
 当前证据：发现与只读浏览有 POC 证据。完整 Workspace 绑定与文件操作待验收。
+
+本功能只描述 DSH Client 的 Session Workspace 导航，不是独立 Package Explorer Extension。后者使用自己的 Activity Bar View Container 和 VS Code Workspace API，详见[独立设计](../architecture/package-explorer-extension.md)。
 
 ## F01.01 Workspace / Session 绑定
 
