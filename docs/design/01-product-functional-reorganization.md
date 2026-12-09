@@ -65,13 +65,13 @@ CA 模式不应先引入复杂的决策模型或第二种图形语言。先把 S
 
 | 功能域 | 职责 | 交付范围 |
 |---|---|---|
-| F01 DSH Workspace & Skill Navigator | DSH Workspace 绑定、Skill 发现、Session 文件树、文件导航 | 当前只读 POC；后续补齐 DSH Source 工作流；不是独立 Package Explorer |
+| F01 DSH Workspace & Skill Navigator | DSH Workspace 绑定、Skill 发现、Session 文件树、文件导航 | 当前只读 POC；不是独立 Package Explorer |\n| Package Explorer（基础 Extension） | 旧 Package Explorer 的只读 Skills / Dependencies 视图和资源导航 | 不迁移写操作、Importer 或 Dependency lifecycle 到基础扩展 |\n| Skill Python（功能 Extension） | 旧 Dependency / Import / Schema IntelliSense 能力中可复用的部分 | 重新实现为 Python 语言功能；不复制旧 YAML LSP |
 | F02 Source Workbench | 多文件源码编辑、保存、dirty state、Undo/Redo、版本和冲突处理 | 首个完整产品版本核心 |
 | F03 Preview & Inspector | 跟随当前 Source 的 Markdown / 文档预览和只读结构视图 | 保留固定右侧 Preview，不建立第二真源 |
 | F04 CA Mode Authoring System | 少量提示词需求理解、公共知识、专用 Prompt / Tools、SKILL.md 生成、动态 Python、确定性 Procedure、验证修复 | 复用 DSH Agent Preset，不自建 Agent Loop；详见 F04 |
-| F05 Language Services | Python / Markdown 高亮、Python LSP、诊断导航和 Skill-aware 提示 | 使用 DSH 编辑器和标准语言服务器 |
+| F05 Language Services | Python DSL 语义高亮、补全/跳转/诊断、Skill-aware 提示、Python Preview | 由独立 Skill Python Extension 提供；复用 VS Code Python 支持 |
 | F06 Diagnostics & Testing | 展示语言诊断、ruff、pytest 和 Runtime 结果 | 区分来源、状态、版本和证据 |
-| F07 Package Lifecycle | 独立 Package Explorer 的模板、Library / Schema 导入、目录/ZIP 生命周期与冲突处理 | 独立 VS Code Extension；不依赖 DSH Client / Core |
+| F07 Package & Dependency Lifecycle | Dependency 声明/Lock/Snapshot、Importer、Schema 导入、目录/ZIP 导入导出、Procedure 生成 | 首期由 Skill Python Extension 实现；Package Explorer 只读展示并提供 API |
 | F08 Execution Explorer | 只读显示真实 Runtime Trace、Verdict、Outcome、Receipt 和 Evidence | 后续功能，依赖 Runtime 记录契约 |
 
 ### 3.3 CA 模式：作者能力，而不是 Studio 文件管理器
@@ -106,7 +106,7 @@ CA 作者流程按 F04.01～F04.05 展开，各项行为及验收见 [F04 CA Mod
 
 | 区域 | 内容 | 归属 |
 |---|---|---|
-| DSH Workspace / Skill Navigator（非 Package Explorer） | DSH Session Workspace、Skill 发现、文件选择和导航 | DSH 原生导航/插件扩展区；不占用主编辑区两栏 |
+| DSH Workspace / Skill Navigator（非 Package Explorer） | DSH Session Workspace、Skill 发现、文件选择和导航 | DSH 原生导航/插件扩展区；不占用主编辑区两栏 |\n| Package Explorer | 独立 Activity Bar、只读 Skills / Dependencies、资源导航、公开 API | 独立基础 VS Code Extension；可单独安装，不负责导入或写操作 |\n| Skill Python | Python DSL、Importer、Dependency Service、Python Preview / Procedure 生成 | 独立功能 VS Code Extension；依赖 Package Explorer |
 | 主编辑区左栏 | 当前文件 Source Editor；唯一可编辑真源 | SKILL Studio |
 | 主编辑区右栏 | 跟随当前 Source 的 Preview / Inspector；只读派生视图 | SKILL Studio |
 | DSH 原生 Chat 侧栏 | CA 模式 Agent 会话、工具调用、权限审批和结果 | DSH |
@@ -197,7 +197,7 @@ Studio 只能展示实际可获得的事实；模型陈述、LSP 无错误、pyt
 | F02 Source Workbench | Source 编辑、保存、Undo/Redo、文件身份和冲突保护 | 旧 YAML Patch Editor |
 | F03 Preview & Inspector | Markdown / 右侧 Preview、只读 Source 投影 | D1–D4 图形写入 |
 | F04 CA Mode Authoring System | AI Authoring、少量提示词理解、知识检索、SKILL.md / Python 生成、验证报告 | 自建 Agent Loop、Change Set / Diff Patch / Proposal History UI |
-| F05 Language Services | 高亮、跳转、补全、诊断和跨文件导航 | 旧 CA-SL v1alpha5 YAML 语义实现 |
+| F05 Language Services（Skill Python） | Python DSL 语义高亮、跳转、补全、诊断、虚拟 Python Preview | 旧 CA-SL v1alpha5 YAML 语义实现 |
 | F06 Diagnostics & Testing | Problems、Test Explorer、证据分层 | Compiler 专属 Check/Build 面板 |
 | F07 Package Lifecycle | 模板、目录/ZIP 导入导出、示例替换安全 | 旧 Interface Package / Compiler lock 管理 |
 | F08 Execution Explorer | 旧 Procedure 视图的导航与可视化经验 | YAML DAG 假定和图形修改能力 |
