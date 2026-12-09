@@ -4,10 +4,20 @@
 > 上游 IR：IR-002、IR-007 · 设计依据：总体架构 §3、旧 Studio 功能迁移盘点  
 > 目标仓：odango-chan/dsh-skill-studio
 
-功能设计见[F07 Package Lifecycle](../FD/F07%20Package%20Lifecycle.md)、[F04 CA Mode Authoring System](../FD/F04%20CA%20Mode%20Authoring%20System.md)。
+功能设计见[F07 Package Lifecycle](../FD/F07%20Package%20Lifecycle.md)、[F04 CA Mode Authoring System](../FD/F04%20CA%20Mode%20Authoring%20System.md)。Package Explorer 独立 VS Code Extension 设计见[架构文档](../architecture/package-explorer-extension.md)与 [Issue #23](https://github.com/odango-chan/dsh-skill-studio/issues/23)。
 
 ## 目标
 让 Python-native Skill Package 可以创建、导入、导出和跨 Workspace 搬运，并提供真实可打开的示例。
+
+## Package 形态与边界
+
+- 安装后的 Skill Package 是一个目录，目标位置为绑定 Workspace 的 `.agents/skills/<name>/`；ZIP 是传输形式，不是 Runtime 直接执行的包格式。
+- 根目录必须有 `SKILL.md`；frontmatter 的 `name` / `description` 必填，`name` 与目录名一致。
+- 不在本 SR 中引入新的 Package Manifest、语义版本字段或依赖 Lock。Python 源文件入口路径由 ca-runtime-next #16 / 中央 Skill 契约决定；未接受前不固定 `procedure.py`、`contract.py` 或 `when.py`。
+- Package Explorer 是独立 VS Code Extension。DSH 模式通过 Core Workspace Bridge 访问权威 Workspace 和 Skill roots；本地模式通过 VS Code Workspace API。现有 DSH StudioHome 仅作为 Session 快捷入口。
+- Skill Package 与外部 Dependency Package / Snapshot、Compiler Build Artifact 分开管理。导入到 `references/` 的 Schema 是包内资料；不得仅因文件类型相同就推断为外部依赖。
+- 导入只执行安全文件校验和写入，绝不执行 Python、运行测试或安装依赖。
+
 
 ## 范围
 - 从目录或 ZIP 导入 Skill Package。
