@@ -1,0 +1,21 @@
+Workspaces
+Reply with the word BLUE
+Chat
+Trajectory
+Reply with the word BLUE and the number 42 joined by one underscore, and nothing else.
+12:43
+Completed
+Completed in 2s
+
+BLUE_42
+
+12:43
+Message or run a task, / commands, @ files or sessions
+DeepSeek V4.1 Flash
+Default
+1 turns 1 steps·286 tok/s
+10.2K tok·Cache hit 32%
+1%
+
+--- assistant ---
+BLUE_42

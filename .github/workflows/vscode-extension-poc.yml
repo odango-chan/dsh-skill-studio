@@ -30,6 +30,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Real Windows process trees: each fixture is a real `cmd.exe` wrapper around a
+  # real listening Node service, exercised through the production CIM/TCP probes.
+  # This is the regression suite for the wrapper-PID / orphaned-service bug.
+  windows-process:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: vscode-extension
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Windows real process-tree lifecycle tests
+        run: npm run test:windows
+
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 40

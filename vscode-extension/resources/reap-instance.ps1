@@ -29,7 +29,7 @@ param(
   [int]$WaitSeconds = 120
 )
 
-$ErrorActionPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'Stop'
 Start-Sleep -Seconds $WaitSeconds
 
 if (-not (Test-Path -LiteralPath $RecordFile)) { exit 0 }
@@ -39,6 +39,9 @@ try {
 } catch {
   exit 0
 }
+
+# Only this extension's record may authorise a stop.
+if ($record.owner -ne 'odango-chan.skill-studio') { exit 0 }
 
 # Runs AFTER the sleep: a reloaded host that adopted the instance rewrote the
 # state to `running`, so the reaper must exit without touching the process.
@@ -52,8 +55,13 @@ if ($record.heartbeatAt) {
 $age = ((Get-Date).ToUniversalTime() - $heartbeat).TotalSeconds
 if ($age -lt ($WaitSeconds - 2)) { exit 0 }
 
-# Verify the process identity before stopping anything.
-$process = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $record.pid) | Select-Object -First 1
+# Verify the process identity before stopping anything. A failed probe is not
+# "process gone": keep the record (and the service) for the next activation.
+try {
+  $process = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $record.pid) -ErrorAction Stop | Select-Object -First 1
+} catch {
+  exit 0
+}
 if (-not $process) {
   Remove-Item -LiteralPath $RecordFile -Force
   exit 0
@@ -82,6 +90,19 @@ $processPath = ([string]$process.ExecutablePath).Replace('/', '\').ToLowerInvari
 if ($recordPath -ne $processPath) {
   Remove-Item -LiteralPath $RecordFile -Force
   exit 0
+}
+
+# Third identity fact for a v2 record: the process command line must still embed
+# this instance's unique directory (the `--patch` paths). A recycled PID with the
+# same executable and (impossibly) the same creation time is already excluded; this
+# check additionally refuses a different DSH instance that happens to reuse the PID.
+if ($record.serviceCommandLine -and $record.instanceDirectory) {
+  $commandLine = ([string]$process.CommandLine).Replace('/', '\').ToLowerInvariant()
+  $instanceDirectory = ([string]$record.instanceDirectory).Replace('/', '\').ToLowerInvariant()
+  if ($instanceDirectory -ne '' -and -not $commandLine.Contains($instanceDirectory)) {
+    Remove-Item -LiteralPath $RecordFile -Force
+    exit 0
+  }
 }
 
 taskkill /PID $record.pid /T /F | Out-Null

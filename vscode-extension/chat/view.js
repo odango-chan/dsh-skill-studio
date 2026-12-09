@@ -52,12 +52,17 @@ const {
   commandFingerprint,
   createInstanceId,
   dshCompatibility,
+  inspectAuthority,
   janitorDecision,
   launchSecretKey,
   probeProcessAlive,
+  probeWindowsListener,
   probeWindowsProcess,
   REAPER_GRACE_SECONDS,
   recordSafeToForget,
+  recordedService,
+  resolveStopTarget,
+  serviceRecordFields,
   stopVerified,
   verifyInstance,
   workspaceKey,
@@ -68,8 +73,15 @@ const VIEW_ID = "skillStudio.dshChat";
 const RENDER_TIMEOUT_MS = 20000;
 /** How long a connect attempt waits for a newly started host to boot. */
 const AUTOSTART_BOOT_TIMEOUT_MS = 60000;
-/** Version of the instance record format. */
-const RECORD_SCHEMA = 1;
+/**
+ * Version of the instance record format.
+ *
+ * v2 records the **service** (the process that owns the loopback listening
+ * socket) as `pid`/`processCreationTime`/`executablePath`, plus a `service` object
+ * and the launcher wrapper PID as cleanup metadata. v1 records carried the
+ * `cmd.exe` wrapper PID as `pid`; they are migrated on first successful restore.
+ */
+const RECORD_SCHEMA = 2;
 /** Name of the DSH profile created inside every managed instance home. */
 const MANAGED_PROFILE = "skillstudio";
 /** Profile used as the template when a managed home has no profile yet. */
@@ -126,9 +138,11 @@ class DshChatView {
     this.themeFallbackDiagnostics = null;
     this.lastPayload = null;
     this.ownsHost = false;
+    this.stopping = false;
     this.instance = null;
     this.launchedHost = new DshHostProcess({ log });
     this.heartbeatTimer = null;
+    this.activationAdoption = null;
     this.dshVersion = null;
     this.compat = { ok: false, reason: "not-checked", dshVersion: null };
     this.globalStorage = context.globalStorageUri
@@ -860,20 +874,6 @@ class DshChatView {
     }
   }
 
-  /** The redeem function ownership verification uses. */
-  redeemAuthority(authority) {
-    return async (launchAuthority) => {
-      if (launchAuthority !== authority) return null;
-      const url = await this.readLaunchUrl(this.instance?.instanceId ?? "");
-      if (!url) return null;
-      try {
-        return await this.host.authenticateWithLaunchUrl(url);
-      } catch {
-        return null;
-      }
-    };
-  }
-
   /**
    * Start a new managed instance and record its identity.
    *
@@ -925,7 +925,11 @@ class DshChatView {
 
     const directory = this.instanceDirectory(instanceId);
     const home = this.instanceHome(instanceId);
-    fs.mkdirSync(home, { recursive: true });
+    // DSH creates a fresh profile with `mkdtemp` under `<DSH_HOME>/profiles`; that
+    // parent must exist, otherwise a first-ever instance dies with ENOENT before
+    // printing its launch URL. Create it explicitly instead of relying on an older
+    // instance having populated the home.
+    fs.mkdirSync(path.join(home, "profiles"), { recursive: true });
     const profileExists = fs.existsSync(path.join(home, "profiles", MANAGED_PROFILE));
     // The companion is deployed with the same nonce the already-rendered shell
     // stamps on its messages; otherwise every payload would be refused.
@@ -978,14 +982,53 @@ class DshChatView {
       // a virtual workspace) it falls back to the user's home directory.
       cwd: this.workspaceCwd(),
     });
-    const processInfo = await probeWindowsProcess(launched.pid);
+    // The `ChildProcess` handle is the launcher wrapper (`cmd.exe` → `dsh.cmd`) on
+    // Windows, not the Electron/Node process that actually serves DSH. Record the
+    // **listening socket owner** instead: that is the service. The wrapper PID is
+    // kept only as cleanup metadata. Without this, a wrapper that disappears while
+    // the server keeps serving makes a live instance look "process-gone", and the
+    // next activation starts a second DSH instance while the first becomes an
+    // orphan.
+    let service = null;
+    if (process.platform === "win32") {
+      const authority = await inspectAuthority(
+        { port: launched.port, instanceDirectory: directory },
+        { probeListener: probeWindowsListener },
+      );
+      if (authority.status !== "match") {
+        // Fail closed: never persist an instance we cannot identify. Stop the
+        // launcher tree so a half-started host cannot be left behind.
+        await this.launchedHost.stop().catch(() => {});
+        throw new Error(
+          `The DSH launch URL was printed, but the service process could not be identified ` +
+            `(${authority.status}). Refusing to record an unverifiable instance.`,
+        );
+      }
+      service = authority.process;
+    } else {
+      const info = await probeWindowsProcess(launched.pid, { includeCommandLine: true });
+      service = info && info.probeFailed !== true ? info : null;
+    }
+    const wrapperInfo = await probeWindowsProcess(launched.pid, { includeCommandLine: true }).catch(() => null);
+    const wrapperIdentity = wrapperInfo && wrapperInfo.probeFailed !== true ? wrapperInfo : null;
     // A failed probe (PROBE_FAILED sentinel) is not a process: keep the record's
-    // identity facts empty rather than serialising the sentinel. Such a record can
-    // never be verified later, so `stopVerified` will leave it alone instead of
-    // guessing from the PID.
-    const identity = processInfo && processInfo.probeFailed !== true ? processInfo : null;
+    // launcher identity facts empty rather than serialising the sentinel.
+    const serviceFields = service
+      ? serviceRecordFields(service, {
+          port: launched.port,
+          authority: `127.0.0.1:${launched.port}`,
+          instanceDirectory: directory,
+        })
+      : {
+          schema: RECORD_SCHEMA,
+          pid: launched.pid,
+          processCreationTime: null,
+          executablePath: launcher.command,
+          service: null,
+        };
     const record = {
-      schema: RECORD_SCHEMA,
+      ...serviceFields,
+      schema: 2,
       instanceId,
       owner: OWNER_ID,
       ownerMarker: this.launchedHost.ownerMarker,
@@ -993,13 +1036,15 @@ class DshChatView {
       windowProcessId: process.pid,
       workspaceKey: this.workspaceKey,
       workspaceFolders: (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.toString()),
-      pid: launched.pid,
-      processCreationTime: identity ? identity.creationTime : null,
-      executablePath: identity ? identity.executablePath : launcher.command,
+      launcherPid: launched.pid,
+      launcherCreationTime: wrapperIdentity ? wrapperIdentity.creationTime : null,
+      launcherExecutablePath: wrapperIdentity ? wrapperIdentity.executablePath : launcher.command,
+      launcherCommandLine: wrapperIdentity ? wrapperIdentity.commandLine ?? null : null,
       launcher: launched.launcher,
       commandFingerprint: commandFingerprint({ launcher: launcher.command, args }),
       args,
       dshHome: home,
+      instanceDirectory: directory,
       profile: MANAGED_PROFILE,
       fromDefaultProfile: profileExists ? null : MANAGED_PROFILE_TEMPLATE,
       patchPaths,
@@ -1018,12 +1063,54 @@ class DshChatView {
     const hostInfo = await this.host.authenticateWithLaunchUrl(launched.url);
     record.authority = hostInfo.authority;
     record.port = hostInfo.port;
+    if (record.service) {
+      record.service.authority = hostInfo.authority;
+      record.service.port = hostInfo.port;
+    }
     this.registry.save(record);
     this.record = record;
     this.ownsHost = true;
     this.startHeartbeat();
     this.watchChildExit();
     return hostInfo;
+  }
+
+  /**
+   * Adopt a live instance as early as extension activation.
+   *
+   * An extension-host restart may restore the extension without the Chat view
+   * being resolved yet (the Secondary Side Bar can be hidden). Waiting for the
+   * view before adoption leaves the record `dormant`, so the detached reaper would
+   * eventually stop a perfectly live instance and its session. Activation
+   * therefore re-verifies and adopts the instance, refreshes its heartbeat and
+   * cancels the reaper-pending state, without starting anything new.
+   *
+   * It never launches a host and never kills anything: a missing record is
+   * `none`, an unverifiable one is `blocked` for the later `connect` to report.
+   *
+   * @returns {Promise<{ status: "adopted" | "none" | "blocked" | "error", reason?: string }>}
+   */
+  async adoptOnActivation() {
+    if (this.record || this.adapter) return { status: "adopted", reason: "already-owned" };
+    try {
+      const host = await this.restoreOwnedHost();
+      if (!host) return { status: "none" };
+      this.hostInfo = host;
+      this.ownsHost = true;
+      this.startHeartbeat();
+      this.log("dshChat.instance.activation-adopted", {
+        instanceId: this.record?.instanceId ?? null,
+        authority: host.authority,
+      });
+      return { status: "adopted" };
+    } catch (error) {
+      const reason = String(error && error.message ? error.message : error);
+      this.log("dshChat.instance.activation-adoption-failed", {
+        reason,
+        code: error && error.code ? error.code : null,
+      });
+      return { status: error && error.code === "INSTANCE_UNVERIFIED" ? "blocked" : "error", reason };
+    }
   }
 
   /** Adopt this window's own instance after a Chat reopen or extension-host reload. */
@@ -1048,32 +1135,79 @@ class DshChatView {
         record.windowId === this.windowId ? true : windowAlive.get(record.windowProcessId) ?? null,
     });
     if (!chosen) return null;
+    // A v1 record predates `instanceDirectory`; derive it so the listener's command
+    // line can be matched to this exact instance instead of accepting any process
+    // that happens to own the old port.
+    const restoreRecord = chosen.instanceDirectory
+      ? chosen
+      : { ...chosen, instanceDirectory: this.instanceDirectory(chosen.instanceId) };
     const launchUrl = await this.readLaunchUrl(chosen.instanceId);
     if (!launchUrl) {
       this.log("dshChat.instance.restore.no-secret", { instanceId: chosen.instanceId });
-      await this.stopRecord(chosen, "no-launch-token");
+      await this.stopRecord(restoreRecord, "no-launch-token");
       return null;
     }
-    const verified = await verifyInstance(chosen, {
+    const verified = await verifyInstance(restoreRecord, {
       probeProcess: probeWindowsProcess,
+      probeListener: probeWindowsListener,
+      // A legacy v1 record carries the `cmd.exe` wrapper PID only. Its wrapper may
+      // be gone while the server it started still serves; the launch token is what
+      // lets that live instance be re-identified and upgraded instead of lost.
+      allowReidentify: true,
       redeem: async (authority) => {
         if (authority !== chosen.authority) return null;
         try {
           return await this.host.authenticateWithLaunchUrl(launchUrl);
-        } catch {
-          return null;
+        } catch (error) {
+          // An explicit "no cookie" answer is a token rejection; a transport
+          // failure is not evidence about the token or the instance. Propagate the
+          // latter so verifyInstance maps it to UNVERIFIED (never a stop/new start).
+          if (error && error.code === "DSH_AUTH_REJECTED") return null;
+          throw error;
         }
       },
     });
     if (!verified.ok) {
-      this.log("dshChat.instance.restore.failed", { instanceId: chosen.instanceId, reason: verified.reason });
-      // The verified-stop policy decides what may happen: a gone process is only
-      // forgotten, a token failure on a proven identity may be stopped, and a
-      // recycled PID / unreadable probe is never killed.
-      await this.stopRecord(chosen, verified.reason);
-      return null;
+      this.log("dshChat.instance.restore.failed", {
+        instanceId: chosen.instanceId,
+        state: verified.state,
+        reason: verified.reason,
+      });
+      if (verified.state === "gone") {
+        // "Gone" is only safe to clean when nothing is listening at the recorded
+        // authority. A live listener with a rejected token is a service we cannot
+        // authenticate; killing it would delete the session this PR protects, and
+        // cleaning its record would orphan it. Fail closed instead.
+        const authority = await inspectAuthority(restoreRecord, { probeListener: probeWindowsListener });
+        if (authority.status === "none") {
+          await this.stopRecord(restoreRecord, verified.reason);
+          return null;
+        }
+        const blocked = new Error(
+          `The DSH instance's recorded process is gone, but ${authority.status === "match" ? "a live listener still serves its authority" : `the authority is ${authority.status}`} ` +
+            `(${verified.reason}); refusing to start a second instance.`,
+        );
+        blocked.code = "INSTANCE_UNVERIFIED";
+        throw blocked;
+      }
+      // A token rejection, an unreadable probe, a recycled PID without token
+      // proof, or a foreign owner of the recorded authority. Starting a second
+      // instance here is exactly the silent-duplicate failure this design forbids;
+      // killing a live-but-unauthenticated service deletes its session. The user's
+      // explicit Stop command remains the only way to stop it.
+      const blocked = new Error(
+        `An existing DSH instance for this workspace could not be verified (${verified.reason}); ` +
+          "refusing to start a second instance. Use SKILL Studio: Stop DSH if it should be stopped.",
+      );
+      blocked.code = "INSTANCE_UNVERIFIED";
+      throw blocked;
     }
-    this.log("dshChat.instance.restored", { instanceId: chosen.instanceId, authority: chosen.authority });
+    this.log("dshChat.instance.restored", {
+      instanceId: chosen.instanceId,
+      authority: chosen.authority,
+      reason: verified.reason,
+      servicePid: verified.process ? verified.process.pid : null,
+    });
     // The companion was deployed with this instance's nonce. The freshly rendered
     // shell carries a new one, so adopt the stored nonce and re-render the shell
     // once: otherwise every payload would be refused. The DSH session is not
@@ -1096,6 +1230,7 @@ class DshChatView {
       userModelPatch: null,
     };
     this.record = this.registry.touch(chosen.instanceId, {
+      ...(verified.recordPatch ?? {}),
       state: "running",
       windowId: this.windowId,
       windowProcessId: process.pid,
@@ -1124,20 +1259,62 @@ class DshChatView {
    * no unrelated process (including a user-started DSH) can ever be force-killed.
    */
   async stopRecord(record, reason) {
-    const result = await stopVerified(record, {
+    const target = await this.resolveStopTarget(record);
+    if (target.blocked) {
+      const result = {
+        instanceId: record.instanceId,
+        pid: record.pid ?? null,
+        action: "leave",
+        status: "unknown",
+        reason: target.blocked,
+        killed: false,
+        cleaned: false,
+      };
+      this.log("dshChat.instance.stop.blocked", result);
+      return result;
+    }
+    const result = await stopVerified(target.record, {
       probeProcess: probeWindowsProcess,
-      removeRecord: (target) => this.registry.remove(target.instanceId),
+      removeRecord: (entry) => this.registry.remove(entry.instanceId),
       forgetSecret: (instanceId) => this.forgetLaunchUrl(instanceId),
-      markStale: (target, decision) =>
-        this.registry.touch(target.instanceId, {
+      markStale: (entry, decision) =>
+        this.registry.touch(entry.instanceId, {
           state: "stale",
           staleReason: decision.reason,
           staleAt: new Date().toISOString(),
         }),
       log: (event, data) => this.log(event, data),
     });
-    this.log("dshChat.instance.reap", { instanceId: record.instanceId, reason, ...result });
+    this.log("dshChat.instance.reap", {
+      instanceId: record.instanceId,
+      reason,
+      targetPid: target.record.pid ?? null,
+      ...result,
+    });
     return result;
+  }
+
+  /**
+   * Pick the process a stop may act on, or refuse.
+   *
+   * For a v2 record the service PID is already the listening process. For a legacy
+   * wrapper-only record (or a service PID that has moved) the listening socket is
+   * inspected: a listener whose command line embeds this instance's directory is
+   * this extension's service and may be stopped; a foreign listener, or an
+   * unreadable probe, blocks the stop so an unrelated process is never killed.
+   *
+   * @param {object} record
+   * @returns {Promise<{ record?: object, blocked?: string }>}
+   */
+  async resolveStopTarget(record) {
+    if (!record) return { blocked: "no-record" };
+    const withDirectory = record.instanceDirectory
+      ? record
+      : { ...record, instanceDirectory: this.instanceDirectory(record.instanceId) };
+    return resolveStopTarget(withDirectory, {
+      probeProcess: probeWindowsProcess,
+      probeListener: probeWindowsListener,
+    });
   }
 
   /**
@@ -1183,7 +1360,34 @@ class DshChatView {
   watchChildExit() {
     const child = this.launchedHost.child;
     if (!child) return;
-    child.once("exit", (code, signal) => {
+    child.once("exit", async (code, signal) => {
+      if (this.stopping) {
+        this.log("dshChat.instance.exit-during-stop", { code, signal });
+        return;
+      }
+      // The ChildProcess is the launcher wrapper. On Windows the wrapper may exit
+      // while the service it started keeps serving (the exact case that used to
+      // look "process-gone"). Probe the socket owner before declaring the instance
+      // dead: only a proven missing/foreign listener is an exit.
+      const service = this.record ? recordedService(this.record) : null;
+      if (service) {
+        const authority = await inspectAuthority(this.record, { probeListener: probeWindowsListener });
+        if (authority.status === "match") {
+          this.log("dshChat.instance.wrapper-exited-service-alive", {
+            wrapperPid: child.pid ?? null,
+            servicePid: service.pid,
+            port: this.record.port,
+          });
+          return;
+        }
+        if (authority.status === "unknown") {
+          this.log("dshChat.instance.wrapper-exited-service-unknown", {
+            wrapperPid: child.pid ?? null,
+            servicePid: service.pid,
+          });
+          return;
+        }
+      }
       this.log("dshChat.instance.exited", { code, signal });
       if (this.record) {
         this.registry.touch(this.record.instanceId, { state: "exited", exitCode: code, exitSignal: signal ?? null });
@@ -1234,11 +1438,22 @@ class DshChatView {
   }
 
   async #connect({ reason = "manual", force = false } = {}) {
+    // Serialize with activation adoption. Without this, the view's connect and the
+    // activation adoption could verify/authenticate the same record concurrently;
+    // a transient second failure could then race a successful adoption.
+    if (this.activationAdoption) {
+      try {
+        await this.activationAdoption;
+      } catch {
+        // adoptOnActivation already logged the reason; its result is inspected
+        // below through this.record/this.hostInfo.
+      }
+      this.activationAdoption = null;
+    }
     const started = Date.now();
     this.lastError = null;
     this.postState({ status: "connecting", label: "正在连接本机 DSH…" });
     this.log("dshChat.connect.started", { reason, force });
-    await this.reapStaleInstances();
 
     const configuration = vscode.workspace.getConfiguration("skillStudio.dshChat");
 
@@ -1260,20 +1475,37 @@ class DshChatView {
 
     this.disposeAdapter();
 
-    let hostInfo = null;
+    // Reuse the verified host activation already adopted instead of verifying and
+    // redeeming the same launch token a second time.
+    let hostInfo = this.record && this.hostInfo ? this.hostInfo : null;
     // Always attempt to restore before starting anything new: restore covers the
     // Chat-reopen and extension-host-reload paths, and it re-verifies ownership
     // before adopting. `force` only bypasses the in-memory reuse shortcut above
     // (used by reconnect/restart so the adapter is rebuilt), it does NOT skip
     // restore — otherwise a manual reconnect/restart would duplicate the
     // verified instance the extension already owns.
-    try {
-      hostInfo = await this.restoreOwnedHost();
-    } catch (error) {
-      this.log("dshChat.connect.restore-failed", { error: String(error && error.message ? error.message : error) });
+    if (!hostInfo) {
+      try {
+        hostInfo = await this.restoreOwnedHost();
+      } catch (error) {
+        // Any throw from restore happens after a record was selected. It may mean an
+        // unverifiable instance, or a post-verification failure (registry write,
+        // companion compatibility, shell render). In both cases the safe decision is
+        // the same: do not start a second host. Falling through to `startOwnHost`
+        // here was the duplicate-instance path.
+        const message = String(error && error.message ? error.message : error);
+        this.log("dshChat.connect.restore-failed", { error: message, code: error && error.code ? error.code : null });
+        this.patch({ dshChatConnected: false, dshChatLastError: message });
+        this.fail("无法确认已有 DSH 实例", "为避免重复实例，扩展拒绝启动第二个 DSH。请检查输出面板中的实例记录。", message);
+        return { error: message };
+      }
     }
 
     if (!hostInfo) {
+      // Only after restore has been attempted (and did not report an unverifiable
+      // live instance) may the janitor touch stale records: reaping before restore
+      // could kill the very instance the reloaded extension host is about to adopt.
+      await this.reapStaleInstances();
       this.postState({ status: "connecting", label: "正在启动本机 DSH…", detail: "为这个 VS Code 窗口启动独立 DSH 实例。" });
       this.log("dshChat.connect.start-managed", {});
       try {
@@ -1295,14 +1527,32 @@ class DshChatView {
     this.hostInfo = hostInfo;
 
     try {
+      // Keep the adapter origin stable across reconnects/extension-host restarts.
+      // DSH stores its current session in `localStorage`, which is partitioned by
+      // origin. A random adapter port per reconnect changes the origin, and the
+      // DSH UI then has no "current session" and creates a new one even though the
+      // session is still on disk and the service is the same. Persisting the port
+      // in the instance record keeps the origin (and therefore the session pointer)
+      // stable; an explicit `skillStudio.dshChat.adapterPort` still wins.
+      const configuredValue = Number(configuration.get("adapterPort"));
+      // The contributed default is 0 ("pick a free port"). Treat 0/absent as
+      // "use the instance's remembered port": otherwise the default would always
+      // override the memory and every reconnect would change the origin.
+      const configuredAdapterPort = Number.isInteger(configuredValue) && configuredValue > 0
+        ? configuredValue
+        : undefined;
+      const rememberedAdapterPort = this.record && Number.isInteger(this.record.adapterPort)
+        ? this.record.adapterPort
+        : undefined;
       this.adapter = await this.host.startAdapter({
         host: hostInfo,
         token: createAdapterToken(),
-        preferredPort: Number.isInteger(configuration.get("adapterPort"))
-          ? Number(configuration.get("adapterPort"))
-          : undefined,
+        preferredPort: configuredAdapterPort ?? rememberedAdapterPort,
         log: this.log,
       });
+      if (this.record && this.adapter) {
+        this.record = this.registry.touch(this.record.instanceId, { adapterPort: this.adapter.port }) ?? this.record;
+      }
     } catch (error) {
       const message = error && error.message ? error.message : String(error);
       this.log("dshChat.adapter.failed", { error: message });
@@ -1351,15 +1601,16 @@ class DshChatView {
 
   /** Stop the DSH host this extension started, if any. */
   async stopOwnHost() {
+    this.stopping = true;
     const liveChildStop = await this.launchedHost.stop();
-    // `never-started` means this extension host has no live ChildProcess handle.
-    // For a restored instance that does not mean "nothing to stop": the recorded
-    // process is stopped through the verified-stop policy. A recycled PID is left
-    // marked stale instead of killed.
-    const viaLiveChild = liveChildStop.reason !== "never-started";
+    // The ChildProcess handle is the launcher wrapper, so stopping it is not proof
+    // that the service is gone (and a restored instance has no handle at all).
+    // Always re-verify through the record: `stopRecord` resolves the listening
+    // owner and either kills a proven service or cleans up a proven-gone one.
+    const wasLiveChild = liveChildStop.stopped === true;
     let result = liveChildStop;
     let stop = null;
-    if (!viaLiveChild && this.record) {
+    if (this.record) {
       stop = await this.stopRecord(this.record, "stop-command");
       result = {
         stopped: stop.killed || stop.cleaned,
@@ -1375,7 +1626,7 @@ class DshChatView {
       // gone. A verified kill whose exit was not confirmed (cleaned === false) and
       // an unknown/leave decision keep the record: removing it would orphan a
       // still-running process with no identity left to re-verify or stop.
-      if (recordSafeToForget({ liveChild: viaLiveChild, stop })) {
+      if (recordSafeToForget({ liveChild: wasLiveChild && !stop, stop })) {
         this.registry.remove(this.record.instanceId);
         await this.forgetLaunchUrl(this.record.instanceId);
       } else {
@@ -1391,6 +1642,7 @@ class DshChatView {
     }
     this.patch({ dshChatHostPid: null, dshInstanceId: null });
     this.ownsHost = false;
+    this.stopping = false;
     return result;
   }
 
@@ -1440,6 +1692,12 @@ class DshChatView {
             pid: this.record.pid,
             processCreationTime: this.record.processCreationTime,
             executablePath: this.record.executablePath,
+            serviceCommandLine: this.record.serviceCommandLine ?? null,
+            service: this.record.service ?? null,
+            launcherPid: this.record.launcherPid ?? null,
+            launcherCreationTime: this.record.launcherCreationTime ?? null,
+            launcherExecutablePath: this.record.launcherExecutablePath ?? null,
+            instanceDirectory: this.record.instanceDirectory ?? null,
             launcher: this.record.launcher,
             commandFingerprint: this.record.commandFingerprint,
             port: this.record.port,
@@ -1545,6 +1803,16 @@ class DshChatView {
     this.disposeListeners();
     this.stopHeartbeat();
     this.disposeAdapter();
+    // Do not let an in-flight adoption write `running` after this method marks the
+    // record dormant; that would cancel the reaper and strand a live service.
+    if (this.activationAdoption) {
+      try {
+        await this.activationAdoption;
+      } catch {
+        // already logged by adoptOnActivation
+      }
+      this.activationAdoption = null;
+    }
     const stopOnExit = vscode.workspace.getConfiguration("skillStudio.dshChat").get("stopOnExit", true) !== false;
     if (this.record) {
       this.registry.touch(this.record.instanceId, { state: "dormant" });

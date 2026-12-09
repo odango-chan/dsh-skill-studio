@@ -1,0 +1,18 @@
+{
+  "command": "reloadHost",
+  "startedAt": "2026-12-09T04:44:18.007Z",
+  "results": [
+    {
+      "check": "an extension-host reload restores the same instance (no duplicate, no loss of identity)",
+      "expected": "a new extension-host log directory, a restore/adoption event for the same primary-window instance, no new instance id",
+      "actual": "{\"restore\":{\"extensionActivated\":true,\"providerRegistered\":true,\"viewResolved\":false,\"htmlAssigned\":false,\"rendered\":false,\"lastError\":null,\"extensionVersion\":\"0.4.0\",\"entryKind\":\"node\",\"hostKind\":\"desktop-node\",\"vscodeVersion\":\"1.149.0\",\"updatedAt\":\"2026-12-09T04:44:26.163Z\",\"dshChatViewResolved\":true,\"dshChatRendered\":true,\"dshChatFrameLoaded\":false,\"dshChatConnected\":false,\"dshChatUpstream\":null,\"dshChatSource\":null,\"dshChatAdapterPort\":null,\"dshChatConnectMs\":null,\"dshChatLastError\":null,\"viewId\":\"skillStudio.dshChat\",\"reason\":\"verified\",\"force\":false,\"version\":\"0.4.0\",\"instanceId\":\"3ede3aa8adc5efdf42fbedda\",\"authority\":\"127.0.0.1:55876\",\"servicePid\":31500,\"dshVersion\":\"0.2.2-rc.5\",\"themeCompatibility\":{\"ok\":true,\"reason\":\"supported\",\"dshVersion\":\"0.2.2-rc.5\",\"supportedSeries\":\"0.2.2\",\"source\":\"instance-record\"},\"dshInstanceId\":\"3ede3aa8adc5efdf42fbedda\",\"dshInstanceHome\":\"c:\\\\dsh-final\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\3ede3aa8adc5efdf42fbedda\\\\home\",\"dshInstanceRestored\":true,\"dshChatThemeBridge\":true,\"themeSyncEnabled\":true,\"themeSyncActive\":true,\"themeTokens\":88,\"themeSchemaVersion\":\"1.0\",\"themeContractVersion\":\"2.0\",\"upstream\":\"127.0.0.1:55876\",\"adapterPort\":55880,\"elapsedMs\":4946,\"ownsHost\":true,\"phase\":\"provider-registered\"},\"beforePrimaryId\":\"3ede3aa8adc5efdf42fbedda\",\"afterPrimaryId\":\"3ede3aa8adc5efdf42fbedda\",\"logFileBefore\":\"C:\\\\dsh-final\\\\user-data\\\\logs\\\\20261209T124215\\\\window1\\\\exthost\\\\output_logging_20261209T124402\\\\1-SKILL Studio.log\",\"logFileAfter\":\"C:\\\\dsh-final\\\\user-data\\\\logs\\\\20261209T124215\\\\window1\\\\exthost\\\\output_logging_20261209T124421\\\\1-SKILL Studio.log\",\"newExthostLogDirs\":[\"C:\\\\dsh-final\\\\user-data\\\\logs\\\\20261209T124215\\\\window1\\\\exthost\\\\output_logging_20261209T124421\"],\"beforeIds\":[\"3ede3aa8adc5efdf42fbedda\"],\"afterIds\":[\"3ede3aa8adc5efdf42fbedda\"]}",
+      "pass": true
+    },
+    {
+      "check": "the DSH session survives the extension-host reload",
+      "expected": "the same frame session before and after the reload",
+      "actual": "{\"before\":\"{\\\"sessionId\\\":\\\"session-703e50ad-97d1-42e3-92e0-a1c341a938c1\\\"}\",\"after\":\"{\\\"sessionId\\\":\\\"session-703e50ad-97d1-42e3-92e0-a1c341a938c1\\\"}\",\"innerWidth\":474}",
+      "pass": true
+    }
+  ]
+}

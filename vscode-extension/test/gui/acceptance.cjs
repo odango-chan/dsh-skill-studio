@@ -21,16 +21,30 @@ const { spawn, execFileSync } = require("node:child_process");
 // would then run as plain Node and reject every VS Code flag.
 delete process.env.ELECTRON_RUN_AS_NODE;
 
+/** Launch environment without `ELECTRON_RUN_AS_NODE`, which would turn VS Code into Node. */
+function codeEnv() {
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  return env;
+}
+
 const ROOT = path.resolve(__dirname);
 // Repository root (the extension lives in <repo>/vscode-extension). Override with
 // ACCEPT_REPO when running from a copied checkout.
 const REPO = process.env.ACCEPT_REPO || path.resolve(__dirname, "..", "..", "..");
 const EXTENSION = path.join(REPO, "vscode-extension");
-const OUT = path.join(ROOT, "evidence");
-const USER_DATA = path.join(ROOT, "user-data");
-const EXT_DIR = path.join(ROOT, "extensions");
-const WORKSPACE = path.join(ROOT, "workspace");
-const WORKSPACE2 = path.join(ROOT, "workspace-two");
+// The acceptance profile, workspaces and screenshots live outside the repository
+// by default when ACCEPT_HOME is set. A deep checkout path is longer than the
+// Windows legacy MAX_PATH once VS Code appends
+// `User/globalStorage/<publisher>.<extension>/dsh-instances/<id>/home/profiles`,
+// and DSH's `mkdtemp` then fails with ENOENT even though the directory exists.
+// A short, explicit home keeps the acceptance on the real Windows filesystem.
+const ACCEPT_HOME = process.env.ACCEPT_HOME || ROOT;
+const OUT = path.join(ACCEPT_HOME, "evidence");
+const USER_DATA = path.join(ACCEPT_HOME, "user-data");
+const EXT_DIR = path.join(ACCEPT_HOME, "extensions");
+const WORKSPACE = path.join(ACCEPT_HOME, "workspace");
+const WORKSPACE2 = path.join(ACCEPT_HOME, "workspace-two");
 // Point these at the local installations under test.
 const CODE =
   process.env.VSCODE_EXECUTABLE || "C:\\Users\\z00587616\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe";
@@ -214,6 +228,22 @@ const FRAME_STATE = `(() => {
 
 async function frameState() {
   return await cdp.evaluateInFrame(FRAME_STATE);
+}
+
+/** Wait until the live DSH frame reports the expected persisted session id. */
+async function waitForSession(expectedSession, timeoutMs = 120000) {
+  if (typeof expectedSession !== "string" || expectedSession === "") return null;
+  return waitUntil(
+    async () => {
+      try {
+        const state = await frameState();
+        return state && state.session === expectedSession ? state : null;
+      } catch {
+        return null;
+      }
+    },
+    { timeoutMs, intervalMs: 1000 },
+  );
 }
 
 /** Wait until the DSH frame reports a connected, bridge-ready document. */
@@ -1807,6 +1837,197 @@ function instanceRecords() {
     .filter(Boolean);
 }
 
+/** Whether a PID currently exists, without sending a signal. */
+function processAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Read one Windows process's name and command line, or null. */
+function windowsProcess(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return null;
+  try {
+    const script =
+      `$p=Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}'; ` +
+      `if($p){ $p | Select-Object ProcessId,Name,ExecutablePath,CreationDate,CommandLine | ConvertTo-Json -Compress }`;
+    const text = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+      encoding: "utf8",
+      windowsHide: true,
+    }).trim();
+    return text ? JSON.parse(text) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Every real DSH service process belonging to one recorded instance. */
+function serviceProcessesFor(record) {
+  const wanted = String(record && record.instanceDirectory || "").replaceAll("/", "\\").toLowerCase();
+  if (wanted === "") return [];
+  let rows;
+  try {
+    rows = JSON.parse(
+      execFileSync(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_Process | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress"],
+        { encoding: "utf8", windowsHide: true, maxBuffer: 8 * 1024 * 1024 },
+      ).trim() || "[]",
+    );
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(rows)) rows = [rows];
+  return rows.filter(
+    (row) =>
+      row &&
+      row.Name === "DeepSeek Harness.exe" &&
+      String(row.CommandLine || "").replaceAll("/", "\\").toLowerCase().includes(wanted),
+  );
+}
+
+/** Restart the real extension host and wait for this instance's adoption event. */
+async function restartHostAndWait(instanceId, timeoutMs = 180000) {
+  const before = primaryExthostLogDirs().length;
+  await palette("Developer: Restart Extension Host", 1500);
+  return waitUntil(
+    () => {
+      if (primaryExthostLogDirs().length <= before) return null;
+      const events = extensionEvents();
+      const adopted = events.filter(
+        (entry) =>
+          (entry.event === "dshChat.instance.restored" || entry.event === "dshChat.instance.activation-adopted") &&
+          entry.data &&
+          entry.data.instanceId === instanceId,
+      );
+      return adopted.length > 0 ? adopted[adopted.length - 1] : null;
+    },
+    { timeoutMs, intervalMs: 1500 },
+  );
+}
+
+/**
+ * The regression the PR exists for: the recorded identity used to be the
+ * `cmd.exe` launcher wrapper. Kill that wrapper only (leaving the service), then
+ * restart the real Extension Host twice and prove the same instance, service PID
+ * and DSH session survive, with exactly one service process.
+ */
+STEPS.restartLifecycle = async () => {
+  await ensureChatVisible();
+  await waitForChat({ bridge: false });
+  const beforeRecord = primaryInstanceRecords()
+    .filter((entry) => entry.state === "running")
+    .sort((left, right) => String(right.heartbeatAt).localeCompare(String(left.heartbeatAt)))[0];
+  if (!beforeRecord) {
+    record("a running instance is recorded before the restart lifecycle", "one running primary record", null, false);
+    return;
+  }
+  const beforeSession = await frameState();
+  // If a real agent turn already ran, its marker must still be in the transcript
+  // after the restart; a session id alone would not prove the conversation came back.
+  const conversationMarker = beforeSession.transcriptTail.includes("BLUE_42") ? "BLUE_42" : null;
+  const service = windowsProcess(beforeRecord.pid);
+  record(
+    "the instance record identifies the DSH service, not the cmd.exe launcher wrapper",
+    "a DeepSeek Harness.exe service PID distinct from launcherPid",
+    JSON.stringify({
+      instanceId: beforeRecord.instanceId,
+      pid: beforeRecord.pid,
+      launcherPid: beforeRecord.launcherPid,
+      executablePath: beforeRecord.executablePath,
+      serviceName: service ? service.Name : null,
+      service,
+    }),
+    Boolean(
+      service &&
+        service.Name === "DeepSeek Harness.exe" &&
+        beforeRecord.pid !== beforeRecord.launcherPid &&
+        /DeepSeek Harness\.exe$/iu.test(String(beforeRecord.executablePath)),
+    ),
+  );
+
+  // Kill only the wrapper. The server is a child, so `taskkill` without `/T`
+  // leaves the real service alive; this is the exact "wrapper gone, server alive"
+  // state that used to be misread as `process-gone`.
+  let wrapperKilled = false;
+  if (processAlive(beforeRecord.launcherPid)) {
+    try {
+      execFileSync("taskkill", ["/PID", String(beforeRecord.launcherPid), "/F"], { stdio: "ignore" });
+      wrapperKilled = true;
+    } catch {
+      wrapperKilled = false;
+    }
+  }
+  await sleep(2500);
+  const wrapperGone = !processAlive(beforeRecord.launcherPid);
+  const serviceAlive = processAlive(beforeRecord.pid);
+  record(
+    "the DSH service survives when only the launcher wrapper dies",
+    "wrapper gone, service PID still alive",
+    JSON.stringify({ wrapperPid: beforeRecord.launcherPid, wrapperKilled, wrapperGone, servicePid: beforeRecord.pid, serviceAlive }),
+    wrapperGone && serviceAlive,
+  );
+
+  const firstAdoption = await restartHostAndWait(beforeRecord.instanceId);
+  await waitForChat({ bridge: false, timeoutMs: 180000 });
+  const afterFirst = primaryInstanceRecords().find((entry) => entry.instanceId === beforeRecord.instanceId) || null;
+  const firstSession = (await waitForSession(beforeSession.session)) || (await frameState());
+  record(
+    "the first Extension Host restart restores the original instance and service PID",
+    "same instanceId, same service PID, an adoption event, same DSH session",
+    JSON.stringify({
+      adoption: firstAdoption ? firstAdoption.event : null,
+      adoptionReason: firstAdoption && firstAdoption.data ? firstAdoption.data.reason : null,
+      beforeInstanceId: beforeRecord.instanceId,
+      afterInstanceId: afterFirst ? afterFirst.instanceId : null,
+      beforeServicePid: beforeRecord.pid,
+      afterServicePid: afterFirst ? afterFirst.pid : null,
+      beforeSession: beforeSession.session,
+      afterSession: firstSession.session,
+      conversationMarker,
+      transcriptTail: firstSession.transcriptTail.slice(-300),
+    }),
+    Boolean(firstAdoption) &&
+      Boolean(afterFirst) &&
+      afterFirst.pid === beforeRecord.pid &&
+      beforeSession.session !== null &&
+      firstSession.session === beforeSession.session &&
+      (conversationMarker === null || firstSession.transcriptTail.includes(conversationMarker)),
+  );
+
+  const secondAdoption = await restartHostAndWait(beforeRecord.instanceId);
+  await waitForChat({ bridge: false, timeoutMs: 180000 });
+  const afterSecond = primaryInstanceRecords().find((entry) => entry.instanceId === beforeRecord.instanceId) || null;
+  const secondSession = (await waitForSession(beforeSession.session)) || (await frameState());
+  const services = serviceProcessesFor(afterSecond || beforeRecord);
+  const running = primaryInstanceRecords().filter((entry) => entry.state === "running");
+  record(
+    "a second Extension Host restart still leaves exactly one instance and one service",
+    "same instanceId/pid/session, one running record, one DeepSeek Harness.exe",
+    JSON.stringify({
+      adoption: secondAdoption ? secondAdoption.event : null,
+      adoptionReason: secondAdoption && secondAdoption.data ? secondAdoption.data.reason : null,
+      instanceId: afterSecond ? afterSecond.instanceId : null,
+      servicePid: afterSecond ? afterSecond.pid : null,
+      beforeSession: beforeSession.session,
+      afterSession: secondSession.session,
+      runningRecords: running.map((entry) => ({ instanceId: entry.instanceId, pid: entry.pid, state: entry.state })),
+      serviceProcesses: services.map((entry) => ({ pid: entry.ProcessId, name: entry.Name })),
+    }),
+    Boolean(secondAdoption) &&
+      Boolean(afterSecond) &&
+      afterSecond.pid === beforeRecord.pid &&
+      secondSession.session === beforeSession.session &&
+      running.length === 1 &&
+      services.length === 1,
+  );
+  await shot("17-wrapper-gone-two-restarts.png");
+};
+
 STEPS.killRestart = async () => {
   const before = instanceRecords();
   const beforeIds = new Set(before.map((entry) => entry.instanceId));
@@ -1886,7 +2107,7 @@ STEPS.twoWindows = async () => {
     const child = spawn(CODE, [`--user-data-dir=${USER_DATA}`, `--extensions-dir=${EXT_DIR}`, "--new-window", WORKSPACE2], {
       detached: true,
       stdio: "ignore",
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined },
+      env: codeEnv(),
     });
     child.unref();
     pages = await waitForPages(2, 90000);
@@ -3144,7 +3365,7 @@ async function launch() {
     "--disable-workspace-trust",
     WORKSPACE,
   ];
-  const child = spawn(CODE, args, { detached: true, stdio: "ignore", env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined } });
+  const child = spawn(CODE, args, { detached: true, stdio: "ignore", env: codeEnv() });
   child.unref();
   fs.writeFileSync(path.join(ROOT, "vscode.pid"), String(child.pid));
   process.stdout.write(`launched VS Code pid ${child.pid} on CDP ${PORT}\n`);
@@ -3170,6 +3391,7 @@ async function main() {
     "preflight",
     "themeLight",
     "chatOpen",
+    "restartLifecycle",
     "bridge",
     "panelGeometry",
     "themeDark",

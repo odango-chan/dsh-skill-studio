@@ -654,6 +654,247 @@ test("a PID alone is not an identity: creation time, executable and ownership al
   assert.equal((await instances.verifyInstance(record, { probeProcess: otherProcess, redeem: redeemOk })).reason, "process-mismatch");
   assert.equal((await instances.verifyInstance(record, { probeProcess: correctProbe, redeem: redeemRejected })).reason, "launch-token-rejected");
   assert.equal((await instances.verifyInstance(record, { probeProcess: correctProbe, redeem: redeemWrongPort })).reason, "authority-mismatch");
+  const transport = await instances.verifyInstance(record, {
+    probeProcess: correctProbe,
+    redeem: async () => {
+      throw new Error("loopback timeout");
+    },
+  });
+  assert.equal(transport.ok, false);
+  assert.equal(transport.state, "unverified");
+  assert.match(transport.reason, /^redeem-failed/u);
+});
+
+test("the service identity is the listening socket owner, not the launcher wrapper", () => {
+  const listener = {
+    pid: 777,
+    creationTime: "2026-12-09T00:00:00.0000000Z",
+    executablePath: "C:\\Program Files\\DeepSeek Harness.exe",
+    commandLine: "\"C:\\Program Files\\DeepSeek Harness.exe\" --patch c:\\instances\\abc\\companion\\cordis.patch.yml",
+  };
+  const fields = instances.serviceRecordFields(listener, {
+    port: 1234,
+    authority: "127.0.0.1:1234",
+    instanceDirectory: "c:\\instances\\abc",
+  });
+  assert.equal(fields.schema, 2);
+  assert.equal(fields.pid, 777);
+  assert.equal(fields.processCreationTime, listener.creationTime);
+  assert.equal(fields.executablePath, listener.executablePath);
+  assert.equal(fields.serviceCommandLine, listener.commandLine);
+  assert.equal(fields.service.pid, 777);
+  assert.equal(fields.service.port, 1234);
+  assert.equal(instances.recordedService({ pid: 1 }), null, "a v1 wrapper-only record has no service identity");
+  assert.equal(instances.recordedService(fields).pid, 777);
+  assert.equal(
+    instances.commandLineMentionsPath(listener.commandLine, "C:/instances/ABC"),
+    true,
+    "directory matching is case-insensitive and slash-insensitive",
+  );
+  assert.equal(instances.commandLineMentionsPath(listener.commandLine, "c:\\instances\\other"), false);
+});
+
+test("the listener probe distinguishes nothing listening from an unreadable probe", async () => {
+  const parse = async (command, args, options, callback) => {
+    assert.equal(command, "powershell.exe");
+    callback(null, "777||2026-12-09T00:00:00.0000000Z||C:\\node.exe||node service.js\r\n");
+  };
+  assert.deepEqual(await instances.probeWindowsListener(1234, { execFile: parse, platform: "win32" }), {
+    pid: 777,
+    creationTime: "2026-12-09T00:00:00.0000000Z",
+    executablePath: "C:\\node.exe",
+    commandLine: "node service.js",
+  });
+  const missing = async (command, args, options, callback) => callback(null, "MISSING\r\n");
+  assert.equal(await instances.probeWindowsListener(1234, { execFile: missing, platform: "win32" }), null);
+  const failed = async (command, args, options, callback) => callback(new Error("timeout"), "");
+  assert.deepEqual(
+    await instances.probeWindowsListener(1234, { execFile: failed, platform: "win32" }),
+    instances.PROBE_FAILED,
+  );
+  assert.equal(await instances.probeWindowsListener(0, { platform: "win32" }), null);
+  assert.equal(await instances.probeWindowsListener(1234, { platform: "linux" }), null);
+});
+
+test("authority inspection separates our listener, a foreign owner, and an unreadable probe", async () => {
+  const ours = {
+    pid: 777,
+    creationTime: "2026-12-09T00:00:00.0000000Z",
+    executablePath: "C:\\node.exe",
+    commandLine: "node service.js --patch c:\\instances\\abc\\companion\\cordis.patch.yml",
+  };
+  const match = await instances.inspectAuthority(
+    { port: 1234, instanceDirectory: "c:\\instances\\abc" },
+    { probeListener: async () => ours, platform: "win32" },
+  );
+  assert.equal(match.status, "match");
+  assert.equal(match.process.pid, 777);
+  const foreign = await instances.inspectAuthority(
+    { port: 1234, instanceDirectory: "c:\\instances\\other" },
+    { probeListener: async () => ours, platform: "win32" },
+  );
+  assert.equal(foreign.status, "foreign");
+  const none = await instances.inspectAuthority(
+    { port: 1234, instanceDirectory: "c:\\instances\\abc" },
+    { probeListener: async () => null, platform: "win32" },
+  );
+  assert.equal(none.status, "none");
+  const unknown = await instances.inspectAuthority(
+    { port: 1234, instanceDirectory: "c:\\instances\\abc" },
+    { probeListener: async () => instances.PROBE_FAILED, platform: "win32" },
+  );
+  assert.equal(unknown.status, "unknown");
+  // A record without the unique instance directory cannot prove ownership; it
+  // must never be treated as a match because this result authorizes kills.
+  const missingDirectory = await instances.inspectAuthority(
+    { port: 1234 },
+    { probeListener: async () => ours, platform: "win32" },
+  );
+  assert.equal(missingDirectory.status, "unknown");
+  assert.equal(missingDirectory.reason, "no-instance-directory");
+});
+
+test("restore adopts a live service proved by its launch token even when the recorded PID is stale", async () => {
+  const record = {
+    schema: 2,
+    instanceId: "service",
+    owner: instances.OWNER_ID,
+    pid: 999,
+    processCreationTime: "2000-01-01T00:00:00.0000000Z",
+    executablePath: "C:\\old.exe",
+    authority: "127.0.0.1:5555",
+    port: 5555,
+    instanceDirectory: "c:\\instances\\service",
+    service: {
+      pid: 999,
+      creationTime: "2000-01-01T00:00:00.0000000Z",
+      executablePath: "C:\\old.exe",
+      port: 5555,
+      authority: "127.0.0.1:5555",
+    },
+  };
+  const listener = {
+    pid: 777,
+    creationTime: "2026-12-09T00:00:00.0000000Z",
+    executablePath: "C:\\DeepSeek Harness.exe",
+    commandLine: "DeepSeek Harness.exe --patch c:\\instances\\service\\companion\\cordis.patch.yml",
+  };
+  const redeem = async () => ({ cookie: "dsh-auth-x=1", port: 5555, authority: "127.0.0.1:5555" });
+  const adopted = await instances.verifyInstance(record, {
+    probeProcess: async () => instances.PROBE_FAILED,
+    probeListener: async () => listener,
+    redeem,
+    platform: "win32",
+  });
+  // A failed process probe is UNKNOWN, so the token cannot make it adoptable.
+  assert.equal(adopted.ok, false);
+  assert.equal(adopted.state, "unverified");
+  assert.equal(adopted.reason, "process-unknown");
+
+  const gone = await instances.verifyInstance(record, {
+    probeProcess: async () => null,
+    probeListener: async () => listener,
+    redeem,
+    platform: "win32",
+  });
+  assert.equal(gone.ok, true);
+  assert.equal(gone.reason, "service-reidentified");
+  assert.equal(gone.recordPatch.pid, 777);
+
+  const foreign = await instances.verifyInstance(record, {
+    probeProcess: async () => null,
+    probeListener: async () => ({ ...listener, commandLine: "node unrelated.js" }),
+    redeem,
+    platform: "win32",
+  });
+  assert.equal(foreign.ok, false);
+  assert.equal(foreign.state, "unverified");
+  assert.equal(foreign.reason, "service-authority-foreign");
+
+  const stale = await instances.verifyInstance(
+    {
+      ...record,
+      service: null,
+      pid: 999,
+      processCreationTime: "2026-12-09T00:00:00.0000000Z",
+      executablePath: "C:\\old.exe",
+    },
+    {
+      probeProcess: async () => ({
+        pid: 999,
+        creationTime: "2026-12-09T00:00:00.0000000Z",
+        executablePath: "C:\\old.exe",
+      }),
+      probeListener: async () => listener,
+      redeem: async () => null,
+      platform: "win32",
+    },
+  );
+  assert.equal(stale.ok, false);
+  assert.equal(
+    stale.state,
+    "unverified",
+    "a proven-alive process with a rejected token is not killed and not replaced automatically; only explicit Stop may act",
+  );
+
+  const listenerUnknown = await instances.verifyInstance(record, {
+    probeProcess: async () => null,
+    probeListener: async () => instances.PROBE_FAILED,
+    redeem: async () => ({ cookie: "x", port: 5555, authority: "127.0.0.1:5555" }),
+    platform: "win32",
+  });
+  assert.equal(listenerUnknown.ok, false);
+  assert.equal(listenerUnknown.state, "unverified");
+  assert.equal(listenerUnknown.reason, "listener-unknown");
+});
+
+test("a stop target is refused for a foreign authority and resolved for our listener", async () => {
+  const record = {
+    schema: 2,
+    instanceId: "stop-target",
+    owner: instances.OWNER_ID,
+    pid: 999,
+    processCreationTime: "2000-01-01T00:00:00.0000000Z",
+    executablePath: "C:\\old.exe",
+    authority: "127.0.0.1:5555",
+    port: 5555,
+    instanceDirectory: "c:\\instances\\stop-target",
+    service: {
+      pid: 999,
+      creationTime: "2000-01-01T00:00:00.0000000Z",
+      executablePath: "C:\\old.exe",
+      port: 5555,
+      authority: "127.0.0.1:5555",
+    },
+  };
+  const listener = {
+    pid: 777,
+    creationTime: "2026-12-09T00:00:00.0000000Z",
+    executablePath: "C:\\DeepSeek Harness.exe",
+    commandLine: "DeepSeek Harness.exe --patch c:\\instances\\stop-target\\companion\\cordis.patch.yml",
+  };
+  const target = await instances.resolveStopTarget(record, {
+    probeProcess: async () => null,
+    probeListener: async () => listener,
+    platform: "win32",
+  });
+  assert.equal(target.record.pid, 777);
+  assert.equal(target.record.service.pid, 777);
+
+  const foreign = await instances.resolveStopTarget(record, {
+    probeProcess: async () => null,
+    probeListener: async () => ({ ...listener, commandLine: "node unrelated.js" }),
+    platform: "win32",
+  });
+  assert.equal(foreign.blocked, "authority-foreign");
+  assert.equal(foreign.record, undefined);
+
+  const unknown = await instances.resolveStopTarget(record, {
+    probeProcess: async () => null,
+    probeListener: async () => instances.PROBE_FAILED,
+    platform: "win32",
+  });
+  assert.equal(unknown.blocked, "listener-unknown");
 });
 
 test("verified stops kill only a proven identity; a recycled PID or failed probe never kills", async () => {
@@ -942,8 +1183,20 @@ test("adoption is limited to this window's own record or a provably dead window"
   // (a) this window's own record (dormant after reload, running after a Chat reopen).
   assert.equal(instances.canAdopt(ownDormant, { windowId: "mine", windowAlive: null }), true);
   assert.equal(instances.canAdopt(ownRunning, { windowId: "mine", windowAlive: null }), true);
-  // (b) a foreign record only when its owning window process is provably dead.
+  // (b) a foreign record only when its owning window process is provably dead
+  // AND its heartbeat is stale. During a reload the old host PID is already dead
+  // while the new host is about to adopt; a fresh heartbeat must block stealing.
   assert.equal(instances.canAdopt(foreignDead, { windowId: "mine", windowAlive: false }), true);
+  assert.equal(
+    instances.canAdopt(foreignLive, {
+      windowId: "mine",
+      windowAlive: false,
+      now: Date.parse(fresh) + 5000,
+      staleMs: 90_000,
+    }),
+    false,
+    "a fresh foreign record must not be adopted merely because its old host PID is dead",
+  );
   // A live other window's instance is never adopted, stale or not.
   assert.equal(instances.canAdopt(foreignLive, { windowId: "mine", windowAlive: true }), false);
   assert.equal(instances.canAdopt({ ...foreignLive, heartbeatAt: stale }, { windowId: "mine", windowAlive: true }), false);
@@ -2310,6 +2563,10 @@ test("the instance reaper verifies identity before stopping anything", () => {
   assert.ok(reaper.includes("-not $record.processCreationTime"), "a record without a creation time must never be killed");
   assert.ok(reaper.includes("taskkill"), "it must stop the verified process tree");
   assert.ok(reaper.includes("state -ne 'dormant'"), "an adopted instance must be left alone");
+  assert.ok(reaper.includes("serviceCommandLine"), "a v2 record must also verify the instance-specific command line");
+  assert.ok(reaper.includes("instanceDirectory"), "the command-line guard must use the unique instance directory");
+  assert.ok(reaper.includes("owner -ne 'odango-chan.skill-studio'"), "only this extension's record may authorise a stop");
+  assert.ok(reaper.includes("catch"), "a failed CIM probe must be treated as unknown, not gone");
 });
 
 test("the instance reaper grace tolerates slow extension-host reloads", () => {
@@ -2381,12 +2638,18 @@ test("the connect path always attempts a verified restore before a fresh start",
   // The old `if (!force || true)` condition was a dead gate that made the
   // restore-first intent look conditional; it must be gone.
   assert.ok(!view.includes("if (!force || true)"), "the dead always-true condition must be removed");
-  const start = view.indexOf("let hostInfo = null;");
-  const end = view.indexOf("if (!hostInfo)", start);
+  const start = view.indexOf("let hostInfo");
+  const restoreAt = view.indexOf("await this.restoreOwnedHost()", start);
+  const end = view.indexOf("if (!hostInfo) {", restoreAt);
   assert.ok(start >= 0 && end > start, "the restore/start section must be locatable");
   const block = view.slice(start, end);
   assert.ok(block.includes("await this.restoreOwnedHost()"), "restore must be attempted before starting a new instance");
   assert.ok(!/if\s*\([^)]*force/u.test(block), "restore must not be gated on force (force only bypasses in-memory reuse)");
+  assert.ok(
+    block.includes("return { error: message }") && block.includes("this.fail("),
+    "a restore throw must fail closed instead of falling through to startOwnHost",
+  );
+  assert.ok(view.includes("await this.activationAdoption"), "connect must serialize with activation adoption");
   // And a record is only forgotten when the stop actually proved the process gone.
   assert.ok(view.includes("recordSafeToForget("), "stopOwnHost must use the proven-gone retention policy");
 });

@@ -326,6 +326,16 @@ function activateCore(context, options = {}) {
       ? options.createChatView({ context, log, state, patch: (data) => updateDiagnostics(state, data), output })
       : null;
 
+  // Adopt a live instance as early as activation, before (or without) the Chat
+  // view being resolved. An extension-host restart may not restore a hidden
+  // Secondary Side Bar view, and waiting for it would let the detached reaper
+  // stop a live instance. This never starts a host; it only re-verifies and
+  // heartbeats the record. Errors are logged by the view and never block
+  // activation.
+  if (chat && typeof chat.adoptOnActivation === "function") {
+    chat.activationAdoption = Promise.resolve(chat.adoptOnActivation()).catch(() => ({ status: "error" }));
+  }
+
   try {
     context.subscriptions.push(
       vscode.commands.registerCommand("skillStudio.status", () => {

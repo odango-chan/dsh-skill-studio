@@ -214,7 +214,7 @@
           "default": 0,
           "minimum": 0,
           "maximum": 65535,
-          "markdownDescription": "Preferred loopback port for the local DSH connection bridge. `0` picks a free port. A taken port silently falls back to a free one."
+          "markdownDescription": "Preferred loopback port for the local DSH connection bridge. `0` uses the instance's remembered port (or a free port for a new instance) so the DSH origin and its current session survive an extension-host restart. A port still held by the previous host is retried for a short grace period before falling back to a free port."
         },
         "skillStudio.dshChat.autoStartCommand": {
           "type": "string",
@@ -281,6 +281,7 @@
     "serve:sideload": "node scripts/serve-sideload.mjs",
     "test:unit:transport": "node test/unit/run.cjs",
     "test:unit:appearance": "node test/unit/appearance.cjs",
+    "test:windows": "node test/windows/instance-lifecycle.cjs",
     "build:theme": "node scripts/build-theme.mjs",
     "check:theme": "node scripts/build-theme.mjs --check"
   },

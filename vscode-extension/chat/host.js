@@ -168,7 +168,15 @@ async function authenticateWithLaunchUrl(serverUrl) {
     }
   }
   if (!response) {
-    throw new Error(`the DSH host did not answer at ${authority}: ${lastError ? lastError.message : "unknown error"}`);
+    // Transport failure: the host may still be alive but busy/unreachable. This
+    // must stay distinguishable from an explicit token rejection, because only the
+    // latter is evidence about the token and the former says nothing about the
+    // instance (and must never authorize a stop).
+    const error = new Error(
+      `the DSH host did not answer at ${authority}: ${lastError ? lastError.message : "unknown error"}`,
+    );
+    error.code = "DSH_AUTH_TRANSPORT";
+    throw error;
   }
   const raw = response.headers["set-cookie"];
   const cookies = Array.isArray(raw) ? raw : raw ? [raw] : [];
@@ -178,10 +186,12 @@ async function authenticateWithLaunchUrl(serverUrl) {
       return { port: Number(url.port || 80), authority, cookie: pair, source: "launch-token" };
     }
   }
-  throw new Error(
+  const rejected = new Error(
     "the DSH server did not mint a session cookie for its launch URL. " +
       "The launch token is missing, expired, or the process is not a DSH Web host.",
   );
+  rejected.code = "DSH_AUTH_REJECTED";
+  throw rejected;
 }
 
 /**
@@ -552,23 +562,53 @@ async function startAdapter(options) {
   });
 
   const listenPort = options.preferredPort;
-  const origin = await new Promise((resolve, reject) => {
-    const onError = (error) => {
-      // A stale persisted port is expected to be taken sometimes; fall back to
-      // an OS-assigned one instead of failing the view.
-      if (error && error.code === "EADDRINUSE" && listenPort !== 0) {
+  const listen = (port) =>
+    new Promise((resolve, reject) => {
+      const onError = (error) => {
         server.removeListener("error", onError);
-        server.once("error", reject);
-        server.listen(0, "127.0.0.1", () => resolve(server.address()));
-        return;
+        reject(error);
+      };
+      server.once("error", onError);
+      // 127.0.0.1 only: the adapter is a local privileged client and must never be
+      // reachable from the LAN.
+      server.listen(port, "127.0.0.1", () => {
+        server.removeListener("error", onError);
+        resolve(server.address());
+      });
+    });
+  // A persisted adapter port is what keeps the DSH origin (and therefore its
+  // localStorage session pointer) stable across an extension-host restart. During
+  // a restart the previous host's listener can still be closing, so `EADDRINUSE`
+  // is usually transient: retry the exact port for a short grace period before
+  // falling back to an OS-assigned one. Falling back immediately changed the
+  // origin and made DSH open a fresh session even though the old one was intact.
+  let origin = null;
+  if (Number.isInteger(listenPort) && listenPort > 0) {
+    const graceMs = Number.isFinite(options.preferredPortGraceMs) ? options.preferredPortGraceMs : 15000;
+    const deadline = Date.now() + graceMs;
+    let reportedBusy = false;
+    for (;;) {
+      try {
+        origin = await listen(listenPort);
+        break;
+      } catch (error) {
+        if (!reportedBusy && error && error.code === "EADDRINUSE") {
+          reportedBusy = true;
+          log("adapter.port-busy", { preferredPort: listenPort, graceMs });
+        }
+        if (!error || error.code !== "EADDRINUSE" || Date.now() >= deadline) {
+          if (error && error.code === "EADDRINUSE") {
+            log("adapter.port-busy-fallback", { preferredPort: listenPort, graceMs });
+          }
+          origin = await listen(0);
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250));
       }
-      reject(error);
-    };
-    server.once("error", onError);
-    // 127.0.0.1 only: the adapter is a local privileged client and must never be
-    // reachable from the LAN.
-    server.listen(listenPort ?? 0, "127.0.0.1", () => resolve(server.address()));
-  });
+    }
+  } else {
+    origin = await listen(0);
+  }
 
   const adapterOrigin = `http://127.0.0.1:${origin.port}`;
   accessPolicy.adapterOrigin = adapterOrigin;

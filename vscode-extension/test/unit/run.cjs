@@ -224,6 +224,48 @@ test("adapter refuses a malformed route token", async () => {
   await assert.rejects(() => host.startAdapter({ host: { port: 1, authority: "127.0.0.1:1", cookie: "x" }, token: "UPPER" }), /token/u);
 });
 
+test("the adapter retries a remembered port before falling back, so the DSH origin stays stable", async () => {
+  const blocker = net.createServer();
+  await new Promise((resolve) => blocker.listen(0, "127.0.0.1", resolve));
+  const preferredPort = blocker.address().port;
+  const fake = await fakeDshHost();
+  try {
+    const authenticated = await host.authenticateWithLaunchUrl(fake.launchUrl);
+    const fallback = await host.startAdapter({
+      host: authenticated,
+      token: "abcdefgh1234",
+      preferredPort,
+      preferredPortGraceMs: 300,
+    });
+    try {
+      assert.notEqual(fallback.port, preferredPort, "a port held by the old host must fall back after the grace period");
+    } finally {
+      fallback.dispose();
+    }
+  } finally {
+    await fake.close();
+    await new Promise((resolve) => blocker.close(resolve));
+  }
+
+  const fake2 = await fakeDshHost();
+  try {
+    const authenticated = await host.authenticateWithLaunchUrl(fake2.launchUrl);
+    const stable = await host.startAdapter({
+      host: authenticated,
+      token: "abcdefgh1234",
+      preferredPort,
+      preferredPortGraceMs: 5000,
+    });
+    try {
+      assert.equal(stable.port, preferredPort, "the remembered port must be reused once it is free");
+    } finally {
+      stable.dispose();
+    }
+  } finally {
+    await fake2.close();
+  }
+});
+
 // ------------------------------------------------------- access boundary
 
 test("a non-browser client without the per-start secret is refused", async () => {

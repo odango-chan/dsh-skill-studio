@@ -1,0 +1,18 @@
+{
+  "command": "stopRestored",
+  "startedAt": "2026-12-09T04:44:27.715Z",
+  "results": [
+    {
+      "check": "Stop on a restored instance stops the verified process instead of detaching it",
+      "expected": "the recorded PID is gone and the record was removed",
+      "actual": "{\"instanceId\":\"3ede3aa8adc5efdf42fbedda\",\"pid\":31500,\"pidGone\":true,\"recordGone\":true,\"commandExecuted\":true,\"attempt\":1,\"stopEvent\":{\"reason\":\"stopped-verified\",\"action\":\"kill\",\"status\":\"verified\",\"killed\":true,\"cleaned\":true,\"stopped\":true,\"pid\":31500,\"message\":\"connect ECONNREFUSED 127.0.0.1:55876\"}}",
+      "pass": true
+    },
+    {
+      "check": "reopening after a verified stop starts a fresh instance",
+      "expected": "a new running record and a live frame",
+      "actual": "{\"newIds\":[\"213871386c1ec83f3f09de27\"],\"innerWidth\":474}",
+      "pass": true
+    }
+  ]
+}
