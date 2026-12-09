@@ -21,13 +21,13 @@
 | CA-SL Compiler Check / Build / Inspect | 不继承；使用 Python 标准工具链和真实 Runtime 结果 |
 | 独立 AI Authoring Tab / Change Set / Diff Patch | 不继承旧实现；改为 DSH 原生 CA Agent Preset 和工具 |
 | 原生 Chat、无模式切换、无重复 Chat 入口 | 复用 DSH 原生 Chat / Session |
-| ZIP / 目录导入导出、模板和 Examples | 由独立 Package Explorer Extension 承担，按当前 Skill 包结构重做；不作为 DSH Client 的内部 Package Tree |
-| Package Dependencies / Compiler Lock / Schema IntelliSense | 选择性保留有用的资源发现，由独立 Package Explorer 展示真实依赖/Schema 数据；不复制旧 CA-SL Package Manager |
+| ZIP / 目录导入导出、模板和 Examples | 由 Skill Python 等 Feature Extension 提供；Package Explorer 只提供只读资源入口和注册 API |
+| Package Dependencies / Lock / Schema IntelliSense | Package Explorer 只读展示 Skills / Dependencies；Skill Python 首期实现语言无关 Dependency Service 与 Schema Importer。恢复旧声明+Lock、不可变 Snapshot、Digest、Cache 分离、Refresh 不改 Lock、显式 Update Lock 语义；不复制退役 CA-SL Compiler lock |
 | 浏览器 OPFS / IndexedDB 持久化 | 不作为新产品服务端持久化方案；完整在线版采用 Hosted DSH Web |
 
 ## 当前新仓边界
 
-**术语澄清：** 本文所说的 DSH Workspace / Skill 浏览是 DSH Client 自己的 Session 文件导航；Package Explorer 是另一个独立 VS Code Extension，拥有独立 Activity Bar 入口，与 DSH Client / Core 没有运行时依赖。二者不能合并成同一棵树，也不共享 DSH Workspace Bridge。
+**术语澄清：** 本文所说的 DSH Workspace / Skill 浏览是 DSH Client 自己的 Session 文件导航。Package Explorer 是独立只读基础 VS Code Extension，拥有自己的 Activity Bar 入口和公开 API；Skill Python 是另一个独立功能 Extension。二者均与 DSH Client / Core 无运行时依赖，Package Explorer 不承载 Importer、Dependency 写操作或 Python 作者功能。
 
 - DSH Host / Client / Bundle、CA 模式 Agent Preset 已进入 main。
 - Workspace Skill 发现与只读浏览已进入 main。
