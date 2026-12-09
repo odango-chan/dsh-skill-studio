@@ -260,26 +260,35 @@ VS Code 与 DSH 操作同一个真实项目目录。文件系统是唯一事实�
 - [最终 PR 描述](https://github.com/odango-chan/dsh-skill-studio/pull/21) 已刷新到最终 Head 和最新 CI / GUI / VSIX 数字；P3-03 PASS。
 - 审批卡片仍为 N/A：本次 read 场景没有触发审批，不宣称审批 UI 已验收。
 
-### 8.3 PR #18 当前阻塞（仍未解决）
+### 8.3 PR #18 Extension Host Restart 恢复（2026-12-09 修复，待独立复核）
 
-[PR #18](https://github.com/odango-chan/dsh-skill-studio/pull/18) 当前仍为 OPEN / Draft，Head `feat/vscode-ui-round` @ `c14634dbff54535b82ab3ba5e7ece44fdaa3f6a6`（已包含 PR #21 的合并提交），Base `feat-unified-studio-suite` @ `66508db3fb66593b434ced0b548d8d4f9da83123`。
+[PR #18](https://github.com/odango-chan/dsh-skill-studio/pull/18) 仍为 OPEN / Draft，Head `feat/vscode-ui-round` @ `bac5d499000fd38cb40484078756eb7ceeba8b0a`，Base `feat-unified-studio-suite` @ `66508db3fb66593b434ced0b548d8d4f9da83123`。
 
-已知 Extension Host Reload 恢复问题：
-- 之前的“PASS”测试使用了 VS Code 1.149 中不存在的 `Developer: Reload Extension Host` 命令，实际上没有重启 Extension Host。
-- 使用正确的 `Developer: Restart Extension Host` 后，新 Host 无法恢复原 DSH 实例 / Session，出现 `process-gone` 并启动新实例。
-- 已定位的根因是实例记录保存了 `cmd.exe` launcher wrapper PID；Host 重启会终止 wrapper，而真正的 DSH Node server 子进程可能仍存活，导致新 Host 对 wrapper 的身份验证失败，旧 server 可能成为 orphan。
-- 修复方向是记录和验证真正的 DSH server 进程身份，或引入经过设计的独立 supervisor / detached lifecycle；必须重新做 Extension Host Reload、实例所有权和真实 GUI 验收。
-- PR #18 的 PR 描述明确将此项列为 release blocker。GitHub 的 `mergeable=true` 只表示合并元数据状态，不代表该功能阻塞已解除。
+修复结论（commit `bac5d49`）：
+- 真实进程树：`Extension Host → cmd.exe (dsh.cmd wrapper) → DeepSeek Harness.exe (listener)`。旧记录保存 wrapper PID；wrapper 消失后活服务被误判 `process-gone`，随后启动新实例并 orphan 旧服务。
+- 新记录保存监听 socket owner（service PID + creation time + executable + 唯一实例目录 command line）；wrapper 仅作清理元数据。
+- 恢复以 launch token 为服务证明；token 传输失败/明确拒绝、外部 listener、PID 复用都 `unverified`，拒绝新建第二实例且不杀活服务；显式 `Stop DSH` 仍可清理。
+- 先恢复后 stale reaping；激活即 adoption 并与 connect/dispose 串行化；adapter port 记住并重试，保证 DSH localStorage 当前 Session 指针跨重启稳定。
+- 真实 GUI：只杀 wrapper 后连续两次 `Developer: Restart Extension Host`，同一实例 `3ede3aa8adc5efdf42fbedda`、同一 service PID `31500`、同一 Session `session-703e50ad-97d1-42e3-92e0-a1c341a938c1`，对话 `BLUE_42` 保留，仅 1 个 running 记录/1 个服务；`Stop` 清理后重开新实例。
+- 自动化：14/14 transport、106/106 appearance、10/10 tool-evidence、6/6 真实 Windows 进程树；Actions run `48237829066` 的 `verify` 与 `windows-process` 均 PASS。
+- 证据：[docs/evidence/vscode-lifecycle/](https://github.com/odango-chan/dsh-skill-studio/tree/feat/vscode-ui-round/docs/evidence/vscode-lifecycle)；设计：[docs/design/04-dsh-instance-lifecycle.md](https://github.com/odango-chan/dsh-skill-studio/blob/feat/vscode-ui-round/docs/design/04-dsh-instance-lifecycle.md)。
 
-### 8.4 当前分支快照（2026-12-09，后续需刷新）
+已知剩余限制（不隐瞒）：
+- 窗口直接关闭时 detached reaper 可能随 VS Code job 结束；目前只做单测/reaper 脚本复核，未等待 120 s GUI 计时。显式 `Stop DSH` 已真实验证。
+- 全新隔离 profile 的 DSH “Select Workspace Directory” 目录选择器在本机返回 HTTP 502，final5 的完整 Session GUI 复跑受测试环境限制；同一生命周期实现的完整 Session 证据来自 final4 候选构建，final5 以独立 GUI 身份恢复检查和全部自动化测试补充。
+- 两窗口“关闭一个只清理自己的实例”清理断言仍为 PARTIAL（隔离 PASS）。
+- 本检查点不宣称 PR #18 已 Ready、已合并或 0.4.0 已发布；独立复核完成前不得转 Ready。
+
+### 8.4 当前分支快照（2026-12-09 13:40 UTC+8，后续需刷新）
 
 | 对象 | 状态 | 分支 / Head | Base |
 |---|---|---|---|
 | main | 当前默认分支 | `b352080c44defda1576108cd7a5a3fcf7dc0571f` | — |
-| PR #18 | OPEN / Draft；Reload blocker 未解决，已包含 #21 | `feat/vscode-ui-round` @ `c14634dbff54535b82ab3ba5e7ece44fdaa3f6a6` | `feat-unified-studio-suite` @ `66508db3fb66593b434ced0b548d8d4f9da83123` |
+| PR #18 | OPEN / Draft；Extension Host Restart 修复已提交，待独立复核 | `feat/vscode-ui-round` @ `bac5d499000fd38cb40484078756eb7ceeba8b0a` | `feat-unified-studio-suite` @ `66508db3fb66593b434ced0b548d8d4f9da83123` |
 | PR #21 | CLOSED / MERGED；P2/P3 整改已进入 #18 分支 | `feat/theme-remediation` @ `93e31b796c57d6634bc6cf42153e4d2d3df500c5` | `feat/vscode-ui-round` @ `ce41386c127ee5a307c9767b01764247dfed4ecd` |
+| PR #22 | OPEN / Draft；本检查点 | `docs/architecture-checkpoint-2026-12-09` @ `0c972ee` | `main` @ `b352080` |
 
-**注意：** PR #21 已合入 #18 的功能分支，但 #18 仍未合入 main。该合并只完成 stacked 分支内部整合，不代表 Reload blocker 已解决，也不代表 0.4.0 已正式发布。
+**注意：** PR #21 已合入 #18 的功能分支，但 #18 仍未合入 main；PR #22 只记录检查点，不改变实现。0.4.0 仍未正式发布。
 
 ## 9. 本文的更新规则
 
@@ -303,3 +312,4 @@ VS Code 与 DSH 操作同一个真实项目目录。文件系统是唯一事实�
 | 2026-12-09 | 0.1.0 | 建立跨会话架构决策检查点；统一 SKILL Studio、DSH、CA 模式、TypeScript、Workspace、IDE Bridge 与 ca-agent-next 的职责和后续顺序。 |
 | 2026-12-09 | 0.1.1 | 刷新 PR #21 整改状态：P2/P3 范围全部完成，记录 P3-02 浏览器祖先 origin 信任边界、独立复核的准确范围、最终 Head 与 CI；将 PR #18 Reload 恢复列为当前主要阻塞。 |
 | 2026-12-09 | 0.1.2 | 记录 PR #21 已合并到 PR #18 功能分支（merge commit `c14634d`）、#18 head 更新、CI VSIX 测试包的来源与 SHA-256；确认 PR #18 Reload 仍未解决且 main 未变。 |
+| 2026-12-09 | 0.1.3 | 记录 PR #18 Extension Host Restart 恢复的修复 head `bac5d49`、真实进程树/服务身份/失败关闭设计、GUI 与 CI 证据；移除“Reload blocker 未解决”旧结论，补充窗口关闭 reaper 与 DSH onboarding 的已知限制；PR #18 仍需独立复核后才能建议 Ready。 |
