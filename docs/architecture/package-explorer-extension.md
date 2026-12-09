@@ -232,7 +232,7 @@ The public context and provider contracts are read-only:
 Use native VS Code Extension Contribution Points for feature actions:
 
 - Feature extensions contribute their own Commands.
-- Feature extensions contribute entries to `menus.view/title` and `menus.view/item/context`.
+- Feature extensions contribute entries under `contributes.menus["view/title"]` and `contributes.menus["view/item/context"]`.
 - Package Explorer exposes stable View IDs and stable TreeItem `contextValue` values such as `skillPackage`, `dependency`, `dependencySnapshot` and `packageResource`.
 - Feature commands obtain the selected package through the public API.
 - A feature Extension may dispose its providers on deactivation; its menu contributions disappear when the Extension is disabled/uninstalled.
