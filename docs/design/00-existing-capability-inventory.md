@@ -43,13 +43,13 @@
 | CA Mode | 旧仓有独立 AI Authoring 与原生 Chat，但不是当前 CA Preset | Bundle 已注册 CA 模式 Agent Preset，并携带 ca-skill-author | **直接继承**；产品仍叫 SKILL Studio，CA Mode 是 Agent Preset，不是第二个 Studio 面板 |
 | Workspace Skill 发现 | 旧仓有 Package / Workspace 模型和 Skill 列表 | 通过 workspaceFiles.list 递归发现 SKILL.md，包含隐藏目录、.gitignore 忽略目录和大小写变体 | **直接继承 POC**；继续以 DSH Session 的 Workspace 为真实来源 |
 | Skill 文件浏览 | 旧仓支持多文件浏览和文件切换 | 展示选中 Skill 的关联文件，并用分页 workspaceFiles.read 读取文本 | **适配重组**；保留完整文件树，不局限于 SKILL.md |
-| Workspace 文件树 | 旧仓 Package Explorer 有 Skills、Dependencies、Build Artifacts 等视图 | POC 有 Workspace 目录树和 Skills 列表；读取范围、深度和文件数有上限 | **适配重组**；新树以 Workspace / Skill / 文件为主，不复制旧 CA-SL Package 模型 |
+| Workspace / Package 资源视图 | 旧仓 Package Explorer 有 Skills、Dependencies、Build Artifacts 等语义视图 | DSH POC 另有 Session Workspace 目录树和 Skills 列表 | **明确拆分**：旧 Package Explorer 语义视图重建为独立 TypeScript VS Code Extension；DSH Workspace 文件树继续归 DSH Client。两者不是同一插件或同一棵树 |
 | Source Editor | 旧仓 Theia 原生 Source Editor，支持编辑、保存、Undo/Redo、诊断和文件切换 | 当前 POC 的 Source 区域是只读文本预览，不是编辑器 | **保留并重做接入**；这是首个完整可用版本的核心缺口 |
 | Source / Preview 双栏 | 旧仓完成固定 Source + 右侧 Preview Host；单一 Main Editor Group，Source 为真源 | 当前 POC 是 Explorer + Source 浏览布局，尚无完整编辑器与 Preview Host | **保留产品原则**；主编辑区固定为左 Source、右 Preview；Workspace Explorer 和 Agent Chat 各自使用 DSH 原生侧栏，不增加第三个 Studio 编辑栏 |
 | Markdown 预览 | 旧仓保留原生 Markdown Source 支持，并将 Preview 收敛到右侧 Host | 新仓尚未实现 | **保留**；优先复用 DSH / 编辑器原生 Markdown 能力，安全边界沿用旧仓经验 |
 | YAML / Python / Markdown 高亮 | 旧仓有 TextMate grammar、Python/YAML/Markdown 语法支持，以及 CA-SL semantic tokens | DSH 有自己的 Shiki / grammar 高亮体系（[highlight.ts](https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/client/ui-primitives/src/markdown/highlight.ts)）；新仓 POC 未建立编辑器语言集成 | **复用 DSH**；不搬运旧仓 CA-SL v1alpha5 语义高亮实现 |
 | LSP / 语言服务 | 旧仓有 TypeScript Language Core、Browser Worker、CA-SL YAML completion / hover / navigation / diagnostics / semantic tokens | DSH 提供 @deepseek-ai/dsh-lsp、@deepseek-ai/dsh-lsp-stdio、@deepseek-ai/dsh-tool-lsp；Agent 导航工具含 goToDefinition / findReferences / goToImplementation / hover，但这不是 Editor LSP；新仓尚无 Python Editor LSP 验收 | **适配重做**；选用 Python Editor Language Server，不把 DSH Agent LSP 或旧 YAML LSP 当作 Python Editor LSP |
-| Package / Dependency 管理 | 旧仓实现 Skills、Plugin-managed Dependencies、锁定快照、Schema IntelliSense 和 Build Artifacts | 新仓目前只有 Workspace Skill 发现/浏览 POC | **选择性保留**；保留有价值的依赖/Schema 查看需求，不复制旧 skillc.project、锁文件和 CA-SL Package Manager |
+| Package / Dependency 管理 | 旧仓实现 Skills、Plugin-managed Dependencies、锁定快照、Schema IntelliSense 和 Build Artifacts | DSH 新仓 POC 只有 Session Workspace Skill 发现/浏览；独立 Package Explorer 仍是设计阶段 | **选择性保留**；在独立 TypeScript Package Explorer 中重建有价值的资源视图，不复制旧 skillc.project、锁文件和 CA-SL Package Manager，也不把它塞进 DSH Client |
 | Procedure Designer | 旧仓曾有 React Flow + ELK 的 D1–D4 Procedure / Node / Route / Phase 编辑能力；当前 main 已退役其图形修改 UI，现有 Preview 是只读 Source 投影 | 新仓没有旧 YAML 图编辑器 | **明确不继承**；Python 普通控制流不能被旧 YAML DAG 画布替代 |
 | Execution Explorer | 旧仓静态 Procedure 图不是 Runtime Trace | 新仓 SR-004 设计为基于 Runtime 实际记录的只读视图，尚无实现 | **后续规划**；只消费真实 Node lifecycle / Verdict / Outcome / Receipt / Evidence，不推断未观测分支 |
 | Compiler Check / Build / Inspect | 旧仓集成 CA Skill Compiler v2.0.2，并有 CA-SL 检查、构建和依赖检查；v2.1.0 相关工作曾分阶段推进 | 新仓明确不自建 Skill Compiler | **明确不继承**；使用 Python LSP、ruff、pytest 和真实 Runtime 结果，分层展示 |
@@ -57,7 +57,7 @@
 | AI Chat | 旧仓已接入 Theia 原生 Chat Sidebar；PR #302 删除 AI Workbench / Console 模式切换，PR #304 删除重复顶部 Chat 入口 | 新仓使用 DSH 原生 Agent Preset / Session | **直接复用 DSH**；不重做聊天窗、不增加模式切换或重复 Chat 按钮 |
 | AI Authoring | 旧仓 F1–F4 已实现：独立 Authoring Tab、Plan / Flow Changes、图对比、YAML Diff、Host Change Set、Apply gate、proposal history / refine | 新仓以 DSH CA Preset + ca-skill-author + 原生文件/终端/权限工具作为方向；未验证真实模型驱动的多文件改写闭环 | **适配重组**；继承“理解—规划—修改—验证—报告”的作者流程，不迁移自有 Agent Loop、Change Set、Diff Patch Engine 或第二套 History |
 | Skill 创建与模板 | 旧仓有 Welcome / Example 加载、示例替换与原子回滚 | 新仓有两个 CA Author 示例 Skill 和 DSH preview-tour fixture；尚非正式模板体系 | **保留并重做**；以当前 CA Skill 格式提供最小模板，禁止无意义空目录 |
-| ZIP / 目录导入导出 | 旧仓实现目录选择、Package ZIP 导出、Interface ZIP 导入等能力 | 新仓尚未实现 | **保留能力、重做实现**；使用 DSH Workspace 与新 Skill 包结构，保留路径安全、冲突提示和完整性校验 |
+| ZIP / 目录导入导出 | 旧仓实现目录选择、Package ZIP 导出、Interface ZIP 导入等能力 | DSH Client 未实现；独立 Package Explorer 设计中 | **保留能力、重做实现**；由独立 Package Explorer 使用 VS Code Workspace API，保留路径安全、冲突提示和完整性校验，不依赖 DSH Workspace |
 | 文件历史 / Diff / Undo | 旧仓有原生编辑器 Undo/Redo、AI proposal history、Source Diff/Apply；其中部分只属于旧 CA-SL AI Authoring | 新仓依赖 DSH 原生 Session / 文件工具反馈，尚未实现完整编辑缓冲区历史 | **分层保留**；编辑器 Undo/Redo 复用原生；不重建自有 Agent Diff/Change Set/History |
 | 文件安全与冲突 | 旧仓 Source Patch 有精确 span、revision、原子失败、保留注释/顺序/未知字段等保护 | 新仓 POC 已有 Workspace 相对路径校验、跨 Skill 读取限制、分页版本一致性和错误传播；写入/dirty-buffer 冲突尚未实现 | **继承安全原则**；用 DSH 权限 + Workspace root 校验 + 文件版本/缓冲区冲突保护，不复制 YAML Patch Engine |
 | Workspace 持久化 | 旧仓浏览器 OPFS / IndexedDB 有持久化实现，但同 Profile 跨构建升级和 EIO 恢复仍有开放验收 | 新仓使用 DSH 原生 Session Workspace 读取；重启恢复、编辑保存、备份/恢复未验收 | **适配重做**；以 DSH 服务端 Workspace / 持久化卷为完整在线产品目标，不能把浏览器缓存当服务器备份 |
@@ -65,6 +65,8 @@
 | 示例业务内容 | 旧仓当前默认 Example 是 OpenAMSM Scheme C Create / Modify / Release 三个 MAS CA-SL v1alpha5 Skills；样例是静态源码快照，不代表真实 5GC E2E 验收 | 新仓 POC 示例是 ca-author-echo / ca-author-transfer，用于浏览验收 | **不直接搬旧样例**；最终示例跟随当前 Skill Next / Runtime 规范，不把旧 CA-SL YAML 示例伪装成 Python-native Skill |
 
 ## 4. 旧仓关键实现证据
+
+**边界澄清：** 本盘点同时记录 DSH Client 的历史迁移和独立 Package Explorer 的历史产品能力。旧仓 Package Explorer 不等于 DSH Client 的 Workspace Explorer；新实现应是独立 VS Code Extension，拥有自己的 Activity Bar 入口。
 
 以下 PR 只证明对应旧仓功能曾进入旧仓 main；是否继续暴露为旧产品入口，以旧仓当前 main 为准。
 
