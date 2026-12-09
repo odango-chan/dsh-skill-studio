@@ -1,35 +1,35 @@
 {
     "schema":  2,
-    "pid":  20580,
-    "processCreationTime":  "2026-12-09T08:31:31.0928420Z",
+    "pid":  35704,
+    "processCreationTime":  "2026-12-09T08:54:43.9604240Z",
     "executablePath":  "C:\\Program Files\\nodejs\\node.exe",
-    "serviceCommandLine":  "\"C:\\Program Files\\nodejs\\node.exe\"  \"C:\\Users\\Z00587~1\\AppData\\Local\\Temp\\skill-studio-reaper-race-3uMOHv\\reaper-wins\\service.cjs\"",
-    "instanceDirectory":  "C:\\Users\\Z00587~1\\AppData\\Local\\Temp\\skill-studio-reaper-race-3uMOHv\\reaper-wins",
-    "port":  50073,
-    "authority":  "127.0.0.1:50073",
+    "serviceCommandLine":  "\"C:\\Program Files\\nodejs\\node.exe\"  \"C:\\Users\\Z00587~1\\AppData\\Local\\Temp\\skill-studio-reaper-race-624hdP\\reaper-wins\\service.cjs\"",
+    "instanceDirectory":  "C:\\Users\\Z00587~1\\AppData\\Local\\Temp\\skill-studio-reaper-race-624hdP\\reaper-wins",
+    "port":  60063,
+    "authority":  "127.0.0.1:60063",
     "service":  {
-                    "pid":  20580,
-                    "creationTime":  "2026-12-09T08:31:31.0928420Z",
+                    "pid":  35704,
+                    "creationTime":  "2026-12-09T08:54:43.9604240Z",
                     "executablePath":  "C:\\Program Files\\nodejs\\node.exe",
-                    "commandLine":  "\"C:\\Program Files\\nodejs\\node.exe\"  \"C:\\Users\\Z00587~1\\AppData\\Local\\Temp\\skill-studio-reaper-race-3uMOHv\\reaper-wins\\service.cjs\"",
-                    "port":  50073,
-                    "authority":  "127.0.0.1:50073"
+                    "commandLine":  "\"C:\\Program Files\\nodejs\\node.exe\"  \"C:\\Users\\Z00587~1\\AppData\\Local\\Temp\\skill-studio-reaper-race-624hdP\\reaper-wins\\service.cjs\"",
+                    "port":  60063,
+                    "authority":  "127.0.0.1:60063"
                 },
-    "instanceId":  "instance-32764-2",
+    "instanceId":  "instance-22540-2",
     "owner":  "odango-chan.skill-studio",
     "windowId":  "test-window",
-    "windowProcessId":  32764,
-    "startedAt":  "2026-12-09T07:31:34.593Z",
-    "heartbeatAt":  "2026-12-09T07:31:34.593Z",
+    "windowProcessId":  22540,
+    "startedAt":  "2026-12-09T07:54:48.563Z",
+    "heartbeatAt":  "2026-12-09T07:54:48.563Z",
     "extensionVersion":  "0.4.0",
     "state":  "stopped",
     "cleanupReason":  "process-gone",
-    "stoppedAt":  "2026-12-09T08:31:40.7343394Z",
-    "stopVerifiedAt":  "2026-12-09T08:31:40.7343394Z",
+    "stoppedAt":  "2026-12-09T08:54:55.4024772Z",
+    "stopVerifiedAt":  "2026-12-09T08:54:55.4024772Z",
     "stopVerified":  true,
     "stopProof":  {
                       "probe":  "process-missing-or-recycled",
                       "taskkillExit":  0,
-                      "verifiedAt":  "2026-12-09T08:31:40.6879027Z"
+                      "verifiedAt":  "2026-12-09T08:54:55.3518478Z"
                   }
 }

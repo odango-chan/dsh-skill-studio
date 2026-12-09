@@ -1,4 +1,4 @@
-{"instanceId":"instance-32764-1","pid":13228,"state":"dormant","event":"precheck","at":"2026-12-09T08:31:30.5260858Z"}
-{"instanceId":"instance-32764-1","name":"Local\\skill-studio-instance-claim-instance-32764-1","event":"claim-acquired","at":"2026-12-09T08:31:30.6214923Z"}
-{"heartbeatAt":"2026-12-09T08:31:30.617Z","pid":13228,"state":"running","event":"postclaim","at":"2026-12-09T08:31:30.6538497Z"}
-{"state":"running","reason":"state-changed","event":"postclaim-skip","at":"2026-12-09T08:31:30.6549255Z"}
+{"instanceId":"instance-22540-1","pid":2888,"state":"dormant","event":"precheck","at":"2026-12-09T08:54:43.1294165Z"}
+{"instanceId":"instance-22540-1","name":"Local\\skill-studio-instance-claim-instance-22540-1","event":"claim-acquired","at":"2026-12-09T08:54:43.3643450Z"}
+{"heartbeatAt":"2026-12-09T08:54:43.305Z","pid":2888,"state":"running","event":"postclaim","at":"2026-12-09T08:54:43.3860954Z"}
+{"state":"running","reason":"state-changed","event":"postclaim-skip","at":"2026-12-09T08:54:43.3917850Z"}

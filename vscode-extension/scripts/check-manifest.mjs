@@ -250,6 +250,9 @@ const NODE_MODULE_MARKERS = [
   "claim-instance.ps1",
   "skill-studio-instance-claim-",
   "cleanup-pending",
+  // PowerShell probes must force UTF-8 stdout so non-ASCII paths survive the
+  // Node execFile boundary (CJK user profiles).
+  "OutputEncoding",
   // The adapter's access boundary: browser-set fetch metadata plus the per-start
   // header secret. A bundle that lost either would proxy unauthenticated clients.
   "sec-fetch-site",

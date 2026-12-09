@@ -1,5 +1,5 @@
-{"instanceId":"instance-32764-9","pid":9300,"state":"dormant","event":"precheck","at":"2026-12-09T08:32:28.3514194Z"}
-{"instanceId":"instance-32764-9","name":"Local\\skill-studio-instance-claim-instance-32764-9","event":"claim-acquired","at":"2026-12-09T08:32:28.4567995Z"}
-{"heartbeatAt":"2026-12-09T07:32:26.349Z","pid":9300,"state":"dormant","event":"postclaim","at":"2026-12-09T08:32:28.4632882Z"}
-{"output":"成功: 已终止 PID 9300 (属于 PID 33628 子进程)的进程。","exitCode":0,"pid":9300,"event":"taskkill","at":"2026-12-09T08:32:29.4155725Z"}
-{"reason":"exit-confirmed","taskkillExit":0,"event":"stopped-proven-gone","at":"2026-12-09T08:32:30.0295818Z"}
+{"instanceId":"instance-22540-9","pid":18904,"state":"dormant","event":"precheck","at":"2026-12-09T08:56:02.3841071Z"}
+{"instanceId":"instance-22540-9","name":"Local\\skill-studio-instance-claim-instance-22540-9","event":"claim-acquired","at":"2026-12-09T08:56:02.5282093Z"}
+{"heartbeatAt":"2026-12-09T07:55:55.776Z","pid":18904,"state":"dormant","event":"postclaim","at":"2026-12-09T08:56:02.5350177Z"}
+{"output":"成功: 已终止 PID 18904 (属于 PID 33864 子进程)的进程。","exitCode":0,"pid":18904,"event":"taskkill","at":"2026-12-09T08:56:03.5658996Z"}
+{"reason":"exit-confirmed","taskkillExit":0,"event":"stopped-proven-gone","at":"2026-12-09T08:56:04.1426938Z"}

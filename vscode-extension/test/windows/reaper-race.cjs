@@ -577,6 +577,15 @@ test("a non-ASCII instance path is decoded as UTF-8, stopped, and never corrupte
   const directory = instanceDirectory("非ASCII-实例目录");
   const service = await startWrappedService(directory);
   const record = await serviceRecord(service, directory);
+  // The Node-side production probes must also report the real Unicode command
+  // line: PowerShell 5.1 defaults to ANSI stdout, so this is what makes the
+  // per-instance ownership fact usable on a CJK profile.
+  assert.ok(
+    instances.commandLineMentionsPath(record.serviceCommandLine, directory),
+    `the listener probe must preserve the CJK instance path: ${record.serviceCommandLine}`,
+  );
+  const authority = await instances.inspectAuthority(record, { probeListener: instances.probeWindowsListener });
+  assert.equal(authority.status, "match", "a CJK-path instance must be identifiable by the Node probe");
   writeRecord(record);
   simulatedSecret(record);
   const reaper = startReaper(record, { waitSeconds: 0, claimWaitSeconds: 20 });
@@ -592,6 +601,10 @@ test("a non-ASCII instance path is decoded as UTF-8, stopped, and never corrupte
       "the reaper must read/write the Node-written UTF-8 record without ANSI mojibake",
     );
     assert.equal(after.serviceCommandLine, record.serviceCommandLine);
+    assert.ok(
+      instances.commandLineMentionsPath(after.serviceCommandLine, directory),
+      "the persisted command line must embed the CJK instance directory",
+    );
     assert.ok(
       !logEvents(reaper.logFile).includes("identity-unknown"),
       `a correct UTF-8 identity must not be classified as unknown: ${JSON.stringify(logEvents(reaper.logFile))}`,

@@ -19,6 +19,11 @@
   原服务身份不存在才写 `stopped` tombstone；失败/未确认/UNKNOWN 写 `cleanup-pending`
   并保留 record 与 token。schema v2 完整身份（pid、creation time、exe、command line、
   instance directory）缺失即 fail-closed。
+- **记录与探测编码**：Node 以 BOM-less UTF-8 写 registry record；Reaper 显式以 UTF-8 读取；
+  同时 Node 侧三个 PowerShell 探测脚本（`probeWindowsProcess` / `probeWindowsListener` /
+  `probeProcessAlive`）显式设置 `[Console]::OutputEncoding` 为 UTF-8，避免 Windows
+  PowerShell 5.1 用系统 ANSI/OEM 代码页输出导致 CJK 路径/命令行在 `execFile` 边界 mojibake。
+  真实 CJK 路径测试同时断言 `inspectAuthority`/command-line 归属与 Reaper 停止。
 
 ## 2. 证据文件
 
@@ -98,8 +103,9 @@ final head 的 CI 结果以 PR #26 的 checks 为准；本文件与测试计数�
 `non-ascii-path.reaper.log`：实例目录名为 `非ASCII-实例-目录`。生产 Reaper 在
 `precheck` → `claim-acquired` → `postclaim` → `taskkill` → `stopped-proven-gone` 全流程成功，
 没有 `identity-unknown`，且 `non-ascii-path.record.json` 中 `instanceDirectory` 仍为原始 CJK
-路径（Node 以 UTF-8 读取校验一致）。这证明 Reaper 没有用 Windows PowerShell 的 ANSI 默认
-代码页解码 Node 写入的 BOM-less UTF-8 record。
+路径、`serviceCommandLine` 也包含该 CJK 目录（Node 侧 `probeWindowsListener` 已显式 UTF-8
+输出；测试断言 `commandLineMentionsPath` 与 `inspectAuthority === match`）。这证明 Node 探测
+边界与 Reaper 读取都使用 UTF-8，CJK 路径不会被 mojibake 化或写坏身份。
 
 ### 证据重放
 
@@ -141,7 +147,7 @@ Remove-Item Env:SKILL_STUDIO_REAPER_EVIDENCE_DIR
 - **theme artifact check（本地 PARTIAL）**：本机 `core.autocrlf=true`，仓库以 CRLF
   checkout，而 `scripts/build-theme.mjs --check` 生成 LF；同一 checkout 在基线
   `1d8bfb4` 也失败（已在该 commit 的临时 worktree 复现）。Linux CI 的 `npm run check`
-  已 PASS（appearance 112/112），是权威结果。
+  已 PASS（appearance 115/115），是权威结果。
 - **production adoption 动态路径（PARTIAL）**：`view.js` 的 claim 内“校验 → 持久化 running
   → 释放 claim”由源码顺序断言覆盖；真正执行 `restoreOwnedHost` 需要 VS Code Extension
   Host，本进程级测试用生产 claim + 记录写入模拟该提交点（场景 1）。
@@ -152,6 +158,7 @@ Remove-Item Env:SKILL_STUDIO_REAPER_EVIDENCE_DIR
   `reloadHost` / `stopRestored` GUI 证据仍引用 PR #18 的 final7 记录；本轮修复由确定性
   进程级测试覆盖，未重新采集 GUI 截图。
 - **Windows CI**：首个 PR head（`2c4919b`）Run `48255533197` 的 `windows-process` 与
-  `verify` 均 PASS，详见 §2.1 与 `ci-run-48255533197.log`；最终 head（含 BLOCKER 修复与
-  新增 10 项 reaper race / 5 项 claim / appearance 114 项测试）的 CI 结果以 PR #26 checks
+  `verify` 均 PASS，详见 §2.1 与 `ci-run-48255533197.log`；独立复核 delta head `e062d34`
+  的 Run `48262486373` 两 job 亦 PASS。最终 head（新增 Node 探测 UTF-8 修复、CJK 端到端
+  断言、10 项 reaper race、5 项 claim、115 项 Linux appearance）的 CI 结果以 PR #26 checks
   为准。

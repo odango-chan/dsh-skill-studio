@@ -136,6 +136,18 @@ const STOP_ACTION = Object.freeze({
  */
 const PROBE_FAILED = Object.freeze({ probeFailed: true });
 
+/**
+ * Prefix for every PowerShell probe script.
+ *
+ * Windows PowerShell 5.1 encodes redirected stdout with the system ANSI/OEM code
+ * page, while Node decodes it as UTF-8. A non-ASCII path or command line (e.g. a
+ * CJK user profile under `%LOCALAPPDATA%`) would therefore be mojibake, and every
+ * identity comparison (listener ownership, command-line containment, executable
+ * path) would fail on such machines. Forcing the probe's stdout to UTF-8 makes the
+ * bytes and the decoder agree; it does not change any parsed field.
+ */
+const PS_UTF8_STDOUT = `[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); `;
+
 /** Token used by the extension-diagnostics code to name a launch token secret. */
 function launchSecretKey(instanceId) {
   return `skillStudio.dshInstance.${instanceId}.launchToken`;
@@ -188,6 +200,7 @@ async function probeWindowsProcess(pid, options = {}) {
     ? `$p.CreationDate.ToUniversalTime().ToString('o')+'||'+$p.ExecutablePath+'||'+$p.CommandLine`
     : `$p.CreationDate.ToUniversalTime().ToString('o')+'|'+$p.ExecutablePath`;
   const script =
+    PS_UTF8_STDOUT +
     `$ErrorActionPreference='Stop'; ` +
     `$p=Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}'; ` +
     `if($p){ Write-Output (${fields}) } else { Write-Output 'MISSING' }`;
@@ -255,6 +268,7 @@ async function probeWindowsListener(port, options = {}) {
   if ((options.platform ?? process.platform) !== "win32") return null;
   const execFile = options.execFile ?? require("node:child_process").execFile;
   const script =
+    PS_UTF8_STDOUT +
     `$ErrorActionPreference='Stop'; ` +
     // Port-only: DSH is launched with `--host 127.0.0.1`, but a forced/legacy
     // wildcard bind must still be found instead of silently looking "gone".
@@ -409,6 +423,7 @@ async function probeProcessAlive(pid, options = {}) {
   if ((options.platform ?? process.platform) !== "win32") return null;
   const execFile = options.execFile ?? require("node:child_process").execFile;
   const script =
+    PS_UTF8_STDOUT +
     `$ErrorActionPreference='Stop'; ` +
     `$p=Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}'; ` +
     `if($p){ Write-Output 'ALIVE' } else { Write-Output 'MISSING' }`;
