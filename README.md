@@ -2,6 +2,7 @@
 
 **SKILL Studio 是运行在 DSH 上的 Skill 创建、浏览、编辑、维护和验证工作台。CA 模式是 DSH 原生 Agent Preset，不是第二个 Studio 产品或独立 Agent Runtime。**
 
+- [架构决策检查点（当前总记录 · LIVING DRAFT）](docs/design/architecture-checkpoint.md)
 - [既有能力盘点](docs/design/00-existing-capability-inventory.md)
 - [产品与功能重组方案](docs/design/01-product-functional-reorganization.md)
 - [功能级详细设计（FD）总索引](docs/FD/FD%20总索引.md)
