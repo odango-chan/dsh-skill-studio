@@ -4,7 +4,18 @@
 
 关联需求见 [SR-008](../SR/SR-008-Package%E5%AF%BC%E5%85%A5%E5%AF%BC%E5%87%BA%E4%B8%8E%E7%A4%BA%E4%BE%8B.md)。
 
+Package Explorer 的独立 VS Code Extension 边界见[架构设计](../architecture/package-explorer-extension.md)与 [Issue #23](https://github.com/odango-chan/dsh-skill-studio/issues/23)。
+
 当前证据：新仓整包导入、导出和跨 Workspace 还原待验收。
+
+## Package Explorer 与 Skill Package 边界
+
+- Package Explorer 是 SKILL Studio 插件集中的独立 VS Code Extension；不是现有 DSH Client Plugin Bundle 的内部视图。
+- 已安装的 Skill Package 是 Workspace 内的目录，目标根为 `.agents/skills/<name>/`；ZIP 仅是导入/导出传输形式。
+- `SKILL.md` 是当前唯一冻结的包发现入口；frontmatter `name` / `description` 必填，`name` 与目录名一致。
+- Python 源文件的具体入口路径、Package Manifest、语义版本字段和格式标识等待 ca-runtime-next #16 / 中央 Skill 契约接受；F07 不自行冻结。
+- 导入只写入文件，不执行 Python、不运行测试、不安装 Python 第三方依赖。
+- DSH 模式使用 Core Workspace Bridge 返回的权威 Skill roots；本地模式使用显式选定的 VS Code Workspace。不得全盘递归扫描或静默切换根目录。
 
 ## F07.01 最小模板与示例
 
