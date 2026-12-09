@@ -33,7 +33,7 @@
 旧 Dependency Lock 是**选定 Workspace Folder / Project 级**的配置，不是单个 Skill 的私有依赖。
 
 - 配置作用域：VS Code resource scope，写入目标 Workspace Folder（`ConfigurationTarget.WorkspaceFolder`）。
-- 多根 Workspace：必须显式选择 Project root；未选择时 fail（`multi-root workspace requires explicit project root selection`）。
+- 多根 Workspace：读取 API 在无活动 Project 时返回 `undefined`（不猜测）；**写入 / 导入必须显式选择 Project root**，未选择时拒绝写入（`BLOCKED`）；旧实现内部函数对未选择场景抛 `multi-root workspace requires explicit project root selection`。读取与写入的完整规则见 [extension-api.md](extension-api.md) §3.1。
 - 禁止回退到 User Settings、`globalState`、`workspaceState` 或浏览器存储。
 - 一个 Skill 右键发起的导入，写入的仍是该 Skill 所属 **Project** 的 Dependency / Lock；不得解释成 Skill 私有依赖。
 
@@ -239,7 +239,7 @@ interface DependencyResolution {
 - 项目配置结构 / Lock-声明一致性失败 → `PROJECT_CONFIG_INVALID`，resolver 聚合为 `ERROR`；
 - `resolveLockedDependencies` 内部虽然定义了 `LOCK_SOURCE_MISMATCH`、`ORPHAN_LOCK` 分支（`dependency-service.mjs` 第 145–165 行），但在严格项目校验前置的情况下**不可达**，不应当作旧实现的常规可达状态。
 
-诊断码（`DependencyDiagnostic.code`）：
+诊断码（旧 resolver 诊断码，含不可达项）：
 
 | 诊断码 | 旧实现可达性 | 说明 |
 |---|---|---|
@@ -266,7 +266,10 @@ UI 状态映射（Gate 3 使用）：
 | `CORRUPT` | `ERROR` 且诊断为 `LOCKED_SNAPSHOT_CORRUPT` | Manifest 或字节/摘要不一致；fail closed，绝不当作有效依赖 |
 | `INVALID_PROJECT` | `ERROR` 且诊断为 `PROJECT_CONFIG_INVALID` | 项目设置结构非法，或 Lock 与声明不一致 / 孤儿 Lock（项目校验阶段拒绝） |
 
-> Gate 3 明确要求 READY / BLOCKED / CORRUPT 可展示；`INVALID_PROJECT` 是本 PR 为可解释性补充的展示状态。篡改 Lock 的来源/声明一致性属于 `INVALID_PROJECT`，不是 `CORRUPT`；只有已锁定 Snapshot 内容/Manifest/Digest 被破坏才是 `CORRUPT`。夹具必须按此区分。
+> Gate 3 明确要求 READY / BLOCKED / CORRUPT 可展示；`INVALID_PROJECT` 是本 PR 为可解释性补充的展示状态。篡改 Lock 的来源/声明一致性属于 `INVALID_PROJECT`，不是 `CORRUPT`；只有已锁定 Snapshot 内容/Manifest/Digest 被破坏才是 `CORRUPT`。**Lock entry 的 `snapshotDigest` 字段被篡改时按以下三种情况区分：**
+> - 改成非法格式（不匹配 `^sha256:[a-f0-9]{64}$`）→ 项目校验失败 → `INVALID_PROJECT`；
+> - 改成合法格式但指向不存在的 Snapshot 目录 → 读取时目录缺失 → `BLOCKED`（`LOCKED_SNAPSHOT_MISSING`）；
+> - 改成合法格式、目录存在但 manifest/文件字节不匹配 → `CORRUPT`（`LOCKED_SNAPSHOT_CORRUPT`）。
 
 ### 7.2 Add / Update Lock（同一个 `applyDependency`）
 

@@ -77,6 +77,8 @@ MAS 走查以 [已登记的建立流程](https://github.com/odango-chan/ca-skill
 
 ## MAS 作者操作界面
 
+> **历史/B 产品线示意：** 下表是 CA 模式作者界面的早期草案。其中“选择资料根 / 预览 / 异版并存或替换”等导入 UX 属于已标 SUPERSEDED 的 Host 往返提案；A 产品线以 Skill Python Importer 的本地文件选择 + 确认摘要 + 失败关闭为准（见 [skill-python-extension.md](../architecture/skill-python-extension.md) §5）。
+
 | 用户所在位置 | 操作及反馈 |
 |---|---|
 | DSH 原生会话 | 选择 CA 模式并输入需求。会话显示当前 Workspace、作者 Skill 来源与版本；来源核验失败时显示实际查找位置。 |

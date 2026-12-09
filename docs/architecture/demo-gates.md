@@ -77,7 +77,7 @@ Fixture 内容物在实现 PR 创建时固定并记录 SHA-256；本文不预先
 
 ## 4. Gate 2 — Skill Python 独立安装与集成
 
-**前置：** Gate 1 已完成（API/View 稳定）；PE + Skill Python VSIX；官方 Python 扩展已安装（记录版本）；Gate 2 Workspace。**不要求** CA 模式生成、Runtime 执行、模型调用。
+**前置：** Gate 1 的 Activity Bar / View ID / API 形状可用（不要求 Gate 1 全部 PASS）；PE + Skill Python VSIX；官方 Python 扩展已安装（记录版本）；Gate 2 Workspace。**不要求** CA 模式生成、Runtime 执行、模型调用。
 
 ### 4.1 安装/启用/禁用/卸载/重启矩阵（Windows）
 
@@ -131,7 +131,7 @@ Fixture 内容物在实现 PR 创建时固定并记录 SHA-256；本文不预先
 
 ## 5. Gate 3 — Dependency 读取与完整性
 
-**前置：** Gate 1 PASS；只安装 Package Explorer；Gate 3 legacy fixtures 已按 [Dependency 契约](dependency-contract.md) §3–§6 构造（`.vscode/settings.json` + `.skill-studio/dependencies/<64hex>/`）。
+**前置：** PE 可运行并具备 Dependency 契约读取能力（Gate 1 的 G1-01～G1-05 可用即可，不要求 Gate 1 全部 PASS）；只安装 Package Explorer；Gate 3 legacy fixtures 已按 [Dependency 契约](dependency-contract.md) §3–§6 构造（`.vscode/settings.json` + `.skill-studio/dependencies/<64hex>/`）。
 
 | 编号 | 验收项 | 方法 | PASS 判据 |
 |---|---|---|---|
@@ -141,7 +141,7 @@ Fixture 内容物在实现 PR 创建时固定并记录 SHA-256；本文不预先
 | G3-04 | READY | 打开 READY fixture | 状态 READY；Digest 重算匹配；Snapshot 内容可只读查看 |
 | G3-05 | BLOCKED | 打开声明存在但 Snapshot 缺失/未锁定的 fixture | 状态 BLOCKED；不把缺失内容当作有效依赖 |
 | G3-06 | CORRUPT | 篡改已锁定 Snapshot 的字节或 `manifest.json`（内容/摘要不一致）后打开 | 状态 CORRUPT；fail closed，不展示为有效依赖，不用远端内容替换 |
-| G3-07 | Digest / 一致性失败关闭 | 分别测试：(a) 篡改 Snapshot manifest 中的 digest → CORRUPT；(b) 篡改 Lock entry 的 digest 或使 Lock 与声明 id/kind/source 不一致 → INVALID_PROJECT，不显示 READY | 两种输入都被拒绝，不当作有效依赖；不得把 (b) 误标为 CORRUPT |
+| G3-07 | Digest / 一致性失败关闭 | 分别测试：(a) 篡改 Snapshot manifest 内 digest → CORRUPT；(b1) 把 Lock entry 的 `snapshotDigest` 改成非法格式 → INVALID_PROJECT；(b2) 改成合法格式但指向不存在的 Snapshot 目录 → BLOCKED（`LOCKED_SNAPSHOT_MISSING`）；(b3) 改成合法且目录存在但 manifest/文件不匹配 → CORRUPT；(c) Lock 与声明 id/kind/source 不一致 → INVALID_PROJECT | 每种输入按对应状态拒绝并给出诊断；不得 READY；不得把 (b1)/(c) 误标为 CORRUPT、把 (b2) 误标为 CORRUPT |
 | G3-07b | INVALID_PROJECT 展示（可选补充） | 构造 Lock 有孤儿 entry / 声明与 Lock 不一致的 fixture | 状态 INVALID_PROJECT（可选展示）；诊断给出 `PROJECT_CONFIG_INVALID`；旧 resolver 的 `ORPHAN_LOCK` / `LOCK_SOURCE_MISMATCH` 分支按契约说明为不可达，不作为期望 |
 | G3-08 | 无隐式 Lock 更新 | 打开、Refresh、Inspect 前后比较 `.vscode/settings.json` 与 `.skill-studio/` 哈希 | 字节完全一致；Refresh 只重读，不联网、不改 Lock |
 | G3-09 | 独立于 Skill Python | 在未安装 Skill Python 环境执行 G3-04～G3-08 | 全部通过 |

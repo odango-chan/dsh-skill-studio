@@ -178,7 +178,7 @@ Demo 支持：
 | AC-008-02 | Skill Python 安装后 `extensionDependencies` 生效，并能通过公共 API 注册补充只读 Provider | Gate 2 |
 | AC-008-03 | 两处 Import 入口均由 Skill Python 贡献、调用同一命令；未安装 Skill Python 时入口不出现 | Gate 2 |
 | AC-008-04 | 手工 legacy fixture 可展示 READY / BLOCKED / CORRUPT；篡改 Snapshot 字节/Manifest 后 fail closed；Lock 来源/声明不一致按 INVALID_PROJECT 处理而不是 CORRUPT | Gate 3 |
-| AC-008-05 | Dependency 按 Project / Workspace Folder 解析；multi-root 未选择 Project 时 fail，不回退到 User Settings | Gate 3 |
+| AC-008-05 | Dependency 按 Project / Workspace Folder 解析；multi-root 无活动 Project 时读取返回 `undefined`、不猜测；写入/导入必须显式选择 Project（取消则 BLOCKED），不回退到 User Settings | Gate 3 |
 | AC-008-06 | Refresh 不修改 Lock；Update Lock 必须显式操作；Remove 不自动 GC | Gate 3 |
 | AC-008-07 | 合成 OpenAPI fixture 经 Importer 写入既有 `schema-bundle` + `upload` Snapshot，保留原始内容与本地 `$ref` 闭包 | Gate 4 |
 | AC-008-08 | 导入失败或引用缺失时不留下可被当作有效依赖的半成品 Snapshot；设置对部分失败报告 `UNCERTAIN`，不得报告成功 | Gate 4 |

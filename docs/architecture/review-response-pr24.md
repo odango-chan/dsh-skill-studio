@@ -123,6 +123,9 @@
 | MAJOR M4 | B 产品线宿主形态仅写 DSH Web，未列 VS Code 0.4.0 扩展；三处“VS Code 右侧 DSH Chat”含混 | [总体架构.md](总体架构.md) §0 列出 B 的两个载体与阶段；F01/F07/SR-008 Procedure 责任处按载体表述 | **FIXED** |
 | MAJOR M5 | R08 过早 FIXED：00 盘点仍写 Skill Python “作者功能”；SR-002 ZIP 仍指向 A 的 SR-008；功能树 ZIP 状态过期 | 三处已修正（Skill Python 只做语言服务/Preview；B 的 ZIP 另立 SR 且 DEFERRED；功能树 ZIP 标 DEFERRED） | **FIXED** |
 | MINOR | source 字段校验夸大、interface-release 行号、命名来源表述、Update Lock 失效归因、Refresh 的 interface-zip 例外、旧 AI 设置键、staging 十六进制说明、API 自相矛盾、Provider 注册后刷新、证据指针、P2-01 Bridge 载体、Gate 前置措辞、PE 非目标恢复 | 已按复核意见逐项修正 | **FIXED** |
+| 复检 MAJOR-1 | multi-root 规则仍四处不一致（API JSDoc、PE 树图、contract “fail”、Gate 前置、SR-008 AC） | 统一 API JSDoc 与 §3.1；PE 树图加 multi-root/Project 根说明；contract 区分读取 `undefined` 与写入 BLOCKED；Gate 2/3 前置改为“最小能力可用”；SR-008 AC 同步 | **FIXED** |
+| 复检 MAJOR-2 | Lock `snapshotDigest` 被篡改时的期望未按旧实现区分 | Gate 3 G3-07 拆为：非法格式 → INVALID_PROJECT；合法但目录缺失 → BLOCKED；合法但内容不匹配 → CORRUPT；Lock/声明不一致 → INVALID_PROJECT；contract §7.1 补对应映射 | **FIXED** |
+| 复检 MINOR | extension-api 孤立代码围栏、诊断码表头、PE 菜单覆盖、F04 历史 UI 标注、PR body/Issue 精度 | 已逐项修正 | **FIXED** |
 
 ## 8. 修订记录
 

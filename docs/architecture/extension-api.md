@@ -118,7 +118,6 @@ export interface DependencyDiagnostic {
 ```
 
 > **诊断码与状态映射以 [dependency-contract.md](dependency-contract.md) §7.1 为准。** 旧 resolver 源码中还定义了 `LOCK_SOURCE_MISMATCH` / `ORPHAN_LOCK`，但旧实现的项目配置校验会在读取前直接拒绝这些输入（`PROJECT_CONFIG_INVALID`），因此它们不是可展示的 DependencyView 状态；本 API 不暴露这两个 state。孤儿 Lock / 声明不一致由 Project 级 `status: "INVALID_PROJECT"` + 诊断表达。
-```
 
 `version` 是 Package Explorer 内部的单调递增计数（每次声明/Lock/相关文件变化 +1）；消费方用它判断是否需要重新读取，不把它当内容摘要。
 
@@ -133,7 +132,8 @@ export interface PackageExplorerApiV1 {
   /**
    * 解析/返回 Project 上下文。
    * - projectUri 省略且窗口只有一个 Workspace Folder：返回该 folder；
-   * - projectUri 省略且多根：返回 undefined，不猜测；
+   * - projectUri 省略且多根：有活动 Project 时返回活动 Project；无活动 Project
+   *   时返回 undefined，不猜测（规则见 §3.1）；
    * - projectUri 不属于当前 workspaceFolders：返回 undefined。
    */
   getProject(projectUri?: vscode.Uri): Promise<ProjectContext | undefined>;

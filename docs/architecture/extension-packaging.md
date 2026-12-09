@@ -88,6 +88,8 @@
         { "command": "skillPackageExplorer.copyRelativePath", "when": "view == skillPackageExplorer.skills && viewItem == packageResource" },
         { "command": "skillPackageExplorer.revealInFiles", "when": "view == skillPackageExplorer.skills && viewItem == skillPackage" },
         { "command": "skillPackageExplorer.copyRelativePath", "when": "view == skillPackageExplorer.skills && viewItem == skillPackage" },
+        { "command": "skillPackageExplorer.revealInFiles", "when": "view == skillPackageExplorer.dependencies && viewItem == dependencySnapshot" },
+        { "command": "skillPackageExplorer.copyRelativePath", "when": "view == skillPackageExplorer.dependencies && viewItem == dependencySnapshot" },
         { "command": "skillPackageExplorer.inspectPackage", "when": "view == skillPackageExplorer.skills && viewItem == skillPackage" },
         { "command": "skillPackageExplorer.inspectDependencySnapshot", "when": "view == skillPackageExplorer.dependencies && viewItem == dependencySnapshot" }
       ]

@@ -192,9 +192,10 @@ Package Explorer 只贡献：
 
 命令的行为对象：
 
-- `revealInFiles` / `copyRelativePath` 操作 TreeView 当前选中项；通过 `view/item/context` 菜单（`packageResource`、`skillPackage`、`dependencySnapshot`）或在命令面板中调用（无选中时报可操作错误，不猜测目标）。
+- `revealInFiles` / `copyRelativePath` 操作 TreeView 当前选中项；通过 `view/item/context` 菜单（`packageResource`、`skillPackage`）或在命令面板中调用（无选中时报可操作错误，不猜测目标）。
 - `openResource` 同样支持选中项；菜单骨架见 [extension-packaging.md](extension-packaging.md) §3。
 - Package Explorer 用 `TreeView.onDidChangeSelection` 维护当前选择与活动 Project；Provider 节点选择不得改变权威 Dependency 身份。
+- **树图说明：** 上面的树是单 Project 形态示意。multi-root 时在 `Skills` / `Dependencies` 之上增加 Workspace Folder / Project 根节点；每个 Project 根下各自展示自己的 Skills 与 Dependencies，不把多根合并成全局列表。
 
 不贡献：New Skill、Import、Update、Remove、Generate、Validate、Build、任意文件 CRUD。
 
