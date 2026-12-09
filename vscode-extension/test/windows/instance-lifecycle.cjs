@@ -224,6 +224,9 @@ test("a recycled PID is never adopted or killed", async () => {
       pid: unrelated.pid,
       processCreationTime: "2000-01-01T00:00:00.0000000Z",
       executablePath: probe.executablePath,
+      // A schema-v2 stop identity is mandatory in full; the recycled PID is then
+      // rejected on its creation time before any command-line check.
+      serviceCommandLine: `"${probe.executablePath}" -e "setTimeout(() => {}, 60000)"`,
       authority: "127.0.0.1:1",
       port: 1,
       instanceDirectory: path.join(ROOT, "recycled"),
@@ -333,6 +336,9 @@ test("a foreign owner of the recorded authority is refused, never killed", async
       pid: 999999,
       processCreationTime: "2000-01-01T00:00:00.0000000Z",
       executablePath: "C:\\nowhere.exe",
+      // A complete schema-v2 identity is required for a stop/cleanup decision; the
+      // recorded process is provably gone, so only the record may be forgotten.
+      serviceCommandLine: "\"C:\\nowhere.exe\" --patch c:\\instances\\ours\\companion\\cordis.patch.yml",
       authority: `127.0.0.1:${foreign.port}`,
       port: foreign.port,
       instanceDirectory: ours,

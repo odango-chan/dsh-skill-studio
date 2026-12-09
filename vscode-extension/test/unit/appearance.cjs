@@ -856,6 +856,9 @@ test("a stop target is refused for a foreign authority and resolved for our list
     pid: 999,
     processCreationTime: "2000-01-01T00:00:00.0000000Z",
     executablePath: "C:\\old.exe",
+    // A schema-v2 record's stop identity requires the instance-specific command
+    // line and its unique directory; the stop path never silently skips it.
+    serviceCommandLine: "\"C:\\old.exe\" --patch c:\\instances\\stop-target\\companion\\cordis.patch.yml",
     authority: "127.0.0.1:5555",
     port: 5555,
     instanceDirectory: "c:\\instances\\stop-target",
@@ -1150,6 +1153,209 @@ test("a stop that could not prove the process gone keeps the identity record", a
   // The live ChildProcess handle path is proof by itself (it was just stopped).
   assert.equal(instances.recordSafeToForget({ liveChild: true, stop: null }), true);
 });
+
+test("a schema-v2 stop requires the complete identity; a missing field is UNKNOWN, never a silent skip", async () => {
+  const instanceDirectory = "c:\\instances\\full-identity";
+  const record = {
+    schema: 2,
+    instanceId: "full-identity",
+    owner: instances.OWNER_ID,
+    pid: 4242,
+    processCreationTime: "2026-01-01T00:00:00.0000000Z",
+    executablePath: "C:\\DeepSeek Harness.exe",
+    serviceCommandLine: "\"C:\\DeepSeek Harness.exe\" --patch c:\\instances\\full-identity\\companion\\cordis.patch.yml",
+    instanceDirectory,
+  };
+  const live = {
+    pid: 4242,
+    creationTime: record.processCreationTime,
+    executablePath: record.executablePath,
+    commandLine: record.serviceCommandLine,
+  };
+  const probe = async () => live;
+  assert.equal(instances.missingServiceIdentity(record), null);
+  assert.equal((await instances.decideStop(record, { probeProcess: probe })).action, "kill");
+
+  // Every mandatory field: removing it must turn the decision into UNKNOWN, and
+  // the reason must name the field (no silent skip, no kill).
+  for (const [field, reason] of [
+    ["processCreationTime", "no-recorded-creation-time"],
+    ["executablePath", "no-recorded-executable-path"],
+    ["serviceCommandLine", "no-recorded-service-command-line"],
+    ["instanceDirectory", "no-recorded-instance-directory"],
+  ]) {
+    const broken = { ...record, [field]: null };
+    const decision = await instances.decideStop(broken, { probeProcess: probe });
+    assert.equal(decision.action, "leave", `${field}: must not authorise a kill`);
+    assert.equal(decision.status, instances.PROCESS_IDENTITY.UNKNOWN);
+    assert.equal(decision.reason, reason);
+    let killCalls = 0;
+    const result = await instances.stopVerified(broken, {
+      probeProcess: probe,
+      killTree: async () => {
+        killCalls += 1;
+      },
+    });
+    assert.equal(killCalls, 0, `${field}: no taskkill may be attempted`);
+    assert.equal(result.cleaned, false);
+  }
+
+  // The live command line is part of identity too: unreadable means UNKNOWN, a
+  // different command line means MISMATCH; neither may kill.
+  const commandLineMissing = await instances.decideStop(record, {
+    probeProcess: async () => ({ ...live, commandLine: undefined }),
+  });
+  assert.equal(commandLineMissing.action, "leave");
+  assert.equal(commandLineMissing.reason, "command-line-unknown");
+  const foreignCommand = await instances.decideStop(record, {
+    probeProcess: async () => ({ ...live, commandLine: "\"C:\\other.exe\" --patch c:\\instances\\other" }),
+  });
+  assert.equal(foreignCommand.action, "leave");
+  assert.equal(foreignCommand.status, instances.PROCESS_IDENTITY.MISMATCH);
+  assert.equal(foreignCommand.reason, "command-line-mismatch");
+
+  // And the stop-target resolver refuses to "repair" an incomplete record from a
+  // listener: identity-unknown/incomplete is fail-closed.
+  const repaired = await instances.resolveStopTarget({ ...record, serviceCommandLine: null }, {
+    probeProcess: async () => null,
+    probeListener: async () => ({
+      pid: 777,
+      creationTime: live.creationTime,
+      executablePath: live.executablePath,
+      commandLine: live.commandLine,
+    }),
+    platform: "win32",
+  });
+  assert.match(repaired.blocked, /^record-identity-incomplete:/u);
+});
+
+test("taskkill's exit code and an unconfirmed exit keep the record, identity and token", async () => {
+  const record = {
+    schema: 2,
+    instanceId: "kill-semantics",
+    owner: instances.OWNER_ID,
+    pid: 4242,
+    processCreationTime: "2026-01-01T00:00:00.0000000Z",
+    executablePath: "C:\\DeepSeek Harness.exe",
+    serviceCommandLine: "\"C:\\DeepSeek Harness.exe\" --patch c:\\instances\\kill-semantics\\companion\\cordis.patch.yml",
+    instanceDirectory: "c:\\instances\\kill-semantics",
+    state: "running",
+  };
+  const live = {
+    pid: 4242,
+    creationTime: record.processCreationTime,
+    executablePath: record.executablePath,
+    commandLine: record.serviceCommandLine,
+  };
+
+  // 1. taskkill exit code != 0: not killed, not cleaned, cleanup-pending persisted.
+  const failedCalls = { pending: [], removed: [] };
+  const failed = await instances.stopVerified(record, {
+    probeProcess: async () => live,
+    killTree: async () => ({ ok: false, exitCode: 5 }),
+    removeRecord: () => failedCalls.removed.push("record"),
+    forgetSecret: () => failedCalls.removed.push("token"),
+    markCleanupPending: (_entry, decision) => failedCalls.pending.push(decision.reason),
+  });
+  assert.equal(failed.killed, false);
+  assert.equal(failed.cleaned, false);
+  assert.equal(failed.killExitCode, 5);
+  assert.deepEqual(failedCalls.removed, []);
+  assert.deepEqual(failedCalls.pending, ["taskkill-failed"]);
+
+  // 2. taskkill exit 0 but the identity is still alive: exit 0 is not proof.
+  const unconfirmedCalls = { pending: [], removed: [] };
+  const unconfirmed = await instances.stopVerified(record, {
+    probeProcess: async () => live,
+    killTree: async () => ({ ok: true, exitCode: 0 }),
+    waitForGone: async () => false,
+    removeRecord: () => unconfirmedCalls.removed.push("record"),
+    forgetSecret: () => unconfirmedCalls.removed.push("token"),
+    markCleanupPending: (_entry, decision) => unconfirmedCalls.pending.push(decision.reason),
+  });
+  assert.equal(unconfirmed.killed, true);
+  assert.equal(unconfirmed.cleaned, false, "a successful taskkill is not a proven exit");
+  assert.deepEqual(unconfirmedCalls.removed, []);
+  assert.deepEqual(unconfirmedCalls.pending, ["process-still-alive"]);
+
+  // 3. A failed probe is UNKNOWN: cleanup-pending, record and token retained.
+  const probeFailed = await instances.stopVerified(record, {
+    probeProcess: async () => instances.PROBE_FAILED,
+    markCleanupPending: () => {},
+  });
+  assert.equal(probeFailed.action, "leave");
+  assert.equal(probeFailed.cleaned, false);
+
+  // 4. Taskkill invoked and the identity re-probe proves it gone: clean both.
+  const cleanCalls = { removed: [], secrets: [] };
+  const clean = await instances.stopVerified(record, {
+    probeProcess: async () => live,
+    killTree: async () => ({ ok: true, exitCode: 0 }),
+    waitForGone: async () => true,
+    removeRecord: (entry) => cleanCalls.removed.push(entry.instanceId),
+    forgetSecret: (instanceId) => cleanCalls.secrets.push(instanceId),
+  });
+  assert.equal(clean.killed, true);
+  assert.equal(clean.cleaned, true);
+  assert.deepEqual(cleanCalls.removed, ["kill-semantics"]);
+  assert.deepEqual(cleanCalls.secrets, ["kill-semantics"]);
+});
+
+test("a reaper tombstone is deleted with its token only after the service is re-proven gone", async () => {
+  const record = {
+    schema: 2,
+    instanceId: "tombstone",
+    owner: instances.OWNER_ID,
+    pid: 4242,
+    processCreationTime: "2026-01-01T00:00:00.0000000Z",
+    executablePath: "C:\\DeepSeek Harness.exe",
+    serviceCommandLine: "\"C:\\DeepSeek Harness.exe\" --patch c:\\instances\\tombstone\\companion\\cordis.patch.yml",
+    instanceDirectory: "c:\\instances\\tombstone",
+    state: "stopped",
+    stopVerified: true,
+  };
+  const live = {
+    pid: 4242,
+    creationTime: record.processCreationTime,
+    executablePath: record.executablePath,
+    commandLine: record.serviceCommandLine,
+  };
+
+  // Not a tombstone: nothing is ever deleted.
+  const notStopped = await instances.cleanupStoppedRecord({ ...record, state: "running" }, {
+    probeProcess: async () => null,
+  });
+  assert.equal(notStopped.cleaned, false);
+  assert.equal(notStopped.reason, "not-stopped");
+
+  // Unreadable probe / still-alive identity: keep the tombstone (and token).
+  let removed = 0;
+  const unknown = await instances.cleanupStoppedRecord(record, {
+    probeProcess: async () => instances.PROBE_FAILED,
+    removeRecord: () => {
+      removed += 1;
+    },
+    forgetSecret: () => {
+      removed += 1;
+    },
+  });
+  assert.equal(unknown.cleaned, false);
+  assert.equal(removed, 0);
+  const stillThere = await instances.cleanupStoppedRecord(record, { probeProcess: async () => live });
+  assert.equal(stillThere.cleaned, false);
+  assert.equal(stillThere.reason, "verified");
+
+  // Proven gone: delete the tombstone and the token together.
+  const calls = [];
+  const gone = await instances.cleanupStoppedRecord(record, {
+    probeProcess: async () => null,
+    removeRecord: (entry) => calls.push(`record:${entry.instanceId}`),
+    forgetSecret: (instanceId) => calls.push(`token:${instanceId}`),
+  });
+  assert.equal(gone.cleaned, true);
+  assert.deepEqual(calls.sort(), ["record:tombstone", "token:tombstone"]);
+});
+
 
 test("window liveness is tri-state: only a proven-missing PID counts as dead", async () => {
   const aliveProbe = async (command, args, options, callback) => callback(null, "ALIVE\r\n");
@@ -2635,6 +2841,58 @@ test("the instance reaper verifies identity before stopping anything", () => {
   assert.ok(reaper.includes("catch"), "a failed CIM probe must be treated as unknown, not gone");
 });
 
+test("the instance reaper coordinates through the shared kernel mutex and re-reads after it", () => {
+  const reaper = fs.readFileSync(path.join(root, "resources", "reap-instance.ps1"), "utf8");
+  // Cross-process coordination is a Windows named mutex, not a heartbeat or lock
+  // file: the same name is used by chat/instance-claim.js and the helper.
+  assert.ok(
+    reaper.includes("Local\\skill-studio-instance-claim-"),
+    "the reaper must use the shared named-mutex prefix",
+  );
+  assert.ok(reaper.includes("System.Threading.Mutex"), "the claim must be a kernel mutex");
+  assert.ok(reaper.includes("WaitOne"), "acquisition must be a bounded kernel wait");
+  assert.ok(reaper.includes("AbandonedMutexException"), "a crashed holder must be recovered via the abandoned mutex");
+  assert.ok(reaper.includes("ReleaseMutex"), "every exit path must release the claim");
+  // The decision is never made on a pre-claim snapshot.
+  const sleepAt = reaper.indexOf("Start-Sleep -Seconds $WaitSeconds");
+  const claimAt = reaper.indexOf("WaitOne", sleepAt);
+  const postclaimAt = reaper.indexOf("postclaim", claimAt);
+  assert.ok(sleepAt >= 0 && claimAt > sleepAt, "the grace sleep must precede the claim");
+  assert.ok(postclaimAt > claimAt, "the authoritative record read must happen after the claim is acquired");
+  assert.ok(reaper.indexOf("taskkill") > postclaimAt, "the stop must run after the post-claim fresh read");
+  // Stop/cleanup semantics: an exit code is not proof, UNKNOWN is never GONE.
+  assert.ok(reaper.includes("$LASTEXITCODE"), "the taskkill exit code must be checked");
+  assert.ok(reaper.includes("cleanup-pending"), "a failed/unproven stop must persist cleanup-pending");
+  assert.ok(reaper.includes("'stopped'"), "a proven-gone service must leave a stopped tombstone");
+  assert.ok(reaper.includes("process-missing-or-recycled"), "taskkill success must be re-probed, not trusted");
+});
+
+test("the Extension Host holds the same claim the reaper uses", () => {
+  const claimModule = fs.readFileSync(path.join(root, "chat", "instance-claim.js"), "utf8");
+  assert.ok(claimModule.includes("Local\\\\skill-studio-instance-claim-"), "the mutex prefix must match the reaper");
+  assert.ok(claimModule.includes("claim-instance.ps1"), "Node must hold the mutex through the shipped helper");
+  const view = fs.readFileSync(path.join(root, "chat", "view.js"), "utf8");
+  for (const marker of [
+    "acquireInstanceClaim",
+    "releaseInstanceClaim",
+    "isClaimHeld",
+    "cleanupStoppedInstances",
+    "state-changed",
+    "cleanup-pending",
+    "restore.claim-blocked",
+    "stop.claim-blocked",
+  ]) {
+    assert.ok(view.includes(marker), `the view must implement the shared-claim semantics (missing ${marker})`);
+  }
+  // Adoption must persist running under the claim before reporting success.
+  const claimAt = view.indexOf("const acquired = await this.acquireInstanceClaim(chosen.instanceId");
+  const persistAt = view.indexOf("state: INSTANCE_STATE.RUNNING", claimAt);
+  const releaseAt = view.indexOf("await this.releaseInstanceClaim(chosen.instanceId", claimAt);
+  assert.ok(claimAt >= 0 && persistAt > claimAt, "running must be persisted after the claim is acquired");
+  assert.ok(releaseAt > persistAt, "the claim must only be released after running is persisted");
+});
+
+
 test("the instance reaper grace tolerates slow extension-host reloads", () => {
   const reaper = fs.readFileSync(path.join(root, "resources", "reap-instance.ps1"), "utf8");
   const defaultMatch = /\[int\]\$WaitSeconds = (\d+)/u.exec(reaper);
@@ -2652,6 +2910,18 @@ test("the instance reaper grace tolerates slow extension-host reloads", () => {
     "spawnReaper must pass REAPER_GRACE_SECONDS to the script",
   );
   assert.ok(!/"-WaitSeconds",\s*"20"/u.test(view), "the old 20 s magic number must be gone");
+  // The bounded claim wait the reaper may spend before giving up on a live owner.
+  const claimWaitMatch = /\[int\]\$ClaimWaitSeconds = (\d+)/u.exec(reaper);
+  assert.ok(claimWaitMatch, "the reaper must declare its claim wait");
+  assert.equal(
+    Number(claimWaitMatch[1]),
+    instances.REAPER_CLAIM_WAIT_SECONDS,
+    "the script claim wait and REAPER_CLAIM_WAIT_SECONDS must match",
+  );
+  assert.ok(
+    /"-ClaimWaitSeconds",\s*String\(REAPER_CLAIM_WAIT_SECONDS\)/u.test(view),
+    "spawnReaper must pass the claim wait",
+  );
   // The longer sleep must not weaken the policy: the adopted-record check and every
   // identity guard still run after it, and the heartbeat-age window derives from
   // the same WaitSeconds value.

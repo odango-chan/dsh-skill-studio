@@ -1,0 +1,4 @@
+{"instanceId":"evidence-1","pid":3796,"state":"dormant","event":"precheck","at":"2026-12-09T07:47:47.9865831Z"}
+{"instanceId":"evidence-1","name":"Local\\skill-studio-instance-claim-evidence-1","event":"claim-acquired","at":"2026-12-09T07:47:48.1558573Z"}
+{"heartbeatAt":"2026-12-09T07:47:48.122Z","pid":3796,"state":"running","event":"postclaim","at":"2026-12-09T07:47:48.1690913Z"}
+{"state":"running","reason":"state-changed","event":"postclaim-skip","at":"2026-12-09T07:47:48.1690913Z"}

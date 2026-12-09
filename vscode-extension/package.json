@@ -281,7 +281,7 @@
     "serve:sideload": "node scripts/serve-sideload.mjs",
     "test:unit:transport": "node test/unit/run.cjs",
     "test:unit:appearance": "node test/unit/appearance.cjs",
-    "test:windows": "node test/windows/instance-lifecycle.cjs",
+    "test:windows": "node test/unit/claim.cjs && node test/windows/instance-lifecycle.cjs && node test/windows/reaper-race.cjs",
     "build:theme": "node scripts/build-theme.mjs",
     "check:theme": "node scripts/build-theme.mjs --check"
   },

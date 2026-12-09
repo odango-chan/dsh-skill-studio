@@ -245,6 +245,11 @@ const NODE_MODULE_MARKERS = [
   "from-default-profile",
   "credentials-local",
   "reap-instance.ps1",
+  // The cross-process per-instance claim shared by the Extension Host and the
+  // detached reaper (Issue #25), and its fail-closed/unproven state.
+  "claim-instance.ps1",
+  "skill-studio-instance-claim-",
+  "cleanup-pending",
   // The adapter's access boundary: browser-set fetch metadata plus the per-start
   // header secret. A bundle that lost either would proxy unauthenticated clients.
   "sec-fetch-site",
@@ -508,6 +513,27 @@ for (const marker of ["dormant", "processCreationTime", "executablePath", "taskk
 // comparison when the field was empty and killed on PID alone).
 if (!reaperSource.includes("-not $record.processCreationTime")) {
   fail("The instance reaper must refuse to kill when the record has no processCreationTime.");
+}
+// The reaper must coordinate through the same kernel named mutex as the Extension
+// Host and re-read the record after acquiring it (Issue #25 MAJOR-01), and must not
+// treat a kill exit code as proof of exit (MAJOR-02).
+for (const marker of [
+  "skill-studio-instance-claim-",
+  "System.Threading.Mutex",
+  "WaitOne",
+  "AbandonedMutexException",
+  "postclaim",
+  "cleanup-pending",
+  "process-missing-or-recycled",
+]) {
+  if (!reaperSource.includes(marker)) fail(`The instance reaper is missing its "${marker}" claim/stop contract.`);
+}
+// The Node side holds the same mutex through the shipped helper.
+await access(resolve(root, "resources/claim-instance.ps1")).catch(() =>
+  fail("The claim helper resources/claim-instance.ps1 is missing."),
+);
+if (ignoreRulesText.split(/\r?\n/u).some((line) => /^resources\/(?:\*\*|\*|claim-instance\.ps1)$/u.test(line.trim()))) {
+  fail(".vscodeignore must not exclude resources/claim-instance.ps1.");
 }
 
 const ignoreRules = await readFile(resolve(root, ".vscodeignore"), "utf8");

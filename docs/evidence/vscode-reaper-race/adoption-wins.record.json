@@ -1,0 +1,25 @@
+{
+  "schema": 2,
+  "pid": 3796,
+  "processCreationTime": "2026-12-09T07:47:41.1258910Z",
+  "executablePath": "C:\\Program Files\\nodejs\\node.exe",
+  "serviceCommandLine": "\"C:\\Program Files\\nodejs\\node.exe\"  \"C:\\Users\\Z00587~1\\AppData\\Local\\Temp\\reaper-evidence-jfK0vI\\adoption-wins\\service.cjs\"",
+  "instanceDirectory": "C:\\Users\\Z00587~1\\AppData\\Local\\Temp\\reaper-evidence-jfK0vI\\adoption-wins",
+  "port": 60654,
+  "authority": "127.0.0.1:60654",
+  "service": {
+    "pid": 3796,
+    "creationTime": "2026-12-09T07:47:41.1258910Z",
+    "executablePath": "C:\\Program Files\\nodejs\\node.exe",
+    "commandLine": "\"C:\\Program Files\\nodejs\\node.exe\"  \"C:\\Users\\Z00587~1\\AppData\\Local\\Temp\\reaper-evidence-jfK0vI\\adoption-wins\\service.cjs\"",
+    "port": 60654,
+    "authority": "127.0.0.1:60654"
+  },
+  "instanceId": "evidence-1",
+  "owner": "odango-chan.skill-studio",
+  "windowId": "evidence-window",
+  "windowProcessId": 34980,
+  "state": "running",
+  "startedAt": "2026-12-09T06:47:44.493Z",
+  "heartbeatAt": "2026-12-09T07:47:48.122Z"
+}

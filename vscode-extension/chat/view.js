@@ -46,8 +46,10 @@ const {
 } = require("./launcher.js");
 const {
   HEARTBEAT_INTERVAL_MS,
+  INSTANCE_STATE,
   InstanceRegistry,
   OWNER_ID,
+  cleanupStoppedRecord,
   chooseRestorable,
   commandFingerprint,
   createInstanceId,
@@ -55,9 +57,11 @@ const {
   inspectAuthority,
   janitorDecision,
   launchSecretKey,
+  missingServiceIdentity,
   probeProcessAlive,
   probeWindowsListener,
   probeWindowsProcess,
+  REAPER_CLAIM_WAIT_SECONDS,
   REAPER_GRACE_SECONDS,
   recordSafeToForget,
   recordedService,
@@ -67,6 +71,12 @@ const {
   verifyInstance,
   workspaceKey,
 } = require("./instances.js");
+const {
+  CLAIM_KINDS,
+  acquireInstanceClaim: acquireClaimFile,
+  claimHeld: isClaimHeld,
+  releaseInstanceClaim: releaseClaimFile,
+} = require("./instance-claim.js");
 const themeSync = require("../theme/sync.js");
 
 const VIEW_ID = "skillStudio.dshChat";
@@ -88,9 +98,30 @@ const MANAGED_PROFILE = "skillstudio";
 const MANAGED_PROFILE_TEMPLATE = "web";
 /** Theme payload schema this build speaks. */
 const THEME_PAYLOAD_SCHEMA = "1.0";
+/**
+ * How long adoption waits for the per-instance claim before reporting failure.
+ *
+ * A detached reaper normally holds the claim for a second or two (identity probe,
+ * the verified stop, exit confirmation), but the wait must also cover a slow CIM
+ * probe. When the claim cannot be acquired, adoption must NOT report success and
+ * must NOT start a second instance: the owner is either stopping or adopting the
+ * same service right now.
+ */
+const ADOPT_CLAIM_WAIT_MS = 20_000;
+/** How long an explicit Stop waits for the claim. */
+const STOP_CLAIM_WAIT_MS = 20_000;
+/** The janitor is opportunistic: a busy instance is skipped, not waited on. */
+const JANITOR_CLAIM_WAIT_MS = 3_000;
 
 function createAdapterToken() {
   return crypto.randomBytes(12).toString("hex");
+}
+
+/** Error used for "cannot prove/coordinate the instance, do not start a second one". */
+function instanceUnverifiedError(message) {
+  const error = new Error(message);
+  error.code = "INSTANCE_UNVERIFIED";
+  return error;
 }
 
 /** Safe JSON read, returning null instead of throwing. */
@@ -198,6 +229,18 @@ class DshChatView {
   version() {
     const plain = this.context.extension && this.context.extension.packageJSON;
     return plain && plain.version ? plain.version : "0.0.0";
+  }
+
+  /**
+   * Absolute path of one shipped resource.
+   *
+   * The Node bundle runs from `dist/node`, so resources must be resolved through
+   * the extension root (the same path VS Code uses for `extensionPath`), never
+   * through `__dirname`.
+   */
+  extensionResourcePath(name) {
+    const extensionPath = this.context.extensionPath || (this.context.extension && this.context.extension.extensionPath);
+    return path.join(extensionPath, "resources", name);
   }
 
   startWatchdog() {
@@ -1026,6 +1069,18 @@ class DshChatView {
           executablePath: launcher.command,
           service: null,
         };
+    if (process.platform === "win32") {
+      // Never persist a schema-v2 record whose identity cannot authorise a later
+      // verified stop: an incomplete identity is UNKNOWN, and a record that can
+      // never be stopped is worse than refusing the instance now.
+      const missing = missingServiceIdentity({ ...serviceFields, schema: RECORD_SCHEMA });
+      if (missing) {
+        await this.launchedHost.stop().catch(() => {});
+        throw new Error(
+          `The DSH service identity is incomplete (missing ${missing}); refusing to record an instance whose stop could not be identity-verified.`,
+        );
+      }
+    }
     const record = {
       ...serviceFields,
       schema: 2,
@@ -1092,6 +1147,87 @@ class DshChatView {
     }
   }
 
+  // ------------------------------------------- cross-process instance claim
+
+  /**
+   * Acquire the per-instance cross-process claim shared with the detached reaper.
+   *
+   * On Windows this is a kernel named mutex held through a short-lived helper
+   * process; on other platforms it is the documented bounded-lease fallback. Only
+   * one process can own one instance's claim, and a crash is recovered by the
+   * kernel (abandoned mutex) rather than by a heartbeat guess.
+   *
+   * @param {string} instanceId
+   * @param {{ kind?: string, waitMs?: number }} [options]
+   * @returns {Promise<{ ok: boolean, claim?: object, reason?: string }>}
+   */
+  async acquireInstanceClaim(instanceId, options = {}) {
+    if (typeof instanceId !== "string" || instanceId === "") return { ok: false, reason: "no-instance-id" };
+    return await acquireClaimFile({
+      directory: this.registry.directory,
+      instanceId,
+      kind: options.kind ?? CLAIM_KINDS.EXTENSION_HOST,
+      waitMs: Number.isFinite(options.waitMs) ? options.waitMs : ADOPT_CLAIM_WAIT_MS,
+      log: (event, data) => this.log(`dshChat.${event}`, data),
+    });
+  }
+
+  /** Release one claim acquisition (nested acquisitions release one level). */
+  async releaseInstanceClaim(instanceId, claim) {
+    return await releaseClaimFile(claim, { log: (event, data) => this.log(`dshChat.${event}`, data) });
+  }
+
+  /**
+   * Run `fn` while holding one instance's claim.
+   *
+   * @template T
+   * @param {string} instanceId
+   * @param {{ kind?: string, waitMs?: number }} options
+   * @param {(claim: object) => Promise<T>} fn
+   * @returns {Promise<{ ok: true, value: T } | { ok: false, reason: string }>}
+   */
+  async withInstanceClaim(instanceId, options, fn) {
+    const acquired = await this.acquireInstanceClaim(instanceId, options);
+    if (!acquired.ok) return acquired;
+    try {
+      return { ok: true, value: await fn(acquired.claim) };
+    } finally {
+      await this.releaseInstanceClaim(instanceId, acquired.claim);
+    }
+  }
+
+  /**
+   * Delete `stopped` tombstones (and their launch tokens) left by the detached
+   * reaper, once the tombstoned service is re-proven gone. Runs under the claim,
+   * so it can never race a still-running reaper for the same instance.
+   */
+  async cleanupStoppedInstances() {
+    for (const record of this.registry.list()) {
+      if (!record || record.state !== INSTANCE_STATE.STOPPED) continue;
+      const acquired = await this.acquireInstanceClaim(record.instanceId, { waitMs: JANITOR_CLAIM_WAIT_MS });
+      if (!acquired.ok) {
+        this.log("dshChat.instance.cleanup.claim-blocked", {
+          instanceId: record.instanceId,
+          reason: acquired.reason,
+        });
+        continue;
+      }
+      try {
+        const fresh = this.registry.get(record.instanceId);
+        if (!fresh || fresh.state !== INSTANCE_STATE.STOPPED) continue;
+        const result = await cleanupStoppedRecord(fresh, {
+          probeProcess: probeWindowsProcess,
+          removeRecord: (entry) => this.registry.remove(entry.instanceId),
+          forgetSecret: (instanceId) => this.forgetLaunchUrl(instanceId),
+          log: (event, data) => this.log(event, data),
+        });
+        this.log("dshChat.instance.cleanup.tombstone", { instanceId: record.instanceId, ...result });
+      } finally {
+        await this.releaseInstanceClaim(record.instanceId, acquired.claim);
+      }
+    }
+  }
+
   /**
    * Adopt a live instance as early as extension activation.
    *
@@ -1110,6 +1246,10 @@ class DshChatView {
   async adoptOnActivation() {
     if (this.record || this.adapter) return { status: "adopted", reason: "already-owned" };
     try {
+      // Finish any reaper-proven stop first: its tombstone still owns the launch
+      // token, and deleting it under the claim is the only safe moment to forget
+      // the token (the reaper itself cannot read VS Code secrets).
+      await this.cleanupStoppedInstances();
       const host = await this.restoreOwnedHost();
       if (!host) return { status: "none" };
       this.hostInfo = host;
@@ -1152,95 +1292,144 @@ class DshChatView {
         record.windowId === this.windowId ? true : windowAlive.get(record.windowProcessId) ?? null,
     });
     if (!chosen) return null;
-    // A v1 record predates `instanceDirectory`; derive it so the listener's command
-    // line can be matched to this exact instance instead of accepting any process
-    // that happens to own the old port.
-    const restoreRecord = chosen.instanceDirectory
-      ? chosen
-      : { ...chosen, instanceDirectory: this.instanceDirectory(chosen.instanceId) };
-    const launchUrl = await this.readLaunchUrl(chosen.instanceId);
-    if (!launchUrl) {
-      this.log("dshChat.instance.restore.no-secret", { instanceId: chosen.instanceId });
-      const stop = await this.stopRecord(restoreRecord, "no-launch-token");
-      if (stop.cleaned) return null;
-      // The secret is gone and the live process could not be proven gone. Starting
-      // a fresh host here would duplicate a still-running instance.
-      const blocked = new Error(
-        `The managed DSH instance has no launch token and could not be stopped (${stop.reason}); ` +
-          "refusing to start a second instance.",
+
+    // Adoption and the detached reaper share one per-instance claim. Adoption is
+    // only reported after the service was verified AND `running` was persisted
+    // while the claim was held: the reaper re-reads the record after it acquires
+    // the same claim, so it can never stop an already-adopted instance from a
+    // historical `dormant` snapshot. A busy claim means the reaper (or another
+    // extension host) is acting on this exact instance right now: fail closed.
+    const acquired = await this.acquireInstanceClaim(chosen.instanceId, { waitMs: ADOPT_CLAIM_WAIT_MS });
+    if (!acquired.ok) {
+      this.log("dshChat.instance.restore.claim-blocked", { instanceId: chosen.instanceId, reason: acquired.reason });
+      throw instanceUnverifiedError(
+        `Another SKILL Studio coordinator (the detached reaper or another extension host) owns this DSH instance right now (${acquired.reason}); ` +
+          "refusing to report adoption or start a second instance.",
       );
-      blocked.code = "INSTANCE_UNVERIFIED";
-      throw blocked;
     }
-    const verified = await verifyInstance(restoreRecord, {
-      probeProcess: probeWindowsProcess,
-      probeListener: probeWindowsListener,
-      // A legacy v1 record carries the `cmd.exe` wrapper PID only. Its wrapper may
-      // be gone while the server it started still serves; the launch token is what
-      // lets that live instance be re-identified and upgraded instead of lost.
-      allowReidentify: true,
-      redeem: async (authority) => {
-        if (authority !== chosen.authority) return null;
-        try {
-          return await this.host.authenticateWithLaunchUrl(launchUrl);
-        } catch (error) {
-          // An explicit "no cookie" answer is a token rejection; a transport
-          // failure is not evidence about the token or the instance. Propagate the
-          // latter so verifyInstance maps it to UNVERIFIED (never a stop/new start).
-          if (error && error.code === "DSH_AUTH_REJECTED") return null;
-          throw error;
-        }
-      },
-    });
-    if (!verified.ok) {
-      this.log("dshChat.instance.restore.failed", {
-        instanceId: chosen.instanceId,
-        state: verified.state,
-        reason: verified.reason,
-      });
-      if (verified.state === "gone") {
-        // "Gone" is only safe to clean when nothing is listening at the recorded
-        // authority. A live listener with a rejected token is a service we cannot
-        // authenticate; killing it would delete the session this PR protects, and
-        // cleaning its record would orphan it. Fail closed instead.
-        const authority = await inspectAuthority(restoreRecord, { probeListener: probeWindowsListener });
-        if (authority.status === "none" || authority.status === "foreign") {
-          // The recorded service is provably gone. A foreign listener on the old
-          // port is unrelated (never adopt/kill it); the record and its token are
-          // meaningless now, and a new instance must use a new port anyway.
-          this.registry.remove(restoreRecord.instanceId);
-          await this.forgetLaunchUrl(restoreRecord.instanceId);
-          this.log("dshChat.instance.restore.gone", {
-            instanceId: restoreRecord.instanceId,
-            authority: authority.status,
-          });
-          return null;
-        }
-        const blocked = new Error(
-          `The DSH instance's recorded process is gone, but ${authority.status === "match" ? "a live listener still serves its authority" : `the authority is ${authority.status}`} ` +
-            `(${verified.reason}); refusing to start a second instance.`,
-        );
-        blocked.code = "INSTANCE_UNVERIFIED";
-        throw blocked;
+    let verified = null;
+    try {
+      // Re-read the record under the claim. A reaper may have stopped/retired the
+      // instance while adoption was waiting for the claim; the pre-claim snapshot
+      // must never be persisted back as `running`.
+      const fresh = this.registry.get(chosen.instanceId);
+      if (!fresh) {
+        this.log("dshChat.instance.restore.record-vanished", { instanceId: chosen.instanceId });
+        return null;
       }
-      // A token rejection, an unreadable probe, a recycled PID without token
-      // proof, or a foreign owner of the recorded authority. Starting a second
-      // instance here is exactly the silent-duplicate failure this design forbids;
-      // killing a live-but-unauthenticated service deletes its session. The user's
-      // explicit Stop command remains the only way to stop it.
-      const blocked = new Error(
-        `An existing DSH instance for this workspace could not be verified (${verified.reason}); ` +
-          "refusing to start a second instance. Use SKILL Studio: Stop DSH if it should be stopped.",
-      );
-      blocked.code = "INSTANCE_UNVERIFIED";
-      throw blocked;
+      if (fresh.state === INSTANCE_STATE.STOPPED || fresh.state === INSTANCE_STATE.STALE) {
+        this.log("dshChat.instance.restore.record-retired", { instanceId: chosen.instanceId, state: fresh.state });
+        // The reaper proved this instance gone (tombstone). Its record and launch
+        // token are retired and are deleted by cleanupStoppedInstances; starting a
+        // new instance is the correct next step.
+        return null;
+      }
+      // A v1 record predates `instanceDirectory`; derive it so the listener's command
+      // line can be matched to this exact instance instead of accepting any process
+      // that happens to own the old port.
+      const restoreRecord = fresh.instanceDirectory
+        ? fresh
+        : { ...fresh, instanceDirectory: this.instanceDirectory(fresh.instanceId) };
+      const launchUrl = await this.readLaunchUrl(fresh.instanceId);
+      if (!launchUrl) {
+        this.log("dshChat.instance.restore.no-secret", { instanceId: fresh.instanceId });
+        const stop = await this.stopRecord(restoreRecord, "no-launch-token");
+        if (stop.cleaned) return null;
+        // The secret is gone and the live process could not be proven gone. Starting
+        // a fresh host here would duplicate a still-running instance.
+        throw instanceUnverifiedError(
+          `The managed DSH instance has no launch token and could not be stopped (${stop.reason}); ` +
+            "refusing to start a second instance.",
+        );
+      }
+      verified = await verifyInstance(restoreRecord, {
+        probeProcess: probeWindowsProcess,
+        probeListener: probeWindowsListener,
+        // A legacy v1 record carries the `cmd.exe` wrapper PID only. Its wrapper may
+        // be gone while the server it started still serves; the launch token is what
+        // lets that live instance be re-identified and upgraded instead of lost.
+        allowReidentify: true,
+        redeem: async (authority) => {
+          if (authority !== chosen.authority) return null;
+          try {
+            return await this.host.authenticateWithLaunchUrl(launchUrl);
+          } catch (error) {
+            // An explicit "no cookie" answer is a token rejection; a transport
+            // failure is not evidence about the token or the instance. Propagate the
+            // latter so verifyInstance maps it to UNVERIFIED (never a stop/new start).
+            if (error && error.code === "DSH_AUTH_REJECTED") return null;
+            throw error;
+          }
+        },
+      });
+      if (!verified.ok) {
+        this.log("dshChat.instance.restore.failed", {
+          instanceId: fresh.instanceId,
+          state: verified.state,
+          reason: verified.reason,
+        });
+        if (verified.state === "gone") {
+          // "Gone" is only safe to clean when nothing is listening at the recorded
+          // authority. A live listener with a rejected token is a service we cannot
+          // authenticate; killing it would delete the session this PR protects, and
+          // cleaning its record would orphan it. Fail closed instead.
+          const authority = await inspectAuthority(restoreRecord, { probeListener: probeWindowsListener });
+          if (authority.status === "none" || authority.status === "foreign") {
+            // The recorded service is provably gone. A foreign listener on the old
+            // port is unrelated (never adopt/kill it); the record and its token are
+            // meaningless now, and a new instance must use a new port anyway.
+            this.registry.remove(fresh.instanceId);
+            await this.forgetLaunchUrl(fresh.instanceId);
+            this.log("dshChat.instance.restore.gone", {
+              instanceId: fresh.instanceId,
+              authority: authority.status,
+            });
+            return null;
+          }
+          throw instanceUnverifiedError(
+            `The DSH instance's recorded process is gone, but ${authority.status === "match" ? "a live listener still serves its authority" : `the authority is ${authority.status}`} ` +
+              `(${verified.reason}); refusing to start a second instance.`,
+          );
+        }
+        // A token rejection, an unreadable probe, a recycled PID without token
+        // proof, or a foreign owner of the recorded authority. Starting a second
+        // instance here is exactly the silent-duplicate failure this design forbids;
+        // killing a live-but-unauthenticated service deletes its session. The user's
+        // explicit Stop command remains the only way to stop it.
+        throw instanceUnverifiedError(
+          `An existing DSH instance for this workspace could not be verified (${verified.reason}); ` +
+            "refusing to start a second instance. Use SKILL Studio: Stop DSH if it should be stopped.",
+        );
+      }
+      this.log("dshChat.instance.restored", {
+        instanceId: fresh.instanceId,
+        authority: chosen.authority,
+        reason: verified.reason,
+        servicePid: verified.process ? verified.process.pid : null,
+      });
+      // Persist `running` BEFORE releasing the claim: this is the adoption commit
+      // point. The reaper's post-claim read must observe `running`, so an
+      // already-adopted instance is never killed from a historical `dormant`.
+      if (!isClaimHeld(acquired.claim)) {
+        throw instanceUnverifiedError(
+          "The per-instance coordination claim was lost before adoption could be persisted; refusing to report adoption.",
+        );
+      }
+      this.record = this.registry.touch(fresh.instanceId, {
+        ...(verified.recordPatch ?? {}),
+        state: INSTANCE_STATE.RUNNING,
+        windowId: this.windowId,
+        windowProcessId: process.pid,
+        authority: verified.host.authority,
+        port: verified.host.port,
+        dshVersion: this.dshVersion,
+      }) ?? fresh;
+      this.ownsHost = true;
+    } finally {
+      await this.releaseInstanceClaim(chosen.instanceId, acquired.claim);
     }
-    this.log("dshChat.instance.restored", {
-      instanceId: chosen.instanceId,
-      authority: chosen.authority,
-      reason: verified.reason,
-      servicePid: verified.process ? verified.process.pid : null,
-    });
+
+    // Post-claim work is not part of the adoption decision.
     // The companion was deployed with this instance's nonce. The freshly rendered
     // shell carries a new one, so adopt the stored nonce and re-render the shell
     // once: otherwise every payload would be refused. The DSH session is not
@@ -1262,16 +1451,6 @@ class DshChatView {
       companion: { ok: true, version: chosen.extensionVersion, reason: "restored" },
       userModelPatch: null,
     };
-    this.record = this.registry.touch(chosen.instanceId, {
-      ...(verified.recordPatch ?? {}),
-      state: "running",
-      windowId: this.windowId,
-      windowProcessId: process.pid,
-      authority: verified.host.authority,
-      port: verified.host.port,
-      dshVersion: this.dshVersion,
-    }) ?? chosen;
-    this.ownsHost = true;
     this.startHeartbeat();
     this.patch({
       dshInstanceId: chosen.instanceId,
@@ -1284,62 +1463,144 @@ class DshChatView {
   }
 
   /**
-   * Stop and forget one recorded instance under the verified-stop policy.
+   * Stop one recorded instance under the verified-stop policy.
    *
-   * The identity is re-probed first: only a process proven to be this record's own
-   * process may be killed; one that is already gone just loses its record/secret;
-   * a recycled PID is marked stale, and an unreadable probe is left untouched, so
-   * no unrelated process (including a user-started DSH) can ever be force-killed.
+   * Everything happens under the per-instance cross-process claim, and the record
+   * is re-read after the claim is acquired. A janitor must never act on the
+   * stale snapshot it listed before an adoption persisted `running` for the same
+   * instance: the fresh record is re-evaluated and a state change cancels the
+   * stop. The stop, its identity check, the exit confirmation and the
+   * record/token cleanup all stay inside the claim.
+   *
+   * @param {object} record
+   * @param {string} reason
+   * @param {{
+   *   intent?: "janitor" | "command" | "cleanup",
+   *   windowAlive?: boolean | null,
+   *   claimWaitMs?: number,
+   * }} [options]
+   * @returns {Promise<{ instanceId: string | null, pid: number | null, action: string, status: string, reason: string, killed: boolean, cleaned: boolean, killExitCode: number | null }>}
    */
-  async stopRecord(record, reason) {
-    const target = await this.resolveStopTarget(record);
-    if (target.blocked) {
+  async stopRecord(record, reason, options = {}) {
+    const intent =
+      options.intent ?? (reason === "stale-heartbeat" ? "janitor" : reason === "stop-command" ? "command" : "cleanup");
+    const waitMs = Number.isFinite(options.claimWaitMs)
+      ? options.claimWaitMs
+      : intent === "janitor"
+        ? JANITOR_CLAIM_WAIT_MS
+        : STOP_CLAIM_WAIT_MS;
+    const instanceId = record && typeof record.instanceId === "string" ? record.instanceId : null;
+    const leave = (detail) => {
       const result = {
-        instanceId: record.instanceId,
-        pid: record.pid ?? null,
+        instanceId,
+        pid: record && Number.isInteger(record.pid) ? record.pid : null,
         action: "leave",
         status: "unknown",
-        reason: target.blocked,
+        reason: detail,
         killed: false,
         cleaned: false,
+        killExitCode: null,
       };
-      this.log("dshChat.instance.stop.blocked", result);
+      this.log("dshChat.instance.stop.leave", { reason, intent, ...result });
       return result;
+    };
+    if (!instanceId) return leave("no-record");
+    const acquired = await this.acquireInstanceClaim(instanceId, { waitMs });
+    if (!acquired.ok) {
+      this.log("dshChat.instance.stop.claim-blocked", { instanceId, intent, reason: acquired.reason });
+      return leave(`claim-${acquired.reason}`);
     }
-    if (target.cleanupOnly) {
-      this.registry.remove(target.record.instanceId);
-      await this.forgetLaunchUrl(target.record.instanceId);
-      const result = {
-        instanceId: target.record.instanceId,
-        pid: target.record.pid ?? null,
-        action: "cleanup",
-        status: "gone",
-        reason: "process-gone",
-        killed: false,
-        cleaned: true,
-      };
-      this.log("dshChat.instance.stop.cleanup-only", result);
+    try {
+      // Authoritative fresh read under the claim: the caller's snapshot may be
+      // stale (adoption may have persisted `running` while this stop waited).
+      const fresh = this.registry.get(instanceId);
+      if (!fresh) {
+        this.log("dshChat.instance.stop.record-gone", { instanceId, intent });
+        // Only a path that proved the service gone removes a record; forget the
+        // token that belonged to it now that no identity is left.
+        await this.forgetLaunchUrl(instanceId);
+        return leave("record-gone");
+      }
+      if (intent === "janitor") {
+        const decision = janitorDecision(fresh, { windowId: this.windowId, windowAlive: options.windowAlive });
+        if (decision !== "stop") {
+          this.log("dshChat.instance.stop.state-changed", {
+            instanceId,
+            state: fresh.state,
+            heartbeatAt: fresh.heartbeatAt,
+            windowAlive: options.windowAlive ?? null,
+          });
+          return leave("state-changed");
+        }
+      }
+      const target = await this.resolveStopTarget(fresh);
+      if (target.blocked) {
+        const result = {
+          instanceId,
+          pid: fresh.pid ?? null,
+          action: "leave",
+          status: "unknown",
+          reason: target.blocked,
+          killed: false,
+          cleaned: false,
+          killExitCode: null,
+        };
+        this.log("dshChat.instance.stop.blocked", { reason, intent, ...result });
+        return result;
+      }
+      if (target.cleanupOnly) {
+        this.registry.remove(target.record.instanceId);
+        await this.forgetLaunchUrl(target.record.instanceId);
+        const result = {
+          instanceId: target.record.instanceId,
+          pid: target.record.pid ?? null,
+          action: "cleanup",
+          status: "gone",
+          reason: "process-gone",
+          killed: false,
+          cleaned: true,
+          killExitCode: null,
+        };
+        this.log("dshChat.instance.stop.cleanup-only", result);
+        return result;
+      }
+      const result = await stopVerified(target.record, {
+        probeProcess: probeWindowsProcess,
+        removeRecord: (entry) => this.registry.remove(entry.instanceId),
+        forgetSecret: (id) => this.forgetLaunchUrl(id),
+        markStale: (entry, decision) =>
+          this.registry.touch(entry.instanceId, {
+            state: INSTANCE_STATE.STALE,
+            staleReason: decision.reason,
+            staleAt: new Date().toISOString(),
+          }),
+        // UNKNOWN is never GONE: persist cleanup-pending and keep the identity and
+        // the launch token so a later verified stop or adoption can still recover.
+        markCleanupPending: (entry, decision) =>
+          this.registry.touch(entry.instanceId, {
+            state: INSTANCE_STATE.CLEANUP_PENDING,
+            cleanupReason: decision.reason,
+            cleanupAt: new Date().toISOString(),
+            lastStopAttempt: {
+              at: new Date().toISOString(),
+              action: decision.action,
+              status: decision.status,
+              reason: decision.reason,
+            },
+          }),
+        log: (event, data) => this.log(event, data),
+      });
+      this.log("dshChat.instance.reap", {
+        instanceId,
+        reason,
+        intent,
+        targetPid: target.record.pid ?? null,
+        ...result,
+      });
       return result;
+    } finally {
+      await this.releaseInstanceClaim(instanceId, acquired.claim);
     }
-    const result = await stopVerified(target.record, {
-      probeProcess: probeWindowsProcess,
-      removeRecord: (entry) => this.registry.remove(entry.instanceId),
-      forgetSecret: (instanceId) => this.forgetLaunchUrl(instanceId),
-      markStale: (entry, decision) =>
-        this.registry.touch(entry.instanceId, {
-          state: "stale",
-          staleReason: decision.reason,
-          staleAt: new Date().toISOString(),
-        }),
-      log: (event, data) => this.log(event, data),
-    });
-    this.log("dshChat.instance.reap", {
-      instanceId: record.instanceId,
-      reason,
-      targetPid: target.record.pid ?? null,
-      ...result,
-    });
-    return result;
   }
 
   /**
@@ -1371,6 +1632,9 @@ class DshChatView {
    * liveness (or a missing window PID) means "do nothing".
    */
   async reapStaleInstances() {
+    // Reaper tombstones first: a `stopped` record's launch token must be forgotten
+    // under the claim, and only after the tombstoned service is re-proven gone.
+    await this.cleanupStoppedInstances();
     for (const record of this.registry.list()) {
       if (!record || (this.record && record.instanceId === this.record.instanceId)) continue;
       let windowAlive = null;
@@ -1385,15 +1649,17 @@ class DshChatView {
         windowId: record.windowId,
         windowAlive,
       });
-      await this.stopRecord(record, "stale-heartbeat");
+      await this.stopRecord(record, "stale-heartbeat", { intent: "janitor", windowAlive });
     }
   }
 
   startHeartbeat() {
     this.stopHeartbeat();
     this.heartbeatTimer = setInterval(() => {
-      if (!this.record) return;
-      const updated = this.registry.touch(this.record.instanceId, { state: "running" });
+      // A heartbeat must never resurrect a record while an explicit stop is
+      // running (it could overwrite cleanup-pending back to running).
+      if (!this.record || this.stopping) return;
+      const updated = this.registry.touch(this.record.instanceId, { state: INSTANCE_STATE.RUNNING });
       if (updated) this.record = updated;
     }, HEARTBEAT_INTERVAL_MS);
   }
@@ -1671,7 +1937,7 @@ class DshChatView {
     let result = liveChildStop;
     let stop = null;
     if (this.record) {
-      stop = await this.stopRecord(this.record, "stop-command");
+      stop = await this.stopRecord(this.record, "stop-command", { intent: "command" });
       result = {
         stopped: stop.killed || stop.cleaned,
         reason: stop.action === "kill" ? "stopped-verified" : stop.action === "cleanup" ? "process-gone" : "identity-unverified",
@@ -1770,6 +2036,9 @@ class DshChatView {
             startedAt: this.record.startedAt,
             heartbeatAt: this.record.heartbeatAt,
             state: this.record.state,
+            cleanupReason: this.record.cleanupReason ?? null,
+            cleanupAt: this.record.cleanupAt ?? null,
+            lastStopAttempt: this.record.lastStopAttempt ?? null,
             dshHome: this.record.dshHome,
             profile: this.record.profile,
             dshVersion: this.record.dshVersion,
@@ -1778,11 +2047,14 @@ class DshChatView {
         : null,
       registry: this.registry.list().map((record) => ({
         instanceId: record.instanceId,
+        schema: record.schema ?? null,
         state: record.state,
         pid: record.pid,
         workspaceKey: record.workspaceKey,
         windowId: record.windowId,
         heartbeatAt: record.heartbeatAt,
+        cleanupReason: record.cleanupReason ?? null,
+        lastStopAttempt: record.lastStopAttempt ?? null,
       })),
       ownsHost: this.ownsHost,
       themeSync: {
@@ -1876,9 +2148,36 @@ class DshChatView {
       }
       this.activationAdoption = null;
     }
+    // A Chat-triggered restore/connect may still be in flight even when activation
+    // adoption already finished. Serialize with it too, otherwise it could persist
+    // `running` after the mark-dormant below.
+    if (this.connecting) {
+      try {
+        await this.connecting;
+      } catch {
+        // the connect path already reported its own failure
+      }
+      this.connecting = null;
+    }
     const stopOnExit = vscode.workspace.getConfiguration("skillStudio.dshChat").get("stopOnExit", true) !== false;
     if (this.record) {
-      this.registry.touch(this.record.instanceId, { state: "dormant" });
+      // Marking dormant under the cross-process claim keeps a concurrently waiting
+      // reaper from deciding on a half-written state transition. The claim is best
+      // effort here (extension shutdown must not block for long); even without it
+      // the reaper's post-claim fresh read + heartbeat-age check still prevents a
+      // kill of a live host.
+      const acquired = await this.acquireInstanceClaim(this.record.instanceId, { waitMs: JANITOR_CLAIM_WAIT_MS });
+      try {
+        this.registry.touch(this.record.instanceId, { state: INSTANCE_STATE.DORMANT });
+        if (!acquired.ok) {
+          this.log("dshChat.instance.dormant.claim-blocked", {
+            instanceId: this.record.instanceId,
+            reason: acquired.reason,
+          });
+        }
+      } finally {
+        if (acquired.ok) await this.releaseInstanceClaim(this.record.instanceId, acquired.claim);
+      }
       if (stopOnExit) this.spawnReaper(this.record);
       else {
         this.registry.remove(this.record.instanceId);
@@ -1908,9 +2207,13 @@ class DshChatView {
    */
   spawnReaper(record) {
     try {
-      const extensionPath = this.context.extensionPath || (this.context.extension && this.context.extension.extensionPath);
-      const script = path.join(extensionPath, "resources", "reap-instance.ps1");
+      const script = this.extensionResourcePath("reap-instance.ps1");
       if (!fs.existsSync(script)) return;
+      this.registry.ensure();
+      // Detached reapers log next to the record so a real window-close shutdown can
+      // be audited (the process itself has no console). The file is never consulted
+      // for a decision.
+      const reaperLog = path.join(this.registry.directory, `${record.instanceId}.reaper.log`);
       const { spawn } = require("node:child_process");
       const child = spawn(
         "powershell.exe",
@@ -1925,6 +2228,10 @@ class DshChatView {
           this.registry.fileFor(record.instanceId),
           "-WaitSeconds",
           String(REAPER_GRACE_SECONDS),
+          "-ClaimWaitSeconds",
+          String(REAPER_CLAIM_WAIT_SECONDS),
+          "-LogFile",
+          reaperLog,
         ],
         { detached: true, stdio: "ignore", windowsHide: true },
       );
@@ -1933,6 +2240,8 @@ class DshChatView {
         instanceId: record.instanceId,
         pid: child.pid ?? null,
         graceSeconds: REAPER_GRACE_SECONDS,
+        claimWaitSeconds: REAPER_CLAIM_WAIT_SECONDS,
+        reaperLog,
       });
     } catch (error) {
       this.log("dshChat.instance.reaper-failed", { error: String(error && error.message ? error.message : error) });
