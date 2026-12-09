@@ -31,7 +31,7 @@ The extension may be developed by DSH or another coding agent after design appro
 | Dependencies | Read the neutral declarations/Lock/Snapshot contract and display only |
 | Business import | Owned by a separate feature extension; Python-specific Importers live in **Skill Python** |
 | Python features | Python DSL support, Python Preview, Schema import and Procedure generation live in Skill Python |
-| Extension API | Versioned public API for package context, resource providers, dependency providers and navigation |
+| Extension API | Versioned public API for package context, read-only Dependency access, supplemental resource providers and navigation |
 | Menu integration | Other extensions contribute their own Commands and VS Code menu entries; Package Explorer does not own their business commands |
 | Installation | Package Explorer can be installed alone; Skill Python depends on it; SKILL Studio Pack groups both |
 | Source language | TypeScript for maintained extension source and tests; generated JavaScript in dist/ only |
@@ -172,7 +172,7 @@ The base view contains:
                 └── Generated Resources (if a provider exposes them)
 
 Rules:
-- Show only resources that exist or are supplied by a registered provider.
+- Show only resources that exist or are supplied by a registered feature provider.
 - Do not create empty folders to fill the tree.
 - Keep incomplete packages visible and show diagnostics rather than hiding them.
 - The Skill root is explicitly configurable in the Demo. Do not recursively scan the entire Workspace or assume DSH's `.agents/skills` root.
@@ -190,7 +190,7 @@ Package Explorer itself contributes only navigation and inspection commands:
 - Copy Relative Path;
 - Refresh View (re-read only; no dependency refresh or network operation);
 - Inspect Package Metadata;
-- Inspect Dependency Snapshot Metadata (when a provider is registered).
+- Inspect Dependency Snapshot Metadata (read from the shared Dependency contract).
 
 No New Skill, Import, Update, Remove, Generate, Validate, Build or arbitrary file CRUD command is owned by Package Explorer.
 
@@ -221,7 +221,6 @@ Proposed API surface:
 The public context and provider contracts are read-only:
 
 - `SkillPackageContext`: canonical package URI, package name, configured root, and detected/declared format when known.
-- `PackageResourceProvider`: supplies additional logical/read-only resource nodes for a selected package. It cannot ask Package Explorer to write files.
 - `getDependencies`: reads authoritative dependency declarations, Lock and immutable Snapshot metadata using the shared language-neutral contract. It is read-only and never resolves or changes dependency state.
 - `onDidChangeDependencies`: notifies consumers when the project declaration/Lock files change.
 - `PackageResourceProvider`: supplies supplemental logical/read-only resource nodes, including generated language-specific resources beneath an existing package or Dependency. It cannot ask Package Explorer to write files.
@@ -393,9 +392,9 @@ The deterministic Procedure is distinct from Python Preview and generated depend
 2. Recover the old Skill Studio Dependency declarations/Lock/Snapshot read contract and tests so Package Explorer can display it read-only.
 3. Recover the old Skill Studio Dependency Service write/lifecycle contract and tests. Preserve immutable snapshots under `.skill-studio/dependencies/`, digest verification, separate rebuildable cache, explicit Update Lock, and fail-closed behavior for missing/corrupt locked snapshots.
 4. Implement the first Dependency Service and Schema Importer in Skill Python, behind language-neutral contracts.
-4. Add Python DSL semantic language support, virtual Python Preview and Procedure generation in Skill Python.
-5. Publish SKILL Studio Pack as an installation convenience.
-6. Keep Package Explorer read-only and independent. Future YAML support may be another Extension using the same API; do not create a second Explorer.
+5. Add Python DSL semantic language support, virtual Python Preview and Procedure generation in Skill Python.
+6. Publish SKILL Studio Pack as an installation convenience.
+7. Keep Package Explorer read-only and independent. Future YAML support may be another Extension using the same API; do not create a second Explorer.
 
 ## 11. Explicit non-goals
 
