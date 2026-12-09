@@ -66,7 +66,8 @@ CA 模式不应先引入复杂的决策模型或第二种图形语言。先把 S
 | 功能域 | 职责 | 交付范围 |
 |---|---|---|
 | F01 DSH Workspace & Skill Navigator | DSH Workspace 绑定、Skill 发现、Session 文件树、文件导航 | 当前只读 POC；不是独立 Package Explorer |
-| Package Explorer（基础 Extension） | 旧 Package Explorer 的只读 Skills / Dependencies 视图和资源导航 | 不迁移写操作、Importer 或 Dependency lifecycle 到基础扩展 |\n| Skill Python（功能 Extension） | 旧 Dependency / Import / Schema IntelliSense 能力中可复用的部分 | 重新实现为 Python 语言功能；不复制旧 YAML LSP |
+| Package Explorer（基础 Extension） | 旧 Package Explorer 的只读 Skills / Dependencies 视图和资源导航 | 不迁移写操作、Importer 或 Dependency lifecycle 到基础扩展 |
+| Skill Python（功能 Extension） | 旧 Dependency / Import / Schema IntelliSense 能力中可复用的部分 | 重新实现为 Python 语言功能；不复制旧 YAML LSP |
 | F02 Source Workbench | 多文件源码编辑、保存、dirty state、Undo/Redo、版本和冲突处理 | 首个完整产品版本核心 |
 | F03 Preview & Inspector | 跟随当前 Source 的 Markdown / 文档预览和只读结构视图 | 保留固定右侧 Preview，不建立第二真源 |
 | F04 CA Mode Authoring System | 少量提示词需求理解、公共知识、专用 Prompt / Tools、SKILL.md 生成、动态 Python、确定性 Procedure、验证修复 | 复用 DSH Agent Preset，不自建 Agent Loop；详见 F04 |
@@ -107,7 +108,9 @@ CA 作者流程按 F04.01～F04.05 展开，各项行为及验收见 [F04 CA Mod
 
 | 区域 | 内容 | 归属 |
 |---|---|---|
-| DSH Workspace / Skill Navigator（非 Package Explorer） | DSH Session Workspace、Skill 发现、文件选择和导航 | DSH 原生导航/插件扩展区；不占用主编辑区两栏 |\n| Package Explorer | 独立 Activity Bar、只读 Skills / Dependencies、资源导航、公开 API | 独立基础 VS Code Extension；可单独安装，不负责导入或写操作 |\n| Skill Python | Python DSL、Importer、Dependency Service、Python Preview / Procedure 生成 | 独立功能 VS Code Extension；依赖 Package Explorer |
+| DSH Workspace / Skill Navigator（非 Package Explorer） | DSH Session Workspace、Skill 发现、文件选择和导航 | DSH 原生导航/插件扩展区；不占用主编辑区两栏 |
+| Package Explorer | 独立 Activity Bar、只读 Skills / Dependencies、资源导航、公开 API | 独立基础 VS Code Extension；可单独安装，不负责导入或写操作 |
+| Skill Python | Python DSL、Importer、Dependency Service、Python Preview / Procedure 生成 | 独立功能 VS Code Extension；依赖 Package Explorer |
 | 主编辑区左栏 | 当前文件 Source Editor；唯一可编辑真源 | SKILL Studio |
 | 主编辑区右栏 | 跟随当前 Source 的 Preview / Inspector；只读派生视图 | SKILL Studio |
 | DSH 原生 Chat 侧栏 | CA 模式 Agent 会话、工具调用、权限审批和结果 | DSH |
