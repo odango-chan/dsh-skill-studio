@@ -262,7 +262,7 @@ VS Code 与 DSH 操作同一个真实项目目录。文件系统是唯一事实�
 
 ### 8.3 PR #18 Extension Host Restart 恢复（2026-12-09 修复，待独立复核）
 
-[PR #18](https://github.com/odango-chan/dsh-skill-studio/pull/18) 仍为 OPEN / Draft，Head `feat/vscode-ui-round` @ `bac5d499000fd38cb40484078756eb7ceeba8b0a`，Base `feat-unified-studio-suite` @ `66508db3fb66593b434ced0b548d8d4f9da83123`。
+[PR #18](https://github.com/odango-chan/dsh-skill-studio/pull/18) 仍为 OPEN / Draft，Head `feat/vscode-ui-round` @ `1b65718273d471df885809b1319662a717cb0c3e`（docs-only 证据提交 `2836e97` 之后），Base `feat-unified-studio-suite` @ `66508db3fb66593b434ced0b548d8d4f9da83123`。
 
 修复结论（commit `bac5d49`）：
 - 真实进程树：`Extension Host → cmd.exe (dsh.cmd wrapper) → DeepSeek Harness.exe (listener)`。旧记录保存 wrapper PID；wrapper 消失后活服务被误判 `process-gone`，随后启动新实例并 orphan 旧服务。
@@ -270,12 +270,13 @@ VS Code 与 DSH 操作同一个真实项目目录。文件系统是唯一事实�
 - 恢复以 launch token 为服务证明；token 传输失败/明确拒绝、外部 listener、PID 复用都 `unverified`，拒绝新建第二实例且不杀活服务；显式 `Stop DSH` 仍可清理。
 - 先恢复后 stale reaping；激活即 adoption 并与 connect/dispose 串行化；adapter port 记住并重试，保证 DSH localStorage 当前 Session 指针跨重启稳定。
 - 真实 GUI：只杀 wrapper 后连续两次 `Developer: Restart Extension Host`，同一实例 `3ede3aa8adc5efdf42fbedda`、同一 service PID `31500`、同一 Session `session-703e50ad-97d1-42e3-92e0-a1c341a938c1`，对话 `BLUE_42` 保留，仅 1 个 running 记录/1 个服务；`Stop` 清理后重开新实例。
-- 自动化：14/14 transport、106/106 appearance、10/10 tool-evidence、6/6 真实 Windows 进程树；Actions run `48237829066` 的 `verify` 与 `windows-process` 均 PASS。
+- 第二轮独立复核又发现并修复：dead service（GONE + 端口 none/foreign）因 token 传输失败被误判 `unverified`，导致不能正常新建；foreign-port 记录无法被 Stop 清理；Reconnect 复用已退出的缓存 hostInfo；无 secret 路径忽略 stop 结果；startOwnHost 失败未停止已 spawn 服务。修复提交 `1b65718`。
+- 自动化：14/14 transport、107/107 appearance、10/10 tool-evidence、6/6 真实 Windows 进程树；Actions run `48240982285`（commit `1b65718`）的 `verify` 与 `windows-process` 均 PASS。
 - 证据：[docs/evidence/vscode-lifecycle/](https://github.com/odango-chan/dsh-skill-studio/tree/feat/vscode-ui-round/docs/evidence/vscode-lifecycle)；设计：[docs/design/04-dsh-instance-lifecycle.md](https://github.com/odango-chan/dsh-skill-studio/blob/feat/vscode-ui-round/docs/design/04-dsh-instance-lifecycle.md)。
 
 已知剩余限制（不隐瞒）：
 - 窗口直接关闭时 detached reaper 可能随 VS Code job 结束；目前只做单测/reaper 脚本复核，未等待 120 s GUI 计时。显式 `Stop DSH` 已真实验证。
-- 全新隔离 profile 的 DSH “Select Workspace Directory” 目录选择器在本机返回 HTTP 502，final5 的完整 Session GUI 复跑受测试环境限制；同一生命周期实现的完整 Session 证据来自 final4 候选构建，final5 以独立 GUI 身份恢复检查和全部自动化测试补充。
+- 全新隔离 profile 的 DSH “Select Workspace Directory” 目录选择器在本机返回 HTTP 502，final6 的完整 Session GUI 复跑受测试环境限制；同一生命周期实现的完整 Session 证据来自 final4 候选构建，final6 以真实 GUI 身份恢复（wrapper gone + Restart Extension Host、同实例/PID、restored/adopted 事件）、`killRestart`、`stopRestored` 和全部自动化测试补充。
 - 两窗口“关闭一个只清理自己的实例”清理断言仍为 PARTIAL（隔离 PASS）。
 - 本检查点不宣称 PR #18 已 Ready、已合并或 0.4.0 已发布；独立复核完成前不得转 Ready。
 
@@ -284,7 +285,7 @@ VS Code 与 DSH 操作同一个真实项目目录。文件系统是唯一事实�
 | 对象 | 状态 | 分支 / Head | Base |
 |---|---|---|---|
 | main | 当前默认分支 | `b352080c44defda1576108cd7a5a3fcf7dc0571f` | — |
-| PR #18 | OPEN / Draft；Extension Host Restart 修复已提交，待独立复核 | `feat/vscode-ui-round` @ `bac5d499000fd38cb40484078756eb7ceeba8b0a` | `feat-unified-studio-suite` @ `66508db3fb66593b434ced0b548d8d4f9da83123` |
+| PR #18 | OPEN / Draft；两轮复核修复已提交，待整合复核最终确认 | `feat/vscode-ui-round` @ `1b65718273d471df885809b1319662a717cb0c3e` | `feat-unified-studio-suite` @ `66508db3fb66593b434ced0b548d8d4f9da83123` |
 | PR #21 | CLOSED / MERGED；P2/P3 整改已进入 #18 分支 | `feat/theme-remediation` @ `93e31b796c57d6634bc6cf42153e4d2d3df500c5` | `feat/vscode-ui-round` @ `ce41386c127ee5a307c9767b01764247dfed4ecd` |
 | PR #22 | OPEN / Draft；本检查点 | `docs/architecture-checkpoint-2026-12-09` @ `0c972ee` | `main` @ `b352080` |
 
@@ -313,3 +314,4 @@ VS Code 与 DSH 操作同一个真实项目目录。文件系统是唯一事实�
 | 2026-12-09 | 0.1.1 | 刷新 PR #21 整改状态：P2/P3 范围全部完成，记录 P3-02 浏览器祖先 origin 信任边界、独立复核的准确范围、最终 Head 与 CI；将 PR #18 Reload 恢复列为当前主要阻塞。 |
 | 2026-12-09 | 0.1.2 | 记录 PR #21 已合并到 PR #18 功能分支（merge commit `c14634d`）、#18 head 更新、CI VSIX 测试包的来源与 SHA-256；确认 PR #18 Reload 仍未解决且 main 未变。 |
 | 2026-12-09 | 0.1.3 | 记录 PR #18 Extension Host Restart 恢复的修复 head `bac5d49`、真实进程树/服务身份/失败关闭设计、GUI 与 CI 证据；移除“Reload blocker 未解决”旧结论，补充窗口关闭 reaper 与 DSH onboarding 的已知限制；PR #18 仍需独立复核后才能建议 Ready。 |
+| 2026-12-09 | 0.1.4 | 第二轮复核修复 `1b65718`：dead service→gone、foreign-port 清理、hostInfo 清理、无 secret/startOwnHost 失败关闭；CI `48240982285` PASS；final6 真实 GUI 身份恢复 + killRestart + stopRestored；更新 head/证据口径。 |
