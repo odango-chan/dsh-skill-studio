@@ -29,7 +29,7 @@ Package Explorer can be installed alone and remains useful in read-only mode. Sk
 | Generate `scripts/procedure.py` | No | Yes |
 | Arbitrary file CRUD in Explorer tree | No | No |
 
-Package Explorer itself never writes files, imports resources, runs network operations, changes declarations/lock, creates or removes snapshots, or generates source. A feature Extension contributes its own commands and context/title menu items using VS Code's native contribution points. Package Explorer's public API supplies read-only package context, resource/dependency providers and navigation only.
+Package Explorer itself never writes files, imports resources, runs network operations, changes declarations/lock, creates or removes snapshots, or generates source. A feature Extension contributes its own commands and context/title menu items using VS Code's native contribution points. Package Explorer's public API supplies read-only package context, dependency reads, supplemental resource providers and navigation only.
 
 ## Skill Package model
 
@@ -86,8 +86,8 @@ Import is business-specific. Package Explorer does not implement a generic Impor
 - Both entries invoke the same Skill Python Importer + Dependency Service workflow.
 - Importer selection, schema parsing, `$ref` closure, package validation and generated Python outputs belong to the Importer.
 - Dependency identity, exact revision, immutable snapshot, digest verification, Lock and lifecycle operations belong to the Dependency Service.
-- Package Explorer receives a read-only DependencyProvider and renders the returned metadata/resources.
-- Future YAML or other language extensions may contribute additional Importers and DependencyProviders through the same Package Explorer API. They must not patch Package Explorer internals.
+- Package Explorer reads the updated declarations/Lock/Snapshot metadata and refreshes its read-only view.
+- Future YAML or other language extensions may contribute additional Importers and supplemental ResourceProviders through the same Package Explorer API. They must not patch Package Explorer internals.
 
 ## Schema Dependency import
 
@@ -159,7 +159,7 @@ Package creation and ZIP import/export are feature actions, not Package Explorer
 - Package Explorer alone installs and provides read-only Skills / Dependencies browsing.
 - Package Explorer contains no Importer, Dependency mutation, file write or Python authoring operation.
 - Skill Python contributes Add Dependency / Import Schema in both title and Skill context menus without modifying Package Explorer source.
-- Skill Python registers DependencyProvider and resource providers through the public API.
+- Skill Python registers supplemental resource providers through the public API; Package Explorer reads the shared Dependency contract itself.
 - Dependency declarations + Lock resolve to exact immutable snapshots under the established `.skill-studio/dependencies/` area.
 - Refresh does not update Lock; Update Lock is explicit.
 - Missing, mismatched or corrupt locked snapshots fail closed; no latest-version substitution.
