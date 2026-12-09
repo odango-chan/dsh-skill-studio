@@ -210,8 +210,9 @@ This is a **conceptual layout**, not a requirement to create every directory. Em
 The package contract is intentionally small:
 
 - A package root contains one `SKILL.md`.
-- The leading YAML frontmatter provides `name` and `description`; these are the fields the current DSH Studio discovery code already reads.
+- The leading YAML frontmatter must provide both `name` and `description`; these are the fields the current DSH Studio discovery code already reads.
 - `name` is the stable kebab-case Skill name and must match the managed directory name, as specified by SR-002.
+- Missing, malformed or mismatched `name` / `description` makes the package INCOMPLETE. It remains visible for repair and is not silently renamed or omitted.
 - `references/`, `assets/`, `tests/` and `evals/` are optional and appear only when used.
 - Python source files are real Workspace files. Their exact names and locations are defined by the accepted Runtime/Skill contract, not guessed by Package Explorer.
 - A package may be incomplete while being authored. The Explorer keeps it visible and reports missing/invalid metadata rather than hiding it.
@@ -240,9 +241,14 @@ There is no semantic version field in the current accepted Skill metadata. For t
 
 Target managed root is `<workspace>/.agents/skills`, following SR-002 and the current overall architecture.
 
+Root resolution rules:
+- **Local mode:** use `.agents/skills` as the default managed root, with an explicit workspace setting only if the user intentionally chooses another root.
+- **DSH-managed mode:** obtain the exact Skill roots from Core's Workspace Bridge. They must match the Skill discovery roots configured for the bound DSH Profile/Session. Package Explorer must not write or shadow DSH Profile `customSkillDirs` or guess the root from the current directory.
+- If the Core bridge cannot identify the authoritative roots, DSH Skill discovery is unavailable; do not fall back to a local `.agents/skills` path.
+
 Discovery rules:
 1. Bind to exactly one selected Project/Workspace root. In multi-root VS Code, require explicit root selection.
-2. Scan only the configured/accepted Skill root; do not recursively search the entire Workspace.
+2. Scan only the explicitly supplied/accepted Skill root(s); do not recursively search the entire Workspace.
 3. Discover a Skill Package from a direct child containing `SKILL.md`. Do not classify arbitrary directories or a `.py` file as a Skill.
 4. Read only bounded frontmatter metadata for the initial inventory.
 5. Show incomplete packages with diagnostics; do not claim semantic validation.
@@ -262,6 +268,8 @@ The common Package Explorer layer understands:
 - incomplete/stale/truncated states.
 
 It does **not** parse Python AST, infer Node graphs, derive Capability bindings, validate Predicates, compile Procedures or execute Skills.
+
+The first Demo is **Python-first in its target authoring workflow**, but the common Explorer inventory remains format-neutral. It can discover, browse, import and export a Skill Package without knowing the Procedure entrypoint. Until an authoritative format discriminator and source layout are accepted, it must not label a package as Python-native based on a `.py` suffix, create a Python-specific template, or infer a Procedure path. The initial template may contain only the accepted minimal SKILL.md. Python-specific labels and checks are enabled only after the accepted Runtime/Skill contract provides their exact metadata.
 
 For Python-native:
 - use the accepted ca-runtime-next authoring contract and its official parser/metadata interface when one exists;
@@ -396,7 +404,7 @@ The extension does not own:
 - CA-SL/Runtime semantics;
 - a generic package registry or resolver.
 
-File rows open the real Workspace source in the normal VS Code editor. Package Explorer does not create its own editor pane. Any Source/Preview experience remains owned by the existing Studio/host integration; Package Explorer only requests native file navigation.
+File rows open the real Workspace source in the **central native VS Code editor** (for example through `vscode.open`). Do not force side-by-side opening, create a custom editor group, or add another pane. Markdown Preview remains an explicit native editor action; Package Explorer only requests file navigation.
 
 ### 6.3 Workspace Provider and Core Bridge
 
@@ -414,9 +422,18 @@ Package Explorer uses a narrow Workspace Provider abstraction:
 - route all list/read/write/rename/delete/stat/watch operations through the Core Bridge;
 - never access Core private modules or DSH internal Client Plugin stores.
 
-The bridge is a **proposed contract**, not a currently verified API. Minimum conceptual shape:
+The bridge is a **proposed contract**, not a currently verified API. The descriptor must identify the authoritative roots and workspace generation; the operation families must cover every action that Package Explorer offers.
 
 ```ts
+interface WorkspaceDescriptor {
+  readonly workspaceId: string;
+  readonly kind: "local" | "dsh-session";
+  readonly rootUri: Uri;
+  readonly generation: string;
+  readonly skillRoots: readonly Uri[];
+  readonly sessionId?: string; // opaque correlation identity; never a credential
+}
+
 interface StudioWorkspaceBridgeV1 {
   readonly apiVersion: 1;
   getActiveWorkspace(): Promise<WorkspaceDescriptor | null>;
@@ -424,23 +441,34 @@ interface StudioWorkspaceBridgeV1 {
   listDirectory(uri: Uri): Promise<VersionedDirectoryListing>;
   readFile(uri: Uri): Promise<VersionedBytes>;
   writeFile(uri: Uri, bytes: Uint8Array, expectedVersion: string): Promise<VersionedBytes>;
+  createDirectory(uri: Uri): Promise<void>;
+  rename(source: Uri, target: Uri, expectedSourceVersion: string, expectedTargetVersion?: string): Promise<void>;
+  delete(uri: Uri, expectedVersion: string): Promise<void>;
   stat(uri: Uri): Promise<WorkspaceStat>;
   watch(uri: Uri, listener: (change: WorkspaceChange) => void): Disposable;
+  beginPackageTransaction(targetRoot: Uri, expectedRootVersion: string): Promise<PackageTransaction>;
+  stagePackageFile(transaction: PackageTransaction, relativePath: string, bytes: Uint8Array): Promise<void>;
+  commitPackageTransaction(transaction: PackageTransaction): Promise<VersionedPackageRoot>;
+  rollbackPackageTransaction(transaction: PackageTransaction): Promise<void>;
+  recoverPackageTransactions(workspaceId: string): Promise<RecoveryResult>;
   getCapabilities(): WorkspaceCapabilities;
 }
 ```
 
-The actual API may use VS Code FileSystemProvider URIs or direct methods, but it must provide equivalent guarantees. Do not freeze these TypeScript names before the parent Core design confirms its API.
+The names and exact payloads are illustrative, not frozen. The contract must expose equivalent operation families if implemented through VS Code FileSystemProvider URIs or another transport.
 
 Required bridge properties:
-- stable Workspace ID and canonical root identity;
+- stable Workspace ID, canonical root identity, workspace generation and authoritative Skill roots;
 - explicit multi-root selection;
 - versioned reads/writes or equivalent conflict protection;
 - file change notifications;
 - path containment validation;
-- capability discovery for rename, transaction/staging, backup/restore and dirty-buffer coordination;
+- directory create/rename/delete operations with version guards;
+- capability discovery for binary I/O, staging, package publish/commit, rollback/recovery and dirty-buffer coordination;
 - cancellation and clear error semantics;
 - no credential or DSH token exposure to Package Explorer.
+
+At minimum, capabilities must distinguish ordinary file writes from recoverable whole-package replacement. If the bridge cannot stage, publish and recover a complete package transaction, Package Explorer disables replacement and supports only import into a new unused destination. A capability flag is not proof by itself: the provider implementation must pass fault-injection acceptance.
 
 If the Core bridge is missing, stale or incompatible, DSH-managed operations fail closed. Never silently use a local path with the same display name.
 
@@ -722,7 +750,31 @@ No changes to ca-runtime-next #16 are authorized by this document. If its accept
 
 ---
 
-## 12. Review checklist
+## 12. Source references for the audit
+
+Current SKILL Studio sources:
+- [Current DSH Bundle manifest](https://github.com/odango-chan/dsh-skill-studio/blob/main/packages/skill-studio/package.json)
+- [Current Workspace Skill discovery implementation](https://github.com/odango-chan/dsh-skill-studio/blob/main/packages/skill-studio/src/client/workspace.ts)
+- [Current SKILL.md frontmatter reader](https://github.com/odango-chan/dsh-skill-studio/blob/main/packages/skill-studio/src/shared/frontmatter.ts)
+- [SR-002 — Python Skill Workspace and Source-first editing](https://github.com/odango-chan/dsh-skill-studio/blob/main/docs/SR/SR-002-PythonSkill工作区与源码编辑.md)
+- [F07 — Package Lifecycle](https://github.com/odango-chan/dsh-skill-studio/blob/main/docs/FD/F07%20Package%20Lifecycle.md)
+- [SR-008 — Package import/export and examples](https://github.com/odango-chan/dsh-skill-studio/blob/main/docs/SR/SR-008-Package导入导出与示例.md)
+- [F04 — CA Mode Authoring System](https://github.com/odango-chan/dsh-skill-studio/blob/main/docs/FD/F04%20CA%20Mode%20Authoring%20System.md)
+- [Overall architecture](https://github.com/odango-chan/dsh-skill-studio/blob/main/docs/architecture/总体架构.md)
+- [Parent Issue #20](https://github.com/odango-chan/dsh-skill-studio/issues/20)
+- [Python-native Authoring PR #16](https://github.com/odango-chan/ca-runtime-next/pull/16)
+
+Historical Package Explorer evidence:
+- [Old C4 Package Overview](https://github.com/odango-chan/ca-skill-studio-demo/blob/main/docs/design/package-overview-c4.md)
+- [Old ADR-0004 — Package-first Workspace and Unified Package Explorer](https://github.com/odango-chan/ca-skill-studio-demo/blob/main/docs/decisions/0004-package-first-workspace.md)
+- [Old Dependency / Interface Package architecture](https://github.com/odango-chan/ca-skill-studio-demo/blob/main/docs/architecture/dependency-and-interface-package.md)
+- [PR #267 — immutable Interface Package import and read-only exports](https://github.com/odango-chan/ca-skill-studio-demo/pull/267)
+- [PR #277 — real Skill Packages and separate dependency snapshots](https://github.com/odango-chan/ca-skill-studio-demo/pull/277)
+- [PR #294 — confirmed failure-atomic Example replacement](https://github.com/odango-chan/ca-skill-studio-demo/pull/294)
+
+---
+
+## 13. Review checklist
 
 ### Independent design review
 - [ ] Skill Package, Dependency Package and Build Artifact are not conflated.
