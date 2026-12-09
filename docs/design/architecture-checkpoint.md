@@ -15,7 +15,7 @@
 - **目标 / 待验证**：方向已提出，但仍需结合最新代码、DSH 上游接口或实机验证。
 - **暂缓**：明确不在当前阶段实施。
 
-当本文与旧设计文档存在冲突时，不要机械地把旧文档当作当前决策，也不要未经审查直接批量改写旧文档。应在 PR #21、PR #18 收尾后，基于最新 main、分支关系和真实上游 API 做一次整体核对，再统一修订详细文档。
+当本文与旧设计文档存在冲突时，不要机械地把旧文档当作当前决策，也不要未经审查直接批量改写旧文档。PR #21 的主题整改范围现已完成，但仍受 stacked base 的 PR #18 功能阻塞影响；应先解决 PR #18，再基于最新 main、整条分支链和真实上游 API 做一次整体核对，最后统一修订详细文档。
 
 相关背景文档：
 - [总体架构](../architecture/总体架构.md)
@@ -211,29 +211,72 @@ VS Code 与 DSH 操作同一个真实项目目录。文件系统是唯一事实�
 
 ## 8. 当前推进顺序与阻塞
 
-### 8.1 顺序（当前已对齐）
+### 8.1 当前顺序（2026-12-09 刷新）
 
-1. **先完成 PR #21** 的主题整改收尾；不把整体架构重构或 TypeScript 迁移塞入主题 PR。
-2. **单独解决 PR #18** 的 Extension Host Reload 恢复问题；不得绕过或宣称已修复。
-3. 两者收尾后，重新检查最新 main、PR/分支关系、真实源码结构和 DSH 上游 API。
-4. 对照本文和实际实现，更新总体架构、TypeScript 基线、协议设计及 ADR。
-5. 再冻结详细架构、创建少量实施 Issues，并启动有行为等价测试保护的增量 TypeScript 迁移。
-6. 随后推进 IDE Bridge 和 CA 模式能力；Remote / Web / WSL 放在后续阶段。
+1. **PR #21 的主题整改范围已完成**：第一轮六条 P2、第二轮 P2-07/08/09 + P3-01、本轮 P3-02/P3-03 均有 PASS 记录。PR 仍保持 OPEN / Draft；未合并、未 APPROVE、未 Resolve 旧 Review Thread、未打 Tag。不要把“整改范围完成”误写成“整条分支链已具备合入条件”。
+2. **当前主要阻塞是 PR #18 的 Extension Host Reload 恢复问题**。必须独立设计和修复，不能绕过、不能把旧的假 PASS 当成通过，也不能因 GitHub 显示 mergeable 就认定功能验收完成。
+3. PR #18 修复后，对 PR #18 → PR #21 及其上游 stacked base 重新检查分支祖先、base/head、CI、真实 GUI 和集成策略；不得默认自动合并或自动转 Ready。
+4. 整条链的实际整合条件明确后，重新检查最新 main、真实源码结构和 DSH 上游 API。
+5. 对照本文和实际实现，更新总体架构、TypeScript 基线、协议设计及 ADR。
+6. 再冻结详细架构、创建少量实施 Issues，并启动有行为等价测试保护的增量 TypeScript 迁移。
+7. 随后推进 IDE Bridge 和 CA 模式能力；Remote / Web / WSL 放在后续阶段。
 
-### 8.2 仓库状态快照（2026-12-09，需后续刷新）
+### 8.2 PR #21 整改收尾记录（2026-12-09，已核验）
 
-以下是本记录创建前查询到的状态，只用于说明当时的分支关系，不代表未来状态：
+**范围结论：所有已列 P2 / P3 整改项均完成；PR 仍 OPEN / Draft。**
+
+| 项目 | 最终状态 |
+|---|---|
+| PR | [#21](https://github.com/odango-chan/dsh-skill-studio/pull/21) |
+| 最终 Head | `93e31b796c57d6634bc6cf42153e4d2d3df500c5` |
+| Base | `feat/vscode-ui-round` @ `ce41386c127ee5a307c9767b01764247dfed4ecd` |
+| GitHub 状态 | OPEN / Draft / mergeable=true / mergedAt=null |
+| 自动化 | [verify run 48215928686](https://github.com/odango-chan/dsh-skill-studio/actions/runs/48215928686) completed / success，headSha 与最终 Head 一致 |
+| 行为测试 | 124/124 unit；Web 10 passing；Desktop 8 passing；VSIX 32 files |
+| GUI 证据 | 本轮 54/54 + 保留证据 8/8 = 62/62；P3-02 nonce 步骤 13/13 |
+| GitHub 治理 | 复核以普通 Conversation comment 留痕，不是 APPROVE；未合并、未转 Ready、未 Resolve 旧 Thread、未打 Tag |
+
+#### P3-02：parent origin 信任边界
+
+最终方案以浏览器维护的 `location.ancestorOrigins[0]` 作为预期父窗口 origin，不再把发送方自述的 `payload.parentOrigin` 当作信任锚点：
+
+1. 必须来自真实父窗口（`event.source === window.parent`，且不是顶层窗口自投）。
+2. `event.origin` 必须匹配浏览器提供的祖先 origin。
+3. `payload.parentOrigin` 必须存在、非空并与祖先 origin 一致；它只是声明，不是信任来源。
+4. `ancestorOrigins` 不存在、读取失败、为空或 opaque `"null"` 时，以 `origin-unverifiable` fail-closed，不回退信任声明。
+5. 然后校验 nonce；managed 模式没有 nonce 时整体 fail-closed。
+6. apply / clear 共用同一 envelope 验证；拒绝不推进 revision、不安装或撤销 Token 层、不调用 disposer、不修改 presenter 属性。
+
+该方案依赖 Chromium 的 `ancestorOrigins` 能力；当前受管 Webview / iframe 场景已验证，其他宿主缺少该 API 时会安全拒绝，而不是降级为不安全信任。详细实现见 PR #21 的 [P3-02 代码复核](https://github.com/odango-chan/dsh-skill-studio/pull/21#issuecomment-7538482411)。
+
+#### 独立复核范围与证据口径
+
+- [独立代码/安全复核](https://github.com/odango-chan/dsh-skill-studio/pull/21#issuecomment-7538482411)：PASS，复核代码 Head `2a60f856ad1a68d6f709efe5914f61828666524d`。复核者没有重新运行真实 VS Code GUI，而是检查已存 GUI 证据与 harness，并另做 11/11 个独立行为探针；这一限制必须保留，不得表述为“复核者亲自重跑 GUI”。
+- [独立整合复核](https://github.com/odango-chan/dsh-skill-studio/pull/21#issuecomment-7538525388)：PASS，复核 PR 描述、CI、GUI JSON、VSIX 与治理数据的一致性；代码语义复核由上一条评论承担。
+- 两条独立复核均针对 `2a60f85`。最终 `93e31b7` 是 docs-only 的证据口径修订，无行为代码变化；最终 Head 已由 CI run `48215928686` 重新验证成功。
+- [最终 PR 描述](https://github.com/odango-chan/dsh-skill-studio/pull/21) 已刷新到最终 Head 和最新 CI / GUI / VSIX 数字；P3-03 PASS。
+- 审批卡片仍为 N/A：本次 read 场景没有触发审批，不宣称审批 UI 已验收。
+
+### 8.3 PR #18 当前阻塞（仍未解决）
+
+[PR #18](https://github.com/odango-chan/dsh-skill-studio/pull/18) 当前仍为 OPEN / Draft，Head `feat/vscode-ui-round` @ `ce41386c127ee5a307c9767b01764247dfed4ecd`，Base `feat-unified-studio-suite` @ `66508db3fb66593b434ced0b548d8d4f9da83123`。
+
+已知 Extension Host Reload 恢复问题：
+- 之前的“PASS”测试使用了 VS Code 1.149 中不存在的 `Developer: Reload Extension Host` 命令，实际上没有重启 Extension Host。
+- 使用正确的 `Developer: Restart Extension Host` 后，新 Host 无法恢复原 DSH 实例 / Session，出现 `process-gone` 并启动新实例。
+- 已定位的根因是实例记录保存了 `cmd.exe` launcher wrapper PID；Host 重启会终止 wrapper，而真正的 DSH Node server 子进程可能仍存活，导致新 Host 对 wrapper 的身份验证失败，旧 server 可能成为 orphan。
+- 修复方向是记录和验证真正的 DSH server 进程身份，或引入经过设计的独立 supervisor / detached lifecycle；必须重新做 Extension Host Reload、实例所有权和真实 GUI 验收。
+- PR #18 的 PR 描述明确将此项列为 release blocker。GitHub 的 `mergeable=true` 只表示合并元数据状态，不代表该功能阻塞已解除。
+
+### 8.4 当前分支快照（2026-12-09，后续需刷新）
 
 | 对象 | 状态 | 分支 / Head | Base |
 |---|---|---|---|
-| main | 当前默认分支 | b352080c44defda1576108cd7a5a3fcf7dc0571f | — |
-| PR #18 | OPEN / Draft | feat/vscode-ui-round @ ce41386c127ee5a307c9767b01764247dfed4ecd | feat-unified-studio-suite @ 66508db3fb66593b434ced0b548d8d4f9da83123 |
-| PR #21 | OPEN / Draft | feat/theme-remediation @ 5415fbb9e20b521956214cf7e7ad05608b424a68 | feat/vscode-ui-round @ ce41386c127ee5a307c9767b01764247dfed4ecd |
+| main | 当前默认分支 | `b352080c44defda1576108cd7a5a3fcf7dc0571f` | — |
+| PR #18 | OPEN / Draft；Reload blocker 未解决 | `feat/vscode-ui-round` @ `ce41386c127ee5a307c9767b01764247dfed4ecd` | `feat-unified-studio-suite` @ `66508db3fb66593b434ced0b548d8d4f9da83123` |
+| PR #21 | OPEN / Draft；P2/P3 整改范围完成 | `feat/theme-remediation` @ `93e31b796c57d6634bc6cf42153e4d2d3df500c5` | `feat/vscode-ui-round` @ `ce41386c127ee5a307c9767b01764247dfed4ecd` |
 
-已知后续检查项：
-- PR #21 的第二轮主题整改已有独立复核记录；parentOrigin 信任边界的 P3 收紧建议及 PR 描述刷新仍需按实际 Head 处理。
-- PR #18 的 Extension Host Reload 恢复问题仍作为独立阻塞保留。
-- 上述问题均不因本文创建而视为解决。
+**注意：** PR #21 的整改任务已经完成，但 PR #21 仍基于 PR #18 的分支。PR #18 的 Reload blocker 解决前，不把 PR #21 的局部 PASS 扩大解释为整个 stacked PR 链可发布或可合入。
 
 ## 9. 本文的更新规则
 
@@ -248,10 +291,11 @@ VS Code 与 DSH 操作同一个真实项目目录。文件系统是唯一事实�
 
 实现状态必须引用准确的 PR、Commit、CI 或 GUI 证据。设计完成不等于实现完成，单元测试通过不等于真实 GUI 验收。
 
-**下一次强制复核触发点：PR #21 主题整改收尾、PR #18 Reload 问题解决之后。** 届时重新检查仓库与上游，不直接把本草案当成最终冻结版本。
+**下一次强制复核触发点：PR #18 Extension Host Reload 恢复问题修复并完成独立复核之后。** 届时重新检查 PR #18 → PR #21 及其上游 stacked base、最新 main 和 DSH 上游，不直接把本草案当成最终冻结版本。
 
 ## 10. 修订记录
 
 | 日期 | 版本 | 修改 |
 |---|---|---|
 | 2026-12-09 | 0.1.0 | 建立跨会话架构决策检查点；统一 SKILL Studio、DSH、CA 模式、TypeScript、Workspace、IDE Bridge 与 ca-agent-next 的职责和后续顺序。 |
+| 2026-12-09 | 0.1.1 | 刷新 PR #21 整改状态：P2/P3 范围全部完成，记录 P3-02 浏览器祖先 origin 信任边界、独立复核的准确范围、最终 Head 与 CI；将 PR #18 Reload 恢复列为当前主要阻塞。 |
