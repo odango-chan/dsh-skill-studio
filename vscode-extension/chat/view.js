@@ -1306,6 +1306,21 @@ class DshChatView {
       this.log("dshChat.instance.stop.blocked", result);
       return result;
     }
+    if (target.cleanupOnly) {
+      this.registry.remove(target.record.instanceId);
+      await this.forgetLaunchUrl(target.record.instanceId);
+      const result = {
+        instanceId: target.record.instanceId,
+        pid: target.record.pid ?? null,
+        action: "cleanup",
+        status: "gone",
+        reason: "process-gone",
+        killed: false,
+        cleaned: true,
+      };
+      this.log("dshChat.instance.stop.cleanup-only", result);
+      return result;
+    }
     const result = await stopVerified(target.record, {
       probeProcess: probeWindowsProcess,
       removeRecord: (entry) => this.registry.remove(entry.instanceId),
@@ -1508,6 +1523,10 @@ class DshChatView {
         });
         return { reused: true, baseUrl: this.adapter.baseUrl, upstream: this.hostInfo.authority };
       }
+      // The cached upstream is unhealthy (or gone). Do not carry it into the
+      // restore/reuse decision below: a restored instance has no ChildProcess
+      // handle, so an exit may not have cleared it. Re-verify from the record.
+      this.hostInfo = null;
     }
 
     this.disposeAdapter();

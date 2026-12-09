@@ -2,7 +2,7 @@
 
 采集日期：2026-12-09
 环境：Windows 11 x64；VS Code Desktop `1.149.0`（commit `fd90a6deb0`）；DSH Desktop `0.2.2-rc.5`；Node `24.18.0` / DSH 内置 Node `24.21.0`；不使用 WSL。
-扩展：`odango-chan.skill-studio 0.4.0`。完整 Session/wrapper 生命周期证据来自 `skill-studio-0.4.0-lifecycle-final4.vsix`（独立复核前的候选构建）；两轮复核修复后的最终构建 `skill-studio-0.4.0-lifecycle-final6.vsix` 重新跑了身份恢复、dead-service 恢复、Stop 清理与全部自动化测试（`final6-root-check.json`、`unit-tests.txt`、`windows-process-tests.txt`）。final4 与 final6 共享同一生命周期实现；final6 增加的是复核后修正的 fail-closed 分支（token 传输失败/明确拒绝、dead service、foreign authority、adoption 串行化）。
+扩展：`odango-chan.skill-studio 0.4.0`。完整 Session/wrapper 生命周期证据来自 `skill-studio-0.4.0-lifecycle-final4.vsix`（独立复核前的候选构建）；两轮复核修复后的最终构建 `skill-studio-0.4.0-lifecycle-final7.vsix` 重新跑了身份恢复、dead-service 恢复、Stop 清理与全部自动化测试（`final7-root-check.json`、`unit-tests.txt`、`windows-process-tests.txt`）。final4 与 final7 共享同一生命周期实现；final7 增加的是复核后修正的 fail-closed 分支（token 传输失败/明确拒绝、dead service、foreign authority、adoption 串行化、hostInfo 失效）。
 驱动：[`vscode-extension/test/gui/acceptance.cjs`](../../../vscode-extension/test/gui/acceptance.cjs) 的 `chatOpen` / `agent` / `restartLifecycle` / `reloadHost` / `stopRestored` 步骤；所有命令通过真实 Command Palette 执行。
 
 ## 1. 根因（真实进程树）
@@ -59,17 +59,17 @@ Extension Host (node)
 
 `rerun-agent.json`：`BLUE_42`，`completed=true`；`08-real-agent-reply.png`、`conversation.txt`。
 
-### 3.5 独立复核修复后的最终构建（final6）
+### 3.5 两轮复核修复后的最终构建（final7）
 
-`final6-root-check.json` 是在 `skill-studio-0.4.0-lifecycle-final6.vsix`（含第二轮复核的 B3/M1/M3 修复）上重新执行的真实 GUI 检查：
+`final7-root-check.json` 是在 `skill-studio-0.4.0-lifecycle-final7.vsix`（含两轮复核的 B1/B2/B3/M1/M3 修复）上重新执行的真实 GUI 检查：
 
-- 记录/真实 listener：`instanceId=cbec7a942c9e3cc632ae5710`，service PID `29468`（`DeepSeek Harness.exe`），launcher PID `31884`（`cmd.exe`）；
+- 记录/真实 listener：`instanceId=4291248108175bf72526c51e`，service PID `31852`（`DeepSeek Harness.exe`），launcher PID `34348`（`cmd.exe`）；
 - 只杀 wrapper：`wrapperGone=true`，`serviceAlive=true`；
-- 真实 `Developer: Restart Extension Host` 后：同一 `instanceId`、同一 service PID `29468`、`state=running`，`sameInstance=true`；
-- 新的 Extension Host 输出目录 `output_logging_20261209T140254`，且该目录的日志同时包含 `dshChat.instance.restored`（reason `verified`）、`dshChat.instance.activation-adopted`、`dshChat.connect.ok`，证明是真实重启后的恢复，而不是记录未变；
-- final6 还重新通过了真实 GUI `killRestart`（服务死亡→新实例）与 `stopRestored`（Stop→清理→新实例）。
+- 真实 `Developer: Restart Extension Host` 后：同一 `instanceId`、同一 service PID `31852`、`state=running`，`sameInstance=true`；
+- 新的 Extension Host 输出目录 `output_logging_20261209T141958`，且该目录的日志同时包含 `dshChat.instance.restored`（reason `verified`）、`dshChat.instance.activation-adopted`、`dshChat.connect.ok`，证明是真实重启后的恢复，而不是记录未变；
+- final7 还重新通过了真实 GUI `killRestart`（服务死亡→新实例，`final7-killRestart.json`）与 `stopRestored`（Stop→清理→重开，`final7-stopRestored.json`）。
 
-final6 在隔离 profile 首次启动时，DSH 的“Select Workspace Directory”原生目录选择器返回 HTTP 502，导致无法在该全新 profile 上自动完成 DSH onboarding（与扩展无关）。因此完整 Session/对话连续性的 GUI 证据继续采用 final4 候选构建；final6 的 fail-closed 改动（dead service→gone、foreign authority 清理、adoption 串行化、hostInfo 清理）由 107 个 appearance 单测、14 个 transport 单测、6 个 Windows 真实进程树测试以及上述 final6 GUI 检查覆盖。
+final7 在隔离 profile 首次启动时，DSH 的“Select Workspace Directory”原生目录选择器返回 HTTP 502，导致无法在该全新 profile 上自动完成 DSH onboarding（与扩展无关）。因此完整 Session/对话连续性的 GUI 证据继续采用 final4 候选构建；final7 的 fail-closed 改动（dead service→gone、foreign authority 清理、adoption 串行化、hostInfo 清理、Stop foreign cleanup）由 107 个 appearance 单测、14 个 transport 单测、6 个 Windows 真实进程树测试以及上述 final7 GUI 检查覆盖。
 
 ## 4. 自动化测试
 
@@ -97,7 +97,12 @@ Windows 测试不是 mock PID：
 | `rerun-agent.json` | 真实对话 |
 | `rerun-restartLifecycle.json` | wrapper 消失 + 两次 Host restart，4/4 |
 | `rerun-reloadHost.json` | 正常 Host restart，2/2 |
-| `rerun-stopRestored.json` | 主动 Stop + 重开，2/2 |
+| `rerun-stopRestored.json` | 主动 Stop + 重开（final4），2/2 |
+| `final7-killRestart.json` | final7：服务死亡 → 新实例，1/1 |
+| `final7-stopRestored.json` | final7：Stop → 清理 → 重开，2/2 |
+| `final7-11-restarted.png` / `final7-15-stop-and-restart.png` | final7 对应 GUI 截图 |
+| `SKILL-Studio-final7-killstop.log` | final7 kill/stop 步骤所在的 Extension Host 日志 |
+| `final7-root-check.json` | final7：wrapper 消失 + Restart Extension Host，同一实例/PID，restored/adopted 事件 |
 | `process-tree-after-lifecycle.json` | 修复后真实 wrapper→service 树、listener owner |
 | `instance-record-after-lifecycle.json` | v2 记录：service/launcher/adapterPort/instanceDirectory |
 | `SKILL-Studio.log` | 扩展输出完整日志 |
@@ -110,11 +115,11 @@ Windows 测试不是 mock PID：
 
 ## 6. 交付物
 
-- 最终 VSIX：`skill-studio-0.4.0-lifecycle-final6.vsix`（32 files，119.28 KB）
-- SHA-256：`D4317A1B47A4B702C3281998350CCD0C211C5B459E8B57F7D37853F934B16273`
-- 源 Commit：本轮 B3/M1/M3 修复提交（`feat/vscode-ui-round`，见 PR #18 head / Actions run）
-- 安装：`code --install-extension skill-studio-0.4.0-lifecycle-final5.vsix`
-- CI：Actions run `48237829066`（`verify` PASS / `windows-process` PASS）
+- 最终 VSIX：`skill-studio-0.4.0-lifecycle-final7.vsix`（32 files，119.4 KB）
+- SHA-256：`8FD410B5694E1D6E323B241A2FDC41BE635C2BBC1729F2434923942CBA98B558`
+- 源 Commit：本轮 B3/M1/M3/Stop-foreign 修复提交（`feat/vscode-ui-round`，见 PR #18 head / Actions run）
+- 安装：`code --install-extension skill-studio-0.4.0-lifecycle-final7.vsix`
+- CI：Actions run `48240982285`（`verify` PASS / `windows-process` PASS；final7 代码提交后将由新 run 复核）
 
 ## 7. 已知边界
 

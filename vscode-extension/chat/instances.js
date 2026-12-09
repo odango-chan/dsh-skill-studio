@@ -627,13 +627,14 @@ async function stopVerified(record, options = {}) {
  *
  * @param {object} record
  * @param {{ probeProcess?: Function, probeListener?: Function, platform?: NodeJS.Platform }} [options]
- * @returns {Promise<{ record?: object, blocked?: string }>}
+ * @returns {Promise<{ record?: object, blocked?: string, cleanupOnly?: boolean }>}
  */
 async function resolveStopTarget(record, options = {}) {
   if (!record) return { blocked: "no-record" };
   const service = recordedService(record);
+  let identity = null;
   if (service) {
-    const identity = await probeRecordIdentity(
+    identity = await probeRecordIdentity(
       {
         ...record,
         pid: service.pid,
@@ -643,6 +644,8 @@ async function resolveStopTarget(record, options = {}) {
       options,
     );
     if (identity.status === PROCESS_IDENTITY.VERIFIED) return { record };
+  } else {
+    identity = await probeRecordIdentity(record, options);
   }
   const authority = await inspectAuthority(record, options);
   if (authority.status === "match") {
@@ -657,7 +660,15 @@ async function resolveStopTarget(record, options = {}) {
       },
     };
   }
-  if (authority.status === "foreign") return { blocked: "authority-foreign" };
+  if (authority.status === "foreign") {
+    // The recorded process is provably gone; the old port now belongs to an
+    // unrelated process. The record/token are meaningless and may be forgotten,
+    // but the foreign process itself must never be touched.
+    if (identity.status === PROCESS_IDENTITY.GONE || identity.status === PROCESS_IDENTITY.MISMATCH) {
+      return { record, cleanupOnly: true };
+    }
+    return { blocked: "authority-foreign" };
+  }
   if (authority.status === "unknown") return { blocked: "listener-unknown" };
   return { record };
 }

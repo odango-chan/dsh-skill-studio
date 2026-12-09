@@ -348,8 +348,8 @@ test("a foreign owner of the recorded authority is refused, never killed", async
       probeProcess: instances.probeWindowsProcess,
       probeListener: instances.probeWindowsListener,
     });
-    assert.equal(target.blocked, "authority-foreign");
-    assert.equal(target.record, undefined);
+    assert.equal(target.cleanupOnly, true);
+    assert.equal(target.record.instanceId, record.instanceId);
     assert.equal(alive(listener.pid), true);
   } finally {
     if (listener) killTree(listener.pid);

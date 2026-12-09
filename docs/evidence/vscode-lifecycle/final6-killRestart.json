@@ -1,0 +1,12 @@
+{
+  "command": "killRestart",
+  "startedAt": "2026-12-09T05:56:17.138Z",
+  "results": [
+    {
+      "check": "a killed instance is not silently re-adopted: the extension starts a new owned instance",
+      "expected": "the killed record is replaced by a new instance id and the frame is live",
+      "actual": "{\"killed\":{\"id\":\"0fb1f2098b0f034275df5564\",\"pid\":4776},\"newIds\":[\"f403a2d2d7a6938360391552\"],\"innerWidth\":474}",
+      "pass": true
+    }
+  ]
+}

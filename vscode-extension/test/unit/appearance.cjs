@@ -886,8 +886,12 @@ test("a stop target is refused for a foreign authority and resolved for our list
     probeListener: async () => ({ ...listener, commandLine: "node unrelated.js" }),
     platform: "win32",
   });
-  assert.equal(foreign.blocked, "authority-foreign");
-  assert.equal(foreign.record, undefined);
+  assert.equal(
+    foreign.cleanupOnly,
+    true,
+    "a proven-gone recorded process with a foreign port owner may forget its record, not kill the foreign process",
+  );
+  assert.equal(foreign.record.instanceId, "stop-target");
 
   const unknown = await instances.resolveStopTarget(record, {
     probeProcess: async () => null,
