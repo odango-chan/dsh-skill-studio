@@ -77,7 +77,7 @@ Package Explorer 单独安装时只有只读能力。Skill Python 安装后通�
 | 声明与 Lock | 否 | 负责 |
 | Refresh / Update Lock / Remove | 否 | 负责 |
 
-Importer 是业务相关插件点，首期由 Skill Python 实现。Dependency Service 的契约保持语言无关，首期实现也由 Skill Python 承载；Package Explorer 直接读取声明、Lock 和 Snapshot 的公共契约并只读展示结果，不依赖 Skill Python 提供 DependencyProvider。
+Importer 是业务相关插件点，首期由 Skill Python 实现。Dependency Service 的契约保持语言无关，首期实现也由 Skill Python 承载；Package Explorer 直接读取声明、Lock 和 Snapshot 的公共契约并只读展示结果，不依赖 Skill Python 提供依赖元数据 Provider。
 
 ### UI 入口
 
