@@ -3,7 +3,7 @@
   "bridgeState": {
     "strategy": "official-override-tokens",
     "applied": 88,
-    "revision": 28,
+    "revision": 24,
     "tokens": 88,
     "dropped": 0,
     "typography": {
@@ -52,27 +52,27 @@
   },
   "bodyBackground": "rgb(0, 0, 0)",
   "bodyColor": "rgb(255, 255, 255)",
-  "innerWidth": 290,
+  "innerWidth": 474,
   "innerHeight": 798,
-  "clientWidth": 290,
+  "clientWidth": 474,
   "clientHeight": 798,
-  "scrollWidth": 290,
+  "scrollWidth": 474,
   "scrollHeight": 798,
   "overflowX": false,
   "composer": {
-    "w": 248,
+    "w": 432,
     "h": 52,
-    "top": 432,
-    "bottom": 484
+    "top": 400,
+    "bottom": 452
   },
   "composerControl": {
     "kind": "composer",
-    "w": 248,
+    "w": 432,
     "h": 52,
-    "top": 432,
-    "bottom": 484
+    "top": 400,
+    "bottom": 452
   },
-  "session": "{\"sessionId\":\"session-b53cd203-f930-4ee0-a89f-7b71da6ebd8a\"}",
-  "timeOrigin": 1796730006171.2,
-  "transcriptTail": "Workspaces\nInto the Unknown\nPreview\nDefault workspace\nStandard mode\nDescribe what you want to build, / commands, @ files or sessions"
+  "session": "{\"sessionId\":\"session-b2ec3f74-be3a-4acd-b68c-306b590b33e1\"}",
+  "timeOrigin": 1796782633236.9,
+  "transcriptTail": "Workspaces\nInto the Unknown\nPreview\nDefault workspace\nStandard mode\nDescribe what you want to build, / commands, @ files or sessions\nDeepSeek V4.1 Flash\nDefault"
 }

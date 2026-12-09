@@ -1,11 +1,11 @@
 {
   "command": "diagnostics",
-  "startedAt": "2026-12-08T11:43:03.863Z",
+  "startedAt": "2026-12-09T02:19:08.724Z",
   "results": [
     {
       "check": "the DSH Chat diagnostics report exposes the live theme bridge (strategy/applied/ok, dropped/refused)",
       "expected": "a parsed diagnostics report with an official bridge strategy and applied >= 40 tokens",
-      "actual": "{\"reportAvailable\":true,\"themeSync\":{\"channel\":\"official-override-tokens\",\"applied\":88,\"revision\":47,\"dropped\":0,\"refused\":null,\"ok\":true},\"bridgeEventStrategy\":\"official-override-tokens\"}",
+      "actual": "{\"reportAvailable\":true,\"themeSync\":{\"channel\":\"official-override-tokens\",\"applied\":88,\"revision\":28,\"dropped\":0,\"refused\":null,\"ok\":true},\"bridgeEventStrategy\":\"official-override-tokens\"}",
       "pass": true
     },
     {

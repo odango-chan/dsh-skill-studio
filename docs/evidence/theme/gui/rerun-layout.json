@@ -1,11 +1,11 @@
 {
   "command": "layout",
-  "startedAt": "2026-12-08T10:35:21.321Z",
+  "startedAt": "2026-12-09T02:18:50.589Z",
   "results": [
     {
       "check": "the final layout keeps Explorer + editor + DSH Chat side by side, and the native Chat is not competing for space",
       "expected": "one auxiliary bar with the DSH Chat, a real editor beside it",
-      "actual": "{\"aux\":477,\"tabs\":[],\"editor\":\"rgba(0, 0, 0, 0)\"}",
+      "actual": "{\"aux\":477,\"tabs\":[],\"editor\":null}",
       "pass": true
     },
     {

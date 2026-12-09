@@ -1,6 +1,6 @@
 {
   "command": "nonce",
-  "startedAt": "2026-12-08T11:42:53.631Z",
+  "startedAt": "2026-12-09T02:19:17.229Z",
   "results": [
     {
       "check": "the live DSH frame reports a configured nonce delivered through index injection",
@@ -9,27 +9,69 @@
       "pass": true
     },
     {
+      "check": "the browser records the managed shell as the DSH frame's ancestor origin",
+      "expected": "location.ancestorOrigins[0] present, equal to the shell document's origin, and not the DSH frame origin",
+      "actual": "{\"hasAncestorOrigins\":true,\"ancestorOriginMatchesShell\":true,\"ancestorDiffersFromFrame\":true,\"ancestorOrigin\":\"vscode-webview://13st3151rpidlc5lrpdadj57f38n0f4ct2jdhh04ol3ov48s5u2d\",\"shellOrigin\":\"vscode-webview://13st3151rpidlc5lrpdadj57f38n0f4ct2jdhh04ol3ov48s5u2d\"}",
+      "pass": true
+    },
+    {
       "check": "a theme message WITHOUT the nonce is refused at runtime",
       "expected": "refused=nonce and neither the revision nor the applied layer changes",
-      "actual": "{\"refused\":\"nonce\",\"revision\":[43,43]}",
+      "actual": "{\"refused\":\"nonce\",\"revision\":[28,28]}",
+      "pass": true
+    },
+    {
+      "check": "an apply with the nonce but a MISSING declared parentOrigin is refused fail-closed",
+      "expected": "refused=origin and no revision/layer/presenter change",
+      "actual": "{\"refused\":\"origin\",\"revision\":[28,28]}",
+      "pass": true
+    },
+    {
+      "check": "an apply with the nonce but an EMPTY declared parentOrigin is refused fail-closed",
+      "expected": "refused=origin and no revision/layer/presenter change",
+      "actual": "{\"refused\":\"origin\",\"revision\":[28,28]}",
+      "pass": true
+    },
+    {
+      "check": "an apply with a WRONG declared parentOrigin is refused fail-closed",
+      "expected": "refused=origin and no revision/layer/presenter change",
+      "actual": "{\"refused\":\"origin\",\"applied\":[88,88]}",
+      "pass": true
+    },
+    {
+      "check": "a self-consistent forged origin is refused because the browser ancestor origin disagrees",
+      "expected": "refused=origin even though the declaration equals the synthetic event origin",
+      "actual": "{\"refused\":\"origin\",\"revision\":[28,28]}",
       "pass": true
     },
     {
       "check": "a theme-clear message WITHOUT the nonce is refused and the applied theme survives",
-      "expected": "refused=nonce, same applied token count and strategy, brand still applied",
+      "expected": "refused=nonce, same applied token count, strategy, brand and presenter attributes",
       "actual": "{\"refused\":\"nonce\",\"applied\":[88,88],\"strategy\":[\"official-override-tokens\",\"official-override-tokens\"]}",
       "pass": true
     },
     {
       "check": "a theme-clear message with the correct nonce but a foreign origin is refused",
       "expected": "refused=origin and the applied layer is untouched",
-      "actual": "{\"refused\":\"origin\",\"applied\":[88,88],\"strategy\":[\"official-override-tokens\",\"official-override-tokens\"]}",
+      "actual": "{\"refused\":\"origin\",\"applied\":[88,88]}",
       "pass": true
     },
     {
-      "check": "a theme-clear message with the correct nonce and origin retracts the override layer",
+      "check": "a theme-clear message with a spoofed browser origin is refused even when the declaration matches it",
+      "expected": "refused=origin and the applied layer is untouched",
+      "actual": "{\"refused\":\"origin\",\"brand\":[\"#087E72\",\"#087E72\"]}",
+      "pass": true
+    },
+    {
+      "check": "the refused messages left the presenter attributes and subject state untouched",
+      "expected": "revision/applied/strategy/brand/presenter identical before and after the negative probes",
+      "actual": "{\"before\":{\"revision\":28,\"applied\":88,\"strategy\":\"official-override-tokens\",\"brand\":\"#087E72\",\"presenter\":{\"dark\":false,\"source\":\"light\"}},\"afterNegatives\":{\"revision\":28,\"applied\":88,\"strategy\":\"official-override-tokens\",\"refused\":\"origin\",\"brand\":\"#087E72\",\"presenter\":{\"dark\":false,\"source\":\"light\"}}}",
+      "pass": true
+    },
+    {
+      "check": "a theme-clear message with the correct nonce and browser-anchored origin retracts the override layer",
       "expected": "strategy none, applied 0, and the brand token no longer equals the applied brand",
-      "actual": "{\"accepted\":{\"strategy\":\"none\",\"applied\":0,\"ok\":true,\"brand\":\"#0f1115\"},\"appliedBefore\":88,\"brandBefore\":\"#087E72\"}",
+      "actual": "{\"accepted\":{\"revision\":28,\"applied\":0,\"strategy\":\"none\",\"brand\":\"#0f1115\",\"presenter\":{\"dark\":false,\"source\":null}},\"appliedBefore\":88,\"brandBefore\":\"#087E72\"}",
       "pass": true
     },
     {

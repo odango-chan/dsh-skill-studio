@@ -1,6 +1,6 @@
 {
   "command": "panelGeometry",
-  "startedAt": "2026-12-08T10:26:56.022Z",
+  "startedAt": "2026-12-09T02:17:18.191Z",
   "results": [
     {
       "check": "the DSH frame fills the sidebar width at 300/400/600 px (the 40px default webview padding is reclaimed)",

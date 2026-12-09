@@ -1,6 +1,6 @@
 {
   "command": "fontToggle",
-  "startedAt": "2026-12-08T11:41:38.908Z",
+  "startedAt": "2026-12-09T02:17:53.002Z",
   "results": [
     {
       "check": "followFontSize on applies the VS Code editor size (clamped) to the DSH code role",

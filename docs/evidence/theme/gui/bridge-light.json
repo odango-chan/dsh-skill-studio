@@ -4,7 +4,7 @@
     "bridgeState": {
       "strategy": "official-override-tokens",
       "applied": 88,
-      "revision": 13,
+      "revision": 5,
       "tokens": 88,
       "dropped": 0,
       "typography": {
@@ -53,29 +53,29 @@
     },
     "bodyBackground": "rgb(255, 255, 255)",
     "bodyColor": "rgb(32, 49, 74)",
-    "innerWidth": 290,
+    "innerWidth": 474,
     "innerHeight": 798,
-    "clientWidth": 290,
+    "clientWidth": 474,
     "clientHeight": 798,
-    "scrollWidth": 290,
+    "scrollWidth": 474,
     "scrollHeight": 798,
     "overflowX": false,
     "composer": {
-      "w": 248,
+      "w": 432,
       "h": 52,
-      "top": 432,
-      "bottom": 484
+      "top": 400,
+      "bottom": 452
     },
     "composerControl": {
       "kind": "composer",
-      "w": 248,
+      "w": 432,
       "h": 52,
-      "top": 432,
-      "bottom": 484
+      "top": 400,
+      "bottom": 452
     },
-    "session": "{\"sessionId\":\"session-b53cd203-f930-4ee0-a89f-7b71da6ebd8a\"}",
-    "timeOrigin": 1796730006171.2,
-    "transcriptTail": "Workspaces\nInto the Unknown\nPreview\nDefault workspace\nStandard mode\nDescribe what you want to build, / commands, @ files or sessions"
+    "session": "{\"sessionId\":\"session-b2ec3f74-be3a-4acd-b68c-306b590b33e1\"}",
+    "timeOrigin": 1796782633236.9,
+    "transcriptTail": "Workspaces\nInto the Unknown\nPreview\nDefault workspace\nStandard mode\nDescribe what you want to build, / commands, @ files or sessions\nDeepSeek V4.1 Flash\nDefault"
   },
   "connect": {
     "event": "dshChat.connect.ok",
@@ -90,7 +90,7 @@
       "entryKind": "node",
       "hostKind": "desktop-node",
       "vscodeVersion": "1.149.0",
-      "updatedAt": "2026-12-08T11:40:06.166Z",
+      "updatedAt": "2026-12-09T02:17:13.233Z",
       "dshChatViewResolved": true,
       "dshChatRendered": true,
       "dshChatFrameLoaded": false,
@@ -112,17 +112,17 @@
         "supportedSeries": "0.2.2",
         "source": "probe"
       },
-      "dshInstanceId": "5a0fc625a382f90dbd4238ec",
-      "dshInstanceHome": "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\5a0fc625a382f90dbd4238ec\\home",
+      "dshInstanceId": "78486f146128e5331544887a",
+      "dshInstanceHome": "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\78486f146128e5331544887a\\home",
       "dshChatHostArgs": [
         "--profile",
         "skillstudio",
         "--from-default-profile",
         "web",
         "--patch",
-        "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\5a0fc625a382f90dbd4238ec\\companion\\cordis.patch.yml",
+        "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\78486f146128e5331544887a\\companion\\cordis.patch.yml",
         "--patch",
-        "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\5a0fc625a382f90dbd4238ec\\credentials.patch.yml",
+        "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\78486f146128e5331544887a\\credentials.patch.yml",
         "--patch",
         "C:\\Users\\z00587616\\.dsh\\profiles\\desktop\\cordis.patch.yml",
         "--host",
@@ -142,9 +142,9 @@
         "--from-default-profile",
         "web",
         "--patch",
-        "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\5a0fc625a382f90dbd4238ec\\companion\\cordis.patch.yml",
+        "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\78486f146128e5331544887a\\companion\\cordis.patch.yml",
         "--patch",
-        "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\5a0fc625a382f90dbd4238ec\\credentials.patch.yml",
+        "c:\\dsh-ui\\vscode-extension\\test\\gui\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\78486f146128e5331544887a\\credentials.patch.yml",
         "--patch",
         "C:\\Users\\z00587616\\.dsh\\profiles\\desktop\\cordis.patch.yml",
         "--host",
@@ -153,12 +153,12 @@
         "--port",
         "0"
       ],
-      "port": 57871,
-      "pid": 22796,
-      "upstream": "127.0.0.1:57871",
-      "instanceId": "5a0fc625a382f90dbd4238ec",
-      "adapterPort": 57878,
-      "elapsedMs": 5281,
+      "port": 59474,
+      "pid": 28140,
+      "upstream": "127.0.0.1:59474",
+      "instanceId": "78486f146128e5331544887a",
+      "adapterPort": 59478,
+      "elapsedMs": 7145,
       "ownsHost": true,
       "phase": "provider-registered"
     }

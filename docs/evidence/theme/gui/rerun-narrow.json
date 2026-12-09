@@ -1,6 +1,6 @@
 {
   "command": "narrow",
-  "startedAt": "2026-12-08T10:33:29.856Z",
+  "startedAt": "2026-12-09T02:18:33.602Z",
   "results": [
     {
       "check": "the DSH frame really reflows when the side bar is narrowed",

@@ -307,5 +307,5 @@
       "esbuild@0.25.12": true
     }
   },
-  "desktop": "[{\"Id\":4812,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":17572,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":21232,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":24100,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":28232,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":32096,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":39408,\"ProcessName\":\"DeepSeek Harness\"}]\r\n"
+  "desktop": "[{\"Id\":10876,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":11076,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":13344,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":19324,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":28216,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":28952,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":29180,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":29300,\"ProcessName\":\"DeepSeek Harness\"}]\r\n"
 }

@@ -1,6 +1,6 @@
 {
   "command": "preflight",
-  "startedAt": "2026-12-08T11:36:12.709Z",
+  "startedAt": "2026-12-09T02:16:53.608Z",
   "results": [
     {
       "check": "exactly one SKILL Studio extension is installed from one VSIX",
@@ -29,7 +29,7 @@
     {
       "check": "the user's own DSH Desktop is running before the extension starts anything",
       "expected": "a DSH Desktop process",
-      "actual": "[{\"Id\":4812,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":17572,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":21232,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":24100,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":28232,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":32096,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":39408,\"ProcessName",
+      "actual": "[{\"Id\":10876,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":11076,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":13344,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":19324,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":28216,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":28952,\"ProcessName\":\"DeepSeek Harness\"},{\"Id\":29180,\"ProcessNam",
       "pass": true
     }
   ]

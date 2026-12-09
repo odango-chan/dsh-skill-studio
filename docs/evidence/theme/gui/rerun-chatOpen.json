@@ -1,23 +1,23 @@
 {
   "command": "chatOpen",
-  "startedAt": "2026-12-08T10:26:37.070Z",
+  "startedAt": "2026-12-09T02:17:03.297Z",
   "results": [
     {
       "check": "the DSH Chat opens in the right Secondary Side Bar",
       "expected": "the auxiliary bar with a loopback DSH frame",
-      "actual": "{\"aux\":477,\"tabs\":[],\"loopbackTargets\":[\"http://127.0.0.1:53365/dsh-0efc66ab861ee1b5aadb1d7f/?__adapter=e117320197b450aa0e40e769d26\"]}",
+      "actual": "{\"aux\":477,\"tabs\":[],\"loopbackTargets\":[\"http://127.0.0.1:59478/dsh-b09799505fdb21dfe9130bef/?__adapter=3f14eb06ed3bc154aa1932e35db\"]}",
       "pass": true
     },
     {
       "check": "the real DSH client renders inside the frame",
       "expected": "a composer and a transcript",
-      "actual": "{\"innerWidth\":474,\"composer\":{\"w\":432,\"h\":52,\"top\":400,\"bottom\":452},\"tail\":\"Workspaces\\nInto the Unknown\\nPreview\\nDefault workspace\\nStandard mode\\nDescribe what you want to build, / commands, @ files or sessions\\nDeepSeek V4.1 Flash\\nDefault\"}",
+      "actual": "{\"innerWidth\":474,\"composer\":{\"w\":432,\"h\":52,\"top\":400,\"bottom\":452},\"tail\":\"Workspaces\\nInto the Unknown\\nPreview\\nChoose workspace\\nStandard mode\\nChoose a workspace to start\"}",
       "pass": true
     },
     {
       "check": "the managed instance is bound to the VS Code workspace",
       "expected": "a persisted instance record whose workspaceFolders contains the acceptance workspace",
-      "actual": "{\"workspaceUri\":\"file:///c:/dsh-ui/vscode-extension/test/gui/workspace\",\"instance\":{\"instanceId\":\"1c48c5e122a96886bc1f8cef\",\"state\":\"running\",\"workspaceFolders\":[\"file:///c%3A/dsh-ui/vscode-extension/test/gui/workspace\"]}}",
+      "actual": "{\"workspaceUri\":\"file:///c:/dsh-ui/vscode-extension/test/gui/workspace\",\"instance\":{\"instanceId\":\"78486f146128e5331544887a\",\"state\":\"running\",\"workspaceFolders\":[\"file:///c%3A/dsh-ui/vscode-extension/test/gui/workspace\"]}}",
       "pass": true
     }
   ]

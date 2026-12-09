@@ -1,14 +1,14 @@
-# 0.4.0 主题体系整改报告（DSH Chat）· 两轮评审整改
+# 0.4.0 主题体系整改报告（DSH Chat）· 三轮评审整改
 
 - 基线：`feat/vscode-ui-round` @ `ce41386`（PR #18 / 0.4.0 UI 收敛）
 - 分支：`feat/theme-remediation`；Draft PR #21（base `feat/vscode-ui-round`，保持 OPEN / Draft）
-- 评审基线：第一轮 Head `9f47fc09291a1ee13aa07af74c32415ff5f815fb`（六条 P2）；第二轮 Head `08f6575cf4dabcab96434e00ded6a2cfa8974f48`（P2-07/08/09 + P3-01）
-- 日期：2026-12-08
+- 评审基线：第一轮 Head `9f47fc09291a1ee13aa07af74c32415ff5f815fb`（六条 P2）；第二轮 Head `08f6575cf4dabcab96434e00ded6a2cfa8974f48`（P2-07/08/09 + P3-01）；第三轮 Head `5415fbb9e20b521956214cf7e7ad05608b424a68`（P3 复核）→ 本轮 P3-02/P3-03 收尾提交
+- 日期：2026-12-08（前两轮）；2026-12-09（P3 收尾）
 - 关联：Issue #19（DSH Theme 独立化方向，仅记录边界，本轮不做产品化拆分）
 
 ## 1. 结论先行
 
-两轮共十条行内评审意见**全部按实现修复**，没有用「只改测试」或「只改文档」的方式绕过：
+三轮共十二条行内评审/复核意见**全部按实现修复**，没有用「只改测试」或「只改文档」的方式绕过：
 
 | 项目 | 结果 | 关键证据 |
 |---|---|---|
@@ -18,14 +18,17 @@
 | P2-04 extraTokens 不得覆盖 HC | **PASS** | 单测 3 条 + shell/contract 双向 parity + 设计文档统一优先级 |
 | P2-05 工具卡片 GUI 假阳性 | **PASS** | 真实 `[data-chat-call-id]`/`[data-tool=read][data-state=ok]` + 仅存在于文件中的 sentinel + 截图；第二轮进一步收紧 |
 | P2-06 nonce 实际未启用 | **PASS** | 官方 `webserver/index-inject` 通道；GUI `nonceConfigured=true`/`nonceSource=index-inject`；无 nonce 消息被拒绝 |
-| P2-07 clear 绕过 nonce 校验 | **PASS** | 统一 `validateEnvelope`（source/origin/nonce）在 apply 与 clear 前共用；managed 无 nonce fail-closed；GUI clear 无 nonce/错误 origin 被拒绝且主题不变 |
+| P2-07 clear 绕过 nonce 校验 | **PASS** | 统一 `validateEnvelope` 在 apply 与 clear 前共用；managed 无 nonce fail-closed；GUI clear 无 nonce/错误 origin 被拒绝且主题不变 |
 | P2-08 nonce 生成非 CSPRNG | **PASS** | `diagnostics.js` 改用 `crypto.getRandomValues`（32 字节 hex）；单测断言 `Math.random` 零调用、无 CSPRNG fail-closed、多次不重复 |
 | P2-09 工具卡片验收仍有 false positive | **PASS** | 纯判定模块 `test/gui/tool-evidence.cjs`：只认同一条 `read/ok` 行的结果 sentinel；10 条负向/正向单测；GUI 重新运行 PASS |
 | P3-01 Theme Application 文档矛盾 | **PASS** | 设计文档区分「颜色主题 = 官方 overrideTokens」与「字体/presenter 受限例外」，README 与 shell 注释同步 |
+| P3-02 parentOrigin 信任边界 | **PASS** | 浏览器 `location.ancestorOrigins[0]` 锚点 + 声明必须匹配；缺失/空/错误/自洽伪造均 fail-closed；单测 +8、GUI `nonce` 13/13（真实 Chromium 事实） |
+| P3-03 PR #21 描述刷新 | **PASS** | 按本轮真实 Head、CI、GUI、VSIX SHA 重写 PR 正文，删除第一轮旧 Head/旧统计 |
 
-- 自动化：**116/116**（appearance 93 + transport 13 + tool-evidence 10）；`test:web` 10 passing；`test:desktop` 8 passing；build/check PASS；VSIX 32 files / 113.81 KB。
-- 真实 GUI：本轮复跑 **32/32** 断言 PASS（VS Code 1.149.0 + DSH 0.2.2-rc.5，全新隔离 profile，VSIX SHA-256 `58839BDB2E0B9B25B6837F0E2DB844374E09211DC4F3FAA864B97F46AD1AFFB3`）；上一轮其余 20 条证据保留，合计 52/52。
-- **独立复核状态**：本轮只负责实施整改与提供证据，不自行宣布独立复核通过；不提交 GitHub APPROVE，PR #21 保持 OPEN / Draft。
+- 自动化：**124/124**（appearance 101 + transport 13 + tool-evidence 10）；`test:web` 10 passing；`test:desktop` 8 passing；build/check PASS；VSIX 32 files / 114.74 KB。
+- 真实 GUI：本轮复跑 **54/54** 断言 PASS（16 个步骤，VS Code 1.149.0 + DSH 0.2.2-rc.5，全新隔离 profile，VSIX SHA-256 `C0E1C2D0E815DFED8F4B6A9B05A8D887EB0F29C7F824467A3AD5090DFE43626D`）；未重跑的 4 个步骤保留 8/8 证据。
+- **独立复核状态**：实现者不自行宣布复核通过；本轮由独立上下文复核者对新 Head 做代码复核与整合复核，结论记录在 PR #21 Conversation。不提交 GitHub APPROVE，PR #21 保持 OPEN / Draft。
+- **继承阻塞**：PR #18 的 Extension Host Reload 恢复问题仍未解决，整个 stacked PR 链不因 PR #21 改动而具备合入条件。
 
 ## 2. 第一轮六条 P2 整改明细
 
@@ -231,6 +234,56 @@ PASS；sentinel 属于兄弟 read 行 → FAIL；ok read 行含 sentinel 但另�
   与 `chat/shell.js` 的同类「无 DOM/CSS」表述收窄到颜色路径。
 - 未改写架构/优先级，未新增规则。
 
+### 3.5 P3-02：parentOrigin 信任边界（第三轮 P3 收尾）
+
+**问题**：`parentOrigin` 是消息 payload 中由发送方提供的字段。原先 listener 只在它存在且非空时
+把它与 `event.origin` 比较，缺失/空值直接跳过；即使比较，也只是自述值与浏览器对同一发送者的
+记录一致，一个有意的伪造者可以把两者填成同一个值。P3 要求先调查真实加载链，再决定最小正确方案。
+
+**调查（真实架构，不是形式推断）**：
+- shell 是 VS Code Webview 文档（`vscode-webview://<webview-id>`），DSH 是它用 `<iframe>` 嵌入的
+  **loopback** 页面（`http://127.0.0.1:<port>/`），两者跨 origin。
+- `event.source` / `event.origin` 由浏览器赋值；`event.source === window.parent` 是真实父窗口身份，
+  `event.origin` 只是“实际发送者 origin”，不是预期值。
+- extension host 无法预先得知 Webview 随机生成的 origin（`webview.cspSource` 只是 CSP source，
+  没有 API 返回文档 origin）。
+- 浏览器提供了唯一可预先确定、消息无法覆盖的预期值：`location.ancestorOrigins[0]`（页面加载时
+  由浏览器根据祖先浏览上下文确定）。
+- 受管 DSH Chat 只存在于 VS Code Desktop 的 Chromium/Electron Webview（Web 扩展宿主注册的是
+  unavailable 命令），所以该 API 在真实场景可用。
+
+**最终方案（fail-closed，apply 与 clear 完全共用）**：
+- `event.source === window.parent` 且 `window.parent !== window`；
+- `trustedParentOrigin()` 读取 `location.ancestorOrigins[0]`；API 缺失或值为 opaque `"null"` 时
+  拒绝 `origin-unverifiable`，**不**退回“相信声明”或“只比较 event.origin”；
+- `event.origin` 必须等于该祖先 origin；
+- payload `parentOrigin` 必须存在、非空、且等于该祖先 origin（缺失/空/错误 → `origin`）；
+- `validateEnvelope(data, expectedNonce, expectedParentOrigin)` 对 apply 与 clear 共用以上 origin
+  门与 nonce；managed 模式无 nonce 整体 fail-closed；
+- 所有拒绝统一走 `refuse()`：不推进 revision、不安装/替换/撤销 Token 层、不写 presenter 属性、
+  不调用 disposer、不回显被拒绝值，只回一条拒绝诊断；
+- origin 锚点是纵深防御，nonce 仍是主认证；没有把 `parentOrigin` 升级为可信来源，也没有为了
+  “形式上必填”增加重复校验——用浏览器维护的真实锚点替换了原先的自述比较。
+
+**实现**：
+- `dsh-companion/client.template.js`：新增 `trustedParentOrigin()`；`validateEnvelope` 增加
+  expected-parent-origin 参数与固定校验顺序；listener 先用浏览器祖先 origin 校验 `event.origin`；
+- `dsh-companion/client.js`：由模板 + contract 重新生成；
+- `chat/shell.js`：注释明确 `parentOrigin` 是声明而非信任来源；
+- `scripts/check-manifest.mjs`：要求 `trustedParentOrigin`/`origin-unverifiable`/`ancestorOrigins`
+  标记，并校验 listener 中先解析祖先 origin、再 `validateEnvelope`、最后才 dispatch；
+- `test/unit/appearance.cjs`（+8 条）：正常匹配、错误/缺失/空声明、自洽伪造、无 API、
+  opaque `"null"`、apply/clear 共用；每条拒绝断言 revision/Token 层/presenter/disposer/payload 不变；
+- `test/gui/acceptance.cjs`：`nonce` 步骤扩展为 13 条，真实读取 `location.ancestorOrigins[0]`
+  并与 shell origin 对比，派发真实 `MessageEvent` 覆盖 apply/clear 的缺失/空/错误/伪造 origin。
+
+**真实 GUI（`gui/nonce.json` + `rerun-nonce.json`，13/13）**：`location.ancestorOrigins[0]` 为
+`vscode-webview://13st3151…`，与 shell `location.origin` 一致、且不等于 DSH frame 自身 origin；
+apply 缺失/空/错误 `parentOrigin` 与自洽伪造 event origin 均 `refused="origin"`，无 nonce
+`refused="nonce"`；clear 同理；拒绝期间 revision=28、applied=88、strategy、brand、presenter
+属性全部不变；正确 nonce + 浏览器祖先 origin 的 clear 才 `strategy="none"`、`applied=0`；
+随后真实 shell push 恢复 `ok=true, applied=88`。
+
 ## 4. 本轮修改文件
 
 | 文件 | 变更 |
@@ -256,9 +309,16 @@ PASS；sentinel 属于兄弟 read 行 → FAIL；ok read 行含 sentinel 但另�
 | `docs/design/02-dsh-theme-productization.md` | 字体生命周期、HC fallback、extraTokens/HC 优先级、nonce 真实通道；第二轮：颜色应用与字体/presenter 受限例外分离 |
 | `vscode-extension/README.md` | 第二轮：颜色应用范围与字体/presenter 例外表述同步 |
 | `docs/design/03-theme-token-mapping.md` | 统一优先级、修正「由契约生成」的不准确表述 |
-| `docs/evidence/theme/*` | 新 GUI 证据、本报告、README |
+| `vscode-extension/dsh-companion/client.template.js` | 第三轮 P3-02：`trustedParentOrigin()`（浏览器 `location.ancestorOrigins[0]` 锚点）、`validateEnvelope` 增加 expected-parent-origin、listener 先校验 event origin 再 envelope |
+| `vscode-extension/dsh-companion/client.js` | 第三轮：重新生成 |
+| `vscode-extension/chat/shell.js` | 第三轮：注释明确 `parentOrigin` 是声明而非信任来源（apply/clear 两处） |
+| `vscode-extension/scripts/check-manifest.mjs` | 第三轮：要求 `trustedParentOrigin`/`origin-unverifiable`/`ancestorOrigins`，并校验 listener 校验顺序 |
+| `vscode-extension/test/unit/appearance.cjs` | 第三轮 +8 条：正常匹配、错误/缺失/空声明、自洽伪造、无 API、opaque `"null"`、apply/clear 共用；拒绝不变量（revision/Token 层/presenter/disposer/payload） |
+| `vscode-extension/test/gui/acceptance.cjs` | 第三轮：`nonce` 步骤扩展为 13 条，真实读取 `ancestorOrigins` 并对比 shell origin，覆盖 apply/clear 缺失/空/错误/伪造 origin；launch 清理强制终止遗留的 Electron 单实例锁 |
+| `docs/design/02-dsh-theme-productization.md` | 第三轮：新增 §4.3 parent origin 信任边界（三类 origin + 声明字段 + nonce 的信任表与最终方案） |
+| `docs/evidence/theme/*` | 本轮 GUI 证据、本报告、README |
 
-未改：DSH 上游源码、用户全局 DSH Profile/插件、payload 1.0 字段与安全边界、实例隔离/`--patch` 加载、PR #18 的布局工作。
+未改：DSH 上游源码、用户全局 DSH Profile/插件、payload 1.0 字段、实例隔离/`--patch` 加载、PR #18 的布局工作。envelope 安全边界按 P3-02 收紧（见 §3.5），不属于放宽或重写已复核实现。
 
 ## 5. 自动化测试结果
 
@@ -267,39 +327,48 @@ PASS；sentinel 属于兄弟 read 行 → FAIL；ok read 行含 sentinel 但另�
 ```
 node test/unit/all.cjs
   13/13 transport tests passed
-  93/93 appearance tests passed
+  101/101 appearance tests passed       # 本轮 +8（P3-02）
   10/10 tool-evidence tests passed
-  3/3 suites passed                       # 116/116
+  3/3 suites passed                     # 124/124
 
 npm run build          # node / web bundles
 npm run check          # 生成物 parity + manifest checks passed
 npm run test:web       # 10 passing
 npm run test:desktop   # 8 passing（Electron extension host, VS Code 1.149.0）
-npm run package:vsix   # 32 files, 113.81 KB
+npm run package:vsix   # 32 files, 114.74 KB
 ```
 
-断言只增不减：appearance 从 62 → 85 → 93 条；新增工具卡片判定套件 10 条；新增测试全部是行为
+断言只增不减：appearance 从 62 → 85 → 93 → 101 条；新增工具卡片判定套件 10 条；新增测试全部是行为
 断言（在 VM 中执行真实 `client.js`、patch 平台 CSPRNG、执行纯判定函数），不是放宽旧断言。
+P3-02 的 8 条测试读取真实 `client.js` 在 VM 中的 listener，并逐条断言拒绝不变量。
+
+本轮 CI（最终 Head 的 GitHub Actions `verify`）以 PR #21 正文链接为准；本报告随最终 Head 提交，
+不在仓库内固化一个会随后续提交失效的 run id。
 
 ## 6. 真实 GUI 验收
 
-环境与复现见 `docs/evidence/theme/README.md`。本轮在全新隔离 profile 复跑 **32/32** 断言 PASS；
-上一轮其余 20 条证据保留（合计 52/52）：
+环境与复现见 `docs/evidence/theme/README.md`。本轮在全新隔离 profile + 本轮 VSIX 复跑 **54/54**
+断言 PASS（16 个步骤）；未重跑的 4 个步骤保留 8/8 证据（合计 62/62）：
 
 | 步骤 | 结果 | 关键实测 |
 |---|---|---|
-| preflight | 5/5 | 一个 0.4.0 VSIX（本轮 SHA-256 `58839…FFB3`）；两主题+图标+companion；用户 DSH Desktop 未受影响 |
+| preflight | 5/5 | 一个 0.4.0 VSIX（本轮 SHA-256 `C0E1C2D0…3626D`）；两主题+图标+companion；用户 DSH Desktop 未受影响 |
 | themeLight | 1/1 | workbench `rgb(255,255,255)` |
-| bridge | 6/6 | `official-override-tokens`、`applied=88`、`nonceConfigured=true`、`nonceSource=index-inject` |
+| chatOpen | 3/3 | 右侧栏 loopback DSH frame、composer/transcript、workspace 绑定实例 |
+| bridge | 6/6 | `official-override-tokens`、`applied=88`、`nonceConfigured=true`、`nonceSource=index-inject`、无凭据泄露 |
+| panelGeometry | 4/4 | 300/400/600px 宽度损失 2px、无 header/状态条、iframe 填满视口 |
+| themeDark | 2/2 | Dark 品牌 `#2FB39C`、画布 `#15171b`、同一文档 |
 | fontSize | 2/2 | code 16px（clamp）、text 13px、不重载 |
 | fontToggle | 5/5 | 关闭 → 14px/11px；再开 → 13px/16px；terminal 恒 13px；幂等 |
 | highContrast | 1/1 | 纯黑/白字/对比边框 |
 | themeHighContrast | 1/1 | 品牌不强制（`#000000`）、focus `#f38518` |
 | themeSwitch | 1/1 | 同一文档 Light→Dark，品牌 `#087E72`→`#2FB39C` |
 | themeToolCard | 1/1 | `matchedCallId` 为同一条 `read/ok` 行；`rejectedReadStates=[]`；文件内 sentinel |
-| nonce（apply + clear） | 6/6 | apply/clear 无 nonce 均被拒绝；clear 错误 origin 被拒绝且主题不变；正确 nonce 的 clear 撤层；真实 shell push 恢复 |
+| narrow | 3/3 | 300/400/600px 重排、无横向溢出、composer 可用 |
+| layout | 3/3 | Explorer + editor + DSH Chat 并存、palette 可重开、无扩展 title action |
 | diagnostics | 3/3 | `applied=88`、`nonceConfigured=true`、无 unknown theme-state |
-| chatOpen / panelGeometry / themeDark / themeComposer / themeConversation / themeMenu / themeOtherLight / narrow / layout | 20/20 | 上一轮证据保留（文件未改动） |
+| nonce（browser-anchored origin + apply/clear envelope） | 13/13 | 真实 `location.ancestorOrigins[0]`=`vscode-webview://13st3151…` 且等于 shell origin、不同于 DSH frame origin；apply/clear 缺失/空/错误/自洽伪造 origin 全部 `refused="origin"`，无 nonce 全部 `refused="nonce"`；拒绝期间 revision/applied/strategy/brand/presenter 不变；正确组合撤层；真实 shell push 恢复 |
+| themeComposer / themeConversation / themeMenu / themeOtherLight | 8/8 | 上一轮证据保留（本轮未重跑，文件保留） |
 
 ## 7. Theme Diagnostics（节选）
 
@@ -329,18 +398,19 @@ High Contrast 运行期间 bridge 事件记录 `highContrast:true` 且 `hcFallba
 
 | 问题 | 状态 | 说明 |
 |---|---|---|
-| 独立复核（外部评审者） | **待外部完成** | 本轮只实施整改并提交证据，不自行宣布独立复核通过，也不提交 GitHub APPROVE；PR #21 保持 OPEN / Draft，交由外部评审者对新 Head 复核。 |
-| 审批卡片真实触发 | 未触发 | 本场景 read 未要求审批；审批 DOM 分支已实现但本报告不宣称其已验证。 |
+| 独立复核（外部评审者） | **待外部完成** | 实现者不自行宣布复核通过；本轮由独立上下文复核者对新 Head 做代码复核与独立整合复核，结论记录在 PR #21 Conversation。不提交 GitHub APPROVE；PR #21 保持 OPEN / Draft，交由外部评审者对新 Head 复核。 |
+| 审批卡片真实触发 | 未触发 | 本场景 read 未要求审批；审批 DOM 分支已实现但本报告不宣称其已验证（审批卡片证据 N/A）。 |
 | DSH `hero.headline` 文案 | 上游限制 | Theme API 不覆盖文案，需上游或独立 locale 插件。 |
 | 独立安装/独立版本/发布 | 本轮范围外 | 仍随扩展 0.4.0 通过 `--patch` 部署；不做产品化拆分。 |
-| PR #18 extension-host reload 恢复 | 基础分支独立阻塞 | 属于 stacked base 的独立问题，本轮不处理、不绕过、不宣称已解决。 |
-| GitHub Actions `verify` | 推送后确认 | 本地等价命令全部通过；最终远端证据以 PR #21 的 `verify` workflow 为准。 |
+| **PR #18 extension-host reload 恢复** | **基础分支独立阻塞** | 属于 stacked base `feat/vscode-ui-round` 的独立问题；本轮不修改 PR #18、不绕过、不宣称已解决。该阻塞未解决前，整个 stacked PR 链（含 PR #21）不具备合入条件。 |
+| GitHub Actions `verify` | 推送后确认 | 本地等价命令（unit/check/test:web/test:desktop/build/VSIX）全部通过；最终远端证据以最终 Head 的 `verify` workflow 为准，链接记录在 PR #21 正文。 |
 
 ## 9. 自审要点
 
 - 没有「只修测试」：每条意见都有实现改动 + 行为测试 +（适用时）真实 GUI 证据。
-- 没有降低断言：appearance 62 → 85 → 93 条，新增 tool-evidence 10 条；GUI 本轮 32/32 + 保留 20/20。
+- 没有降低断言：appearance 62 → 85 → 93 → 101 条，新增 tool-evidence 10 条；GUI 本轮 54/54 + 保留 8/8。
 - 单一真源未变：`contract.cjs` 仍是唯一 Theme Contract；`theme/dsh-theme-contract.cjs` 与 `client.js` 由 `build-theme.mjs --check` 校验；shell 与 contract 输出有 parity 测试。
-- payload 1.0、字段/颜色/allow-list 校验未放宽；消息 envelope（source/origin/nonce）升级为 apply/clear 共用且 managed 无 nonce fail-closed，nonce 生成改为 CSPRNG。
+- payload 1.0、字段/颜色/allow-list 校验未放宽；消息 envelope 的 origin 门按 P3-02 收紧为“浏览器祖先 origin + 声明必须匹配 + nonce”，apply/clear 共用且 managed 无 nonce fail-closed。
+- P3-02 没有把 `parentOrigin` 当成可信来源，也没有引入与真实架构不符的“预置 origin 常量”；平台提供的 `location.ancestorOrigins[0]` 是唯一可信锚点，缺失时 fail-closed。
 - 工具卡片判定改为纯函数单点真源，路径/label/其他工具行/error/stopped 均不可能 PASS。
-- 未修改 PR #18 的布局工作、未改 Base、未合并、未发 Tag/包。
+- 未修改 PR #18 的布局工作、未改 Base、未合并、未发 Tag/包；未 Resolve 旧 Review Thread、未提交 APPROVE。

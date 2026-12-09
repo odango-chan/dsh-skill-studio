@@ -2,7 +2,7 @@
   "bridgeState": {
     "strategy": "official-override-tokens",
     "applied": 88,
-    "revision": 43,
+    "revision": 28,
     "tokens": 88,
     "dropped": 0,
     "typography": {
@@ -27,41 +27,135 @@
     "ok": true,
     "error": null
   },
+  "shellOrigin": "vscode-webview://13st3151rpidlc5lrpdadj57f38n0f4ct2jdhh04ol3ov48s5u2d",
   "probe": {
+    "ancestorOrigin": "vscode-webview://13st3151rpidlc5lrpdadj57f38n0f4ct2jdhh04ol3ov48s5u2d",
+    "dshFrameOrigin": "http://127.0.0.1:59478",
+    "hasAncestorOrigins": true,
     "before": {
-      "revision": 43,
+      "revision": 28,
       "applied": 88,
       "strategy": "official-override-tokens",
-      "brand": "#087E72"
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
     },
-    "applyRefused": {
-      "refused": "nonce",
-      "revision": 43,
-      "applied": 88,
-      "strategy": "official-override-tokens"
-    },
-    "clearRefusedMissing": {
-      "refused": "nonce",
+    "applyRefusedNonce": {
+      "revision": 28,
       "applied": 88,
       "strategy": "official-override-tokens",
-      "brand": "#087E72"
+      "refused": "nonce",
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
     },
-    "clearRefusedOrigin": {
+    "applyRefusedMissingOrigin": {
+      "revision": 28,
+      "applied": 88,
+      "strategy": "official-override-tokens",
       "refused": "origin",
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
+    },
+    "applyRefusedEmptyOrigin": {
+      "revision": 28,
       "applied": 88,
-      "strategy": "official-override-tokens"
+      "strategy": "official-override-tokens",
+      "refused": "origin",
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
+    },
+    "applyRefusedWrongOrigin": {
+      "revision": 28,
+      "applied": 88,
+      "strategy": "official-override-tokens",
+      "refused": "origin",
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
+    },
+    "applyRefusedSpoofedOrigin": {
+      "revision": 28,
+      "applied": 88,
+      "strategy": "official-override-tokens",
+      "refused": "origin",
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
+    },
+    "clearRefusedMissingNonce": {
+      "revision": 28,
+      "applied": 88,
+      "strategy": "official-override-tokens",
+      "refused": "nonce",
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
+    },
+    "clearRefusedWrongOrigin": {
+      "revision": 28,
+      "applied": 88,
+      "strategy": "official-override-tokens",
+      "refused": "origin",
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
+    },
+    "clearRefusedSpoofedOrigin": {
+      "revision": 28,
+      "applied": 88,
+      "strategy": "official-override-tokens",
+      "refused": "origin",
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
+    },
+    "afterNegatives": {
+      "revision": 28,
+      "applied": 88,
+      "strategy": "official-override-tokens",
+      "refused": "origin",
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
     },
     "clearAccepted": {
-      "strategy": "none",
+      "revision": 28,
       "applied": 0,
-      "ok": true,
-      "brand": "#0f1115"
+      "strategy": "none",
+      "brand": "#0f1115",
+      "presenter": {
+        "dark": false,
+        "source": null
+      }
     }
   },
   "recoveredState": {
     "strategy": "official-override-tokens",
     "applied": 88,
-    "revision": 47,
+    "revision": 32,
     "tokens": 88,
     "dropped": 0,
     "typography": {
