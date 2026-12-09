@@ -1,3 +1,9 @@
+> **Historical record (2026-12-08, commit b2af9e8). SUPERSEDED for the restart-recovery finding.**
+> The reloadHost / upgrade-path failures recorded below were fixed later by the PR #18
+> lifecycle hardening (service identity + restore-before-cleanup) and re-verified on the
+> final packaged build; see docs/evidence/vscode-lifecycle/README.md and
+> docs/evidence/integration/README.md. This file is kept unchanged as history.
+
 ﻿# Windows GUI acceptance evidence 鈥?SKILL Studio for VS Code 0.4.0 (UI remediation AFTER)
 
 Captured 2026-12-08 on Windows 11 x64 with **VS Code Desktop 1.149.0**

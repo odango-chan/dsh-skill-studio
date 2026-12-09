@@ -1,0 +1,78 @@
+{
+  "hasBridge": true,
+  "bridgeState": {
+    "strategy": "official-override-tokens",
+    "applied": 88,
+    "revision": 12,
+    "tokens": 88,
+    "dropped": 0,
+    "typography": {
+      "sizes": {
+        "text": 13,
+        "code": 14
+      },
+      "families": {
+        "text": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
+        "code": "\"Consolas\", \"Courier New\", monospace"
+      },
+      "restored": 0,
+      "weight": "normal",
+      "lineHeight": 0
+    },
+    "schemaVersion": "1.0",
+    "contractVersion": "2.0",
+    "mode": "managed",
+    "themeKind": "dark",
+    "nonceConfigured": true,
+    "nonceSource": "index-inject",
+    "ok": true,
+    "error": null
+  },
+  "bridgeMarker": "1",
+  "darkAttribute": true,
+  "themeSource": "dark",
+  "colorScheme": "dark",
+  "tokens": {
+    "bgBase": "#15171b",
+    "labelPrimary": "#e6ebf2",
+    "borderL1": "#2c313a",
+    "sidebarFill": "#1b1e24",
+    "brandPrimary": "#2FB39C",
+    "menu": "#212529",
+    "bubble": "#1F3A35",
+    "codeBlock": "#1e2126"
+  },
+  "fonts": {
+    "content": "13px",
+    "code": "14px",
+    "terminal": "13px",
+    "familyText": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
+    "familyCode": "\"Consolas\", \"Courier New\", monospace",
+    "familyTerminal": ""
+  },
+  "bodyBackground": "rgb(21, 23, 27)",
+  "bodyColor": "rgb(230, 235, 242)",
+  "innerWidth": 474,
+  "innerHeight": 798,
+  "clientWidth": 474,
+  "clientHeight": 798,
+  "scrollWidth": 474,
+  "scrollHeight": 798,
+  "overflowX": false,
+  "composer": {
+    "w": 432,
+    "h": 36,
+    "top": 679,
+    "bottom": 715
+  },
+  "composerControl": {
+    "kind": "composer",
+    "w": 432,
+    "h": 36,
+    "top": 679,
+    "bottom": 715
+  },
+  "session": "{\"sessionId\":\"session-76eaf2af-cda5-4727-859d-78e29c0e1605\"}",
+  "timeOrigin": 1796812991713.5,
+  "transcriptTail": "Workspaces\nBLUE and 42 joined\nChat\nTrajectory\nReply with the word BLUE and the number 42 joined by one underscore, and nothing else.\n18:42\nCompleted\nCompleted in 2s\n\nBLUE_42\n\n18:42\nMessage or run a task, / commands, @ files or sessions\nDeepSeek V4.1 Flash\nDefault\n1 turns 1 steps·429 tok/s\n10.2K tok·Cache hit 32%\n1%"
+}

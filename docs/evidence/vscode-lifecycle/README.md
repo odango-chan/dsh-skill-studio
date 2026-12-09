@@ -134,3 +134,18 @@ Windows 测试不是 mock PID：
 detached Reaper 竞态与停止清理修复，以及新的跨进程 claim 原语、失败路径与真实进程证据见
 [`docs/evidence/vscode-reaper-race/`](../vscode-reaper-race/README.md)。本轮没有重新采集
 真实 GUI 截图；GUI 生命周期证据仍以本文档 §3 的 final7 记录为准。
+
+## 9. 最终整合构建复核（2026-12-09）
+
+§3 的 final7 记录是 PR #18 阶段的基线（尚未包含 PR #26 的跨进程 claim）。JavaScript 版本收敛前又在
+最终构建上重新执行了真实 Windows GUI 回归：
+
+- 构建：`d98bdc1` 源码打包的 `skill-studio-0.4.0.vsix`（133884 bytes，
+  SHA-256 `F93F7D874D76D88C395279EB9F5338CB8385AA6403C3607DFBE479D9CEB878F9`）。
+- 结果：DSH 启动/连接、真实 Agent 回复、Extension Host reload（同实例、同 Session）、
+  Stop + 重开新实例、两窗口实例隔离、浅色/深色主题、Markdown Preview 均通过；
+  “关闭一个窗口后的记录清理”与“重启后对话立即重新渲染”如实标记 PARTIAL。
+- 原始证据与逐项结果：[`final-integration/README.md`](final-integration/README.md)；
+  整合结论：[`docs/evidence/integration/README.md`](../integration/README.md)。
+- 该轮还发现并修复了 PR #26 的打包 claim helper 路径缺陷（`d98bdc1`），
+  修复前真实打包构建在 Extension Host 重启后无法恢复仍存活的 DSH 服务。

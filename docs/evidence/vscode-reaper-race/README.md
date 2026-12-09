@@ -162,3 +162,20 @@ Remove-Item Env:SKILL_STUDIO_REAPER_EVIDENCE_DIR
   的 Run `48262486373` 两 job 亦 PASS。最终 head（新增 Node 探测 UTF-8 修复、CJK 端到端
   断言、10 项 reaper race、5 项 claim、115 项 Linux appearance）的 CI 结果以 PR #26 checks
   为准。
+
+## 7. 最终整合构建（2026-12-09）
+
+Issue #25 的 claim/reaper 实现在 PR #26 tip `d98bdc1` 上收敛；该 tip 额外修正了一个**打包后才暴露**的
+缺陷（不属于 Issue #29）：
+
+- `chat/instance-claim.js` 默认从 `__dirname` 解析 `resources/claim-instance.ps1`；Node bundle 运行在
+  `<ext>/dist/node`，打包后路径变成 `<ext>/dist/resources/claim-instance.ps1`（VSIX 中不存在），
+  helper 从未启动，`acquireWindowsClaim()` 立即返回 `claim-unavailable`，导致 Extension Host 重启后的
+  restore/adopt/stop 全部 fail-closed。
+- 修复：`chat/view.js::acquireInstanceClaim()` 传 `helperScript: extensionResourcePath("claim-instance.ps1")`，
+  并在 `test/unit/appearance.cjs` 增加断言；独立复核对真实打包 bundle 做 A/B
+  （修复前 `claim-unavailable`，修复后 `win32-mutex`）。
+- 该 tip 的 Windows 真实进程树测试：claim 5/5、instance-lifecycle 6/6、reaper race 10/10；
+  CI run [48282258343](https://github.com/odango-chan/dsh-skill-studio/actions/runs/48282258343) 的
+  `verify` 与 `windows-process` 均 success。
+- 最终 VSIX 与 GUI 结果见 [`docs/evidence/integration/README.md`](../integration/README.md)。

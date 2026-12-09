@@ -287,3 +287,24 @@ PID 复用 → 不触碰外部进程；只有"原服务身份已不存在"被证
 - 不改变 DSH 启动参数、DSH_HOME 隔离、launch token 认证、主题 companion 或 UI 布局。
 - 不新增后台常驻 supervisor：claim helper 只在一次临界区内存在；仍是"扩展启动 DSH + 记录
   身份 + 恢复"架构。
+
+
+## 9. 最终整合构建复核（2026-12-09）
+
+本节记录 JavaScript 版本收敛到 main 前的最终复核；§1–§7 的设计与实现保持不变。
+
+- **代码基线**：PR #26 分支 `fix/reaper-race-safe-issue-25` 的 `d98bdc1`（base `dfee4c3`）。
+  该提交只修正打包后 claim helper 的路径解析，不改变 §D1–§D10 的任何生命周期语义。
+- **新发现的打包缺陷（不属于 Issue #29 的延期项）**：`chat/instance-claim.js` 的默认
+  `helperScriptPath()` 从 `__dirname` 解析 `resources/claim-instance.ps1`。Node bundle 由
+  esbuild 输出到 `dist/node`，因此打包后该路径变成 `dist/resources/claim-instance.ps1`（不存在），
+  helper 从未被启动，`acquireWindowsClaim()` 在同一个 tick 返回 `claim-unavailable`，导致
+  Extension Host 重启后的恢复、adoption 与 Stop 全部 fail-closed（`INSTANCE_UNVERIFIED`）。
+  修复：`chat/view.js::acquireInstanceClaim()` 通过 `extensionResourcePath("claim-instance.ps1")`
+  传入 `helperScript`（与 detached reaper 的解析方式一致），并在 `test/unit/appearance.cjs` 增加
+  源码断言。修复前在真实打包 VSIX 上可复现失败；修复后 Windows GUI 复核通过。
+- **验证**：Windows 11 x64、VS Code Desktop 1.149.0、DSH 0.2.2-rc.5 的真实 GUI 复核与
+  `npm run test:windows` 结果见 `docs/evidence/integration/README.md`。
+- **Issue #29 状态**：三项（Reaper authority-listener 复核、stopRecord fresh-read null、
+  cleanupStoppedRecord MISMATCH 收窄）保持 **DEFERRED / 未修复**，不阻塞本次 main 收敛，
+  修复工作纳入 `docs/refactor/typescript-architecture-checklist.md` §11。
