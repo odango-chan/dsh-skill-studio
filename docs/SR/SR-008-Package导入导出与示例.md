@@ -161,7 +161,7 @@ Importer 可以根据锁定 Schema 生成 Python 消费资源：
 ## 验收条件
 
 - Package Explorer 单独安装时，Skills / Dependencies 可只读浏览；不存在导入、写入、更新、删除或生成命令。
-- Skill Python 安装后自动依赖 Package Explorer，并通过 API 注册只读 Provider。
+- Skill Python 安装后自动依赖 Package Explorer，并通过 API 注册补充只读 ResourceProvider。
 - Skill Python 自己贡献 Add Dependency from Library 到标题菜单和 Skill 右键菜单。
 - 导入创建完整不可变 Snapshot，保存原始 Schema、引用闭包、来源、精确版本和 Digest。
 - Refresh 不修改 Lock；Update Lock 必须显式操作。
