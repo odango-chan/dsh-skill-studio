@@ -78,7 +78,7 @@ final7 在隔离 profile 首次启动时，DSH 的“Select Workspace Directory�
 | `npm run test:windows` | **6/6** 真实 Windows 进程树测试 | `windows-process-tests.txt` |
 | `npm run test:unit` | `run.cjs 14/14` + `appearance.cjs 107/107` + `tool-evidence.cjs 10/10` = **3/3 suites** | `unit-tests.txt` |
 | `npm run build` / `npm run check` | PASS（theme artifacts up to date；manifest checks passed） | 见 CI / 本轮命令输出 |
-| GitHub Actions run `48240982285`（commit `1b65718`） | **verify PASS**（Ubuntu：build+check+unit+web+desktop+VSIX） / **windows-process PASS**（真实 Windows 进程树） | https://github.com/odango-chan/dsh-skill-studio/actions/runs/48240982285 |
+| GitHub Actions run `48244336998`（final head `3cc4fbb`） | **verify PASS**（Ubuntu：build+check+unit+web+desktop+VSIX） / **windows-process PASS**（真实 Windows 进程树） | https://github.com/odango-chan/dsh-skill-studio/actions/runs/48244336998 |
 
 Windows 测试不是 mock PID：
 
@@ -119,7 +119,7 @@ Windows 测试不是 mock PID：
 - SHA-256：`8FD410B5694E1D6E323B241A2FDC41BE635C2BBC1729F2434923942CBA98B558`
 - 源 Commit：本轮 B3/M1/M3/Stop-foreign 修复提交（`feat/vscode-ui-round`，见 PR #18 head / Actions run）
 - 安装：`code --install-extension skill-studio-0.4.0-lifecycle-final7.vsix`
-- CI：Actions run `48240982285`（`verify` PASS / `windows-process` PASS；final7 代码提交后将由新 run 复核）
+- CI：Actions run `48244336998`（final head `3cc4fbb`；`verify` PASS / `windows-process` PASS）
 
 ## 7. 已知边界
 
