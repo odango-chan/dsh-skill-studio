@@ -12,7 +12,7 @@
 
 | 旧 Studio 能力 | 新产品处理 |
 |---|---|
-| Package Explorer、Workspace 文件树、多文件浏览 | 保留；改为 DSH Workspace 驱动 |
+| 旧 Package Explorer 语义项目视图 | 作为独立 TypeScript VS Code Extension 重建；与 DSH Workspace 文件树分离。DSH 自身的 Workspace / Skill 浏览仍由 DSH Client 负责 |
 | Source 编辑、文件保存、Undo/Redo、冲突保护 | 保留；接入 DSH 原生 Workspace 和编辑器能力 |
 | Source / Preview 双栏、Markdown Preview | 保留；Source 为唯一真源，Preview 为只读派生视图 |
 | Python / Markdown 语法高亮 | 复用 DSH / 编辑器原生能力 |
@@ -21,11 +21,13 @@
 | CA-SL Compiler Check / Build / Inspect | 不继承；使用 Python 标准工具链和真实 Runtime 结果 |
 | 独立 AI Authoring Tab / Change Set / Diff Patch | 不继承旧实现；改为 DSH 原生 CA Agent Preset 和工具 |
 | 原生 Chat、无模式切换、无重复 Chat 入口 | 复用 DSH 原生 Chat / Session |
-| ZIP / 目录导入导出、模板和 Examples | 保留能力，按当前 Skill 包结构重做 |
-| Package Dependencies / Compiler Lock / Schema IntelliSense | 选择性保留有用的资源发现，不复制旧 CA-SL Package Manager |
+| ZIP / 目录导入导出、模板和 Examples | 由独立 Package Explorer Extension 承担，按当前 Skill 包结构重做；不作为 DSH Client 的内部 Package Tree |
+| Package Dependencies / Compiler Lock / Schema IntelliSense | 选择性保留有用的资源发现，由独立 Package Explorer 展示真实依赖/Schema 数据；不复制旧 CA-SL Package Manager |
 | 浏览器 OPFS / IndexedDB 持久化 | 不作为新产品服务端持久化方案；完整在线版采用 Hosted DSH Web |
 
 ## 当前新仓边界
+
+**术语澄清：** 本文所说的 DSH Workspace / Skill 浏览是 DSH Client 自己的 Session 文件导航；Package Explorer 是另一个独立 VS Code Extension，拥有独立 Activity Bar 入口，与 DSH Client / Core 没有运行时依赖。二者不能合并成同一棵树，也不共享 DSH Workspace Bridge。
 
 - DSH Host / Client / Bundle、CA 模式 Agent Preset 已进入 main。
 - Workspace Skill 发现与只读浏览已进入 main。
