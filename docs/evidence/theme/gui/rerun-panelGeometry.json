@@ -1,0 +1,30 @@
+{
+  "command": "panelGeometry",
+  "startedAt": "2026-12-09T02:17:18.191Z",
+  "results": [
+    {
+      "check": "the DSH frame fills the sidebar width at 300/400/600 px (the 40px default webview padding is reclaimed)",
+      "expected": "auxiliaryBarWidth - frame.innerWidth <= 3 everywhere",
+      "actual": "[2,2,2]",
+      "pass": true
+    },
+    {
+      "check": "the DSH frame fills the whole sidebar height (the removed 26px header band is gone)",
+      "expected": "webview viewport height - frame.innerHeight ~ 0 everywhere",
+      "actual": "[-2,-2,-2]",
+      "pass": true
+    },
+    {
+      "check": "no horizontal overflow while the frame fills the panel at 300/400/600 px",
+      "expected": "overflowX false everywhere",
+      "actual": "[[600,600,598,false],[400,400,398,false],[300,300,298,false]]",
+      "pass": true
+    },
+    {
+      "check": "the shell document has no header, status dot/label, side padding or margin: the iframe is the whole content area",
+      "expected": "all three widths measured, headers=0, no persistent status, body padding/margin 0, iframe == viewport",
+      "actual": "{\"measuredWidths\":[600,400,300],\"shells\":[{\"headers\":0,\"persistentStatus\":0,\"overlayCount\":1,\"overlayVisible\":false,\"bodyPadding\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"bodyMargin\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"noPadding\":true,\"frameFillsWidth\":true,\"frameFillsHeight\":true,\"frameAtOrigin\":true},{\"headers\":0,\"persistentStatus\":0,\"overlayCount\":1,\"overlayVisible\":false,\"bodyPadding\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"bodyMargin\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"noPadding\":true,\"frameFillsWidth\":true,\"frameFillsHeight\":true,\"frameAtOrigin\":true},{\"headers\":0,\"persistentStatus\":0,\"overlayCount\":1,\"overlayVisible\":false,\"bodyPadding\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"bodyMargin\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"noPadding\":true,\"frameFillsWidth\":true,\"frameFillsHeight\":true,\"frameAtOrigin\":true}]}",
+      "pass": true
+    }
+  ]
+}

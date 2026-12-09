@@ -1,0 +1,12 @@
+{
+  "command": "themeToolCard",
+  "startedAt": "2026-12-09T02:18:22.860Z",
+  "results": [
+    {
+      "check": "a real read-tool result renders in a tool card (DOM tool row, not page text)",
+      "expected": "the same [data-tool=read] row with data-state=ok whose own result text contains the file-only sentinel",
+      "actual": "{\"toolRows\":[{\"tool\":\"read\",\"state\":\"ok\"}],\"matchedCallId\":\"call_7e38b2e0b66d4006910e708a\",\"readRowCount\":1,\"okReadRowCount\":1,\"rejectedReadStates\":[],\"approvalSeen\":false}",
+      "pass": true
+    }
+  ]
+}

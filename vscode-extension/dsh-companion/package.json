@@ -2,7 +2,7 @@
   "name": "@odango-chan/dsh-skill-studio-theme-bridge",
   "version": "0.4.0",
   "private": true,
-  "description": "Theme bridge companion: lets the SKILL Studio VS Code extension drive the DSH Web appearance through the official ctx.theme client service instead of styling the DOM.",
+  "description": "DSH theme companion: applies the SKILL Studio brand through the official ctx.theme service (managed by the VS Code extension, usable standalone in plain DSH).",
   "type": "module",
   "exports": {
     ".": "./index.js",
@@ -12,6 +12,7 @@
   "files": [
     "index.js",
     "client.js",
+    "contract.cjs",
     "cordis.patch.yml",
     "package.json"
   ],

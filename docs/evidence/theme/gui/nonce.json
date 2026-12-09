@@ -1,0 +1,183 @@
+{
+  "bridgeState": {
+    "strategy": "official-override-tokens",
+    "applied": 88,
+    "revision": 28,
+    "tokens": 88,
+    "dropped": 0,
+    "typography": {
+      "sizes": {
+        "text": 13,
+        "code": 14
+      },
+      "families": {
+        "text": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
+        "code": "\"Consolas\", \"Courier New\", monospace"
+      },
+      "restored": 0,
+      "weight": "normal",
+      "lineHeight": 0
+    },
+    "schemaVersion": "1.0",
+    "contractVersion": "2.0",
+    "mode": "managed",
+    "themeKind": "light",
+    "nonceConfigured": true,
+    "nonceSource": "index-inject",
+    "ok": true,
+    "error": null
+  },
+  "shellOrigin": "vscode-webview://13st3151rpidlc5lrpdadj57f38n0f4ct2jdhh04ol3ov48s5u2d",
+  "probe": {
+    "ancestorOrigin": "vscode-webview://13st3151rpidlc5lrpdadj57f38n0f4ct2jdhh04ol3ov48s5u2d",
+    "dshFrameOrigin": "http://127.0.0.1:59478",
+    "hasAncestorOrigins": true,
+    "before": {
+      "revision": 28,
+      "applied": 88,
+      "strategy": "official-override-tokens",
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
+    },
+    "applyRefusedNonce": {
+      "revision": 28,
+      "applied": 88,
+      "strategy": "official-override-tokens",
+      "refused": "nonce",
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
+    },
+    "applyRefusedMissingOrigin": {
+      "revision": 28,
+      "applied": 88,
+      "strategy": "official-override-tokens",
+      "refused": "origin",
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
+    },
+    "applyRefusedEmptyOrigin": {
+      "revision": 28,
+      "applied": 88,
+      "strategy": "official-override-tokens",
+      "refused": "origin",
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
+    },
+    "applyRefusedWrongOrigin": {
+      "revision": 28,
+      "applied": 88,
+      "strategy": "official-override-tokens",
+      "refused": "origin",
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
+    },
+    "applyRefusedSpoofedOrigin": {
+      "revision": 28,
+      "applied": 88,
+      "strategy": "official-override-tokens",
+      "refused": "origin",
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
+    },
+    "clearRefusedMissingNonce": {
+      "revision": 28,
+      "applied": 88,
+      "strategy": "official-override-tokens",
+      "refused": "nonce",
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
+    },
+    "clearRefusedWrongOrigin": {
+      "revision": 28,
+      "applied": 88,
+      "strategy": "official-override-tokens",
+      "refused": "origin",
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
+    },
+    "clearRefusedSpoofedOrigin": {
+      "revision": 28,
+      "applied": 88,
+      "strategy": "official-override-tokens",
+      "refused": "origin",
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
+    },
+    "afterNegatives": {
+      "revision": 28,
+      "applied": 88,
+      "strategy": "official-override-tokens",
+      "refused": "origin",
+      "brand": "#087E72",
+      "presenter": {
+        "dark": false,
+        "source": "light"
+      }
+    },
+    "clearAccepted": {
+      "revision": 28,
+      "applied": 0,
+      "strategy": "none",
+      "brand": "#0f1115",
+      "presenter": {
+        "dark": false,
+        "source": null
+      }
+    }
+  },
+  "recoveredState": {
+    "strategy": "official-override-tokens",
+    "applied": 88,
+    "revision": 32,
+    "tokens": 88,
+    "dropped": 0,
+    "typography": {
+      "sizes": {
+        "text": 13,
+        "code": 14
+      },
+      "families": {
+        "text": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
+        "code": "\"Consolas\", \"Courier New\", monospace"
+      },
+      "restored": 0,
+      "weight": "normal",
+      "lineHeight": 0
+    },
+    "schemaVersion": "1.0",
+    "contractVersion": "2.0",
+    "mode": "managed",
+    "themeKind": "light",
+    "nonceConfigured": true,
+    "nonceSource": "index-inject",
+    "ok": true,
+    "error": null
+  }
+}

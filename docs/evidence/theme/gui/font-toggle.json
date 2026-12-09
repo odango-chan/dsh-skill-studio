@@ -1,0 +1,34 @@
+{
+  "on1": {
+    "content": "13px",
+    "code": "16px",
+    "terminal": "13px",
+    "familyText": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
+    "familyCode": "\"Consolas\", \"Courier New\", monospace",
+    "familyTerminal": ""
+  },
+  "off1": {
+    "content": "14px",
+    "code": "11px",
+    "terminal": "13px",
+    "familyText": "",
+    "familyCode": "",
+    "familyTerminal": ""
+  },
+  "on2": {
+    "content": "13px",
+    "code": "16px",
+    "terminal": "13px",
+    "familyText": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
+    "familyCode": "\"Consolas\", \"Courier New\", monospace",
+    "familyTerminal": ""
+  },
+  "off2": {
+    "content": "14px",
+    "code": "11px",
+    "terminal": "13px",
+    "familyText": "",
+    "familyCode": "",
+    "familyTerminal": ""
+  }
+}

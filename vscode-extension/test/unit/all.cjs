@@ -13,7 +13,7 @@
 const { execFile } = require("node:child_process");
 const path = require("node:path");
 
-const SUITES = ["run.cjs", "appearance.cjs"];
+const SUITES = ["run.cjs", "appearance.cjs", "tool-evidence.cjs"];
 
 function runSuite(file) {
   return new Promise((resolve) => {

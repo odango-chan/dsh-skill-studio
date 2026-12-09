@@ -1,5 +1,6 @@
 import { readFile, access, stat } from "node:fs/promises";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -322,17 +323,30 @@ for (const marker of ["SameSite=Strict", "dsh web:", "overrideTokens", "node:chi
 }
 
 // The theme bridge companion is what lets an extension-started DSH host use the
-// official `ctx.theme` service. It ships as four files that must stay together
+// official `ctx.theme` service. It ships as five files that must stay together
 // and must not be excluded from the VSIX: without them the auto-started host
 // falls back to the custom-property path.
 const ignoreRulesText = await readFile(resolve(root, ".vscodeignore"), "utf8");
-const COMPANION = ["dsh-companion/package.json", "dsh-companion/index.js", "dsh-companion/client.js", "dsh-companion/cordis.patch.yml"];
+const COMPANION = [
+  "dsh-companion/package.json",
+  "dsh-companion/index.js",
+  "dsh-companion/client.js",
+  "dsh-companion/contract.cjs",
+  "dsh-companion/cordis.patch.yml",
+];
 for (const file of COMPANION) {
   await access(resolve(root, file)).catch(() => fail(`The theme bridge companion file ${file} is missing.`));
   const pattern = file.replaceAll("/", "\\/");
   if (ignoreRulesText.split(/\r?\n/u).some((line) => new RegExp(`^${pattern}$`, "u").test(line.trim()))) {
     fail(`.vscodeignore must not exclude the companion file ${file}.`);
   }
+}
+// The generated client template is source-only; shipping it would imply a second
+// editable copy of the bundle.
+if (ignoreRulesText.split(/\r?\n/u).some((line) => line.trim() === "dsh-companion/client.template.js")) {
+  // expected: it is listed as excluded
+} else {
+  fail(".vscodeignore must exclude dsh-companion/client.template.js (source-only template).");
 }
 // The overlay must parse the way the DSH loader expects: a YAML sequence whose
 // first document is the insert list. A comment-only preamble separated from the
@@ -373,9 +387,56 @@ if (!companionClient.includes("window.parent !== window")) {
   fail("The companion client must require a real ancestor frame, not just event.source === window.parent.");
 }
 // The companion must validate the payload contract (schema, source, revision,
-// known fields) and must be able to restore DSH's native theme on dispose.
-for (const marker of ["SCHEMA_VERSION", "stale-revision", "schemaVersion", "clearFonts", "theme-bridge-ready"]) {
+// known fields) and restore DSH's native theme on dispose. Font cleanup must be
+// the ownership snapshot/restore path, never an unconditional delete of DSH's
+// own presenter variables.
+for (const marker of ["SCHEMA_VERSION", "stale-revision", "schemaVersion", "fontOwnership", "restoreFonts", "theme-bridge-ready"]) {
   if (!companionClient.includes(marker)) fail(`The companion client must validate the payload contract (missing "${marker}").`);
+}
+if (companionClient.includes("clearFonts")) {
+  fail("The companion client must not keep the retired unconditional clearFonts() cleanup path.");
+}
+if (!companionClient.includes("getPropertyPriority")) {
+  fail("The companion client must snapshot the original font priority before overriding it.");
+}
+// The nonce must come from the supported Host→page channel when DSH does not
+// deliver the Loader row config to the client half.
+if (!companionClient.includes("dshSkillStudioThemeBridgeNonce")) {
+  fail("The companion client must read the index-injected per-instance nonce global.");
+}
+// P2-07 / P3-02: every inbound frame message — the apply request AND the clear
+// request — must pass the same envelope validation before it can touch the
+// theme, and the expected parent origin must come from the browser's ancestor
+// record (`location.ancestorOrigins`), never from the message's own declaration.
+// Managed mode is fail-closed when no nonce was configured.
+for (const marker of ["validateEnvelope", "nonce-unconfigured", "refused", "trustedParentOrigin", "origin-unverifiable", "ancestorOrigins"]) {
+  if (!companionClient.includes(marker)) {
+    fail(`The companion client must gate apply and clear through the shared envelope validation (missing "${marker}").`);
+  }
+}
+// A bypass would look like the old dispatch: a clear branch reached without the
+// envelope check. The listener must resolve the browser-anchored origin and call
+// the validator before either dispatch branch.
+{
+  const envelopeCall = companionClient.indexOf("const envelope = validateEnvelope(data, expectedNonce, expectedParentOrigin)");
+  const trustedCall = companionClient.indexOf("trustedParentOrigin();");
+  const clearDispatch = companionClient.indexOf("data.type === CLEAR_TYPE");
+  const applyDispatch = companionClient.indexOf("applyTheme(data)");
+  if (!(envelopeCall >= 0 && trustedCall >= 0 && trustedCall < envelopeCall && clearDispatch > envelopeCall && applyDispatch > envelopeCall)) {
+    fail("The companion client listener must resolve the browser ancestor origin and validate the envelope before dispatching a message type.");
+  }
+}
+// P2-08: the per-instance nonce authenticates frame messages, so its generator
+// must use a CSPRNG and never Math.random. Web Crypto is required because the
+// extension ships a Web Worker target where `node:crypto` does not exist.
+const diagnosticsSource = await readFile(resolve(root, "diagnostics.js"), "utf8");
+if (/Math\.random\s*\(/u.test(diagnosticsSource)) {
+  fail("diagnostics.js must not use Math.random for the message nonce; use the platform CSPRNG.");
+}
+for (const marker of ["getRandomValues", "NONCE_BYTES"]) {
+  if (!diagnosticsSource.includes(marker)) {
+    fail(`diagnostics.js must generate the nonce from a cryptographically secure source (missing "${marker}").`);
+  }
 }
 // Its package version is the deployment version the extension checks before using
 // it; the two are shipped together, so they must not drift.
@@ -385,6 +446,43 @@ if (companionManifest.version !== manifest.version) {
     `The companion version ${companionManifest.version} must equal the extension version ${manifest.version}; ` +
       "the extension fails closed when they differ.",
   );
+}
+
+// The theme definition has exactly ONE source: `dsh-companion/contract.cjs`.
+// The VS Code side consumes the generated `theme/dsh-theme-contract.cjs` copy
+// (never hand-edited — `build-theme.mjs --check` enforces byte equality) and the
+// shipped client bundle inlines the same contract. This keeps the VS Code
+// extension an integrator instead of a second palette owner (Issue #19).
+const contractSource = await readFile(resolve(root, "dsh-companion/contract.cjs"), "utf8");
+const contractCopy = await readFile(resolve(root, "theme/dsh-theme-contract.cjs"), "utf8").catch(() =>
+  fail("The generated theme contract theme/dsh-theme-contract.cjs is missing. Run `npm run build:theme`."),
+);
+if (contractCopy !== contractSource) {
+  fail(
+    "theme/dsh-theme-contract.cjs is not the generated copy of dsh-companion/contract.cjs; " +
+      "run `npm run build:theme` and never hand-edit the copy.",
+  );
+}
+{
+  const require = createRequire(import.meta.url);
+  const themeContract = require(resolve(root, "theme/dsh-theme-contract.cjs"));
+  if (!Array.isArray(themeContract.TOKEN_RULES) || themeContract.TOKEN_RULES.length < 60) {
+    fail("The DSH Theme contract must define the full token-rule set (>= 60 rules).");
+  }
+  if (!Array.isArray(themeContract.DSH_TOKEN_NAMES) || themeContract.DSH_TOKEN_NAMES.length < 150) {
+    fail("The DSH Theme contract must carry the verified DSH 0.2.2-rc.5 allow-list (>= 150 names).");
+  }
+  for (const forbidden of ["--dsw-alias-scrollbar-thumb-l1", "--dsw-alias-scrollbar-thumb-hover-l1"]) {
+    if (themeContract.DSH_TOKEN_NAMES.includes(forbidden)) {
+      fail(`The allow-list contains the nonexistent token ${forbidden}; scrollbar overrides would be inert.`);
+    }
+  }
+  if (!companionClient.includes("standaloneOverrides")) {
+    fail("The shipped companion must apply its brand defaults standalone (no VS Code dependency).");
+  }
+  if (!companionClient.includes("contractVersion")) {
+    fail("The shipped companion must expose the DSH Theme contract version for diagnostics.");
+  }
 }
 
 // Appearance must come from the official DSH theme service only. No DOM/CSS

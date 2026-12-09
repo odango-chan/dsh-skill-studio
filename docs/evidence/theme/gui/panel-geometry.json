@@ -1,0 +1,169 @@
+{
+  "cause": "VS Code 1.149.0 injects body { margin: 0; padding: 0 20px } as a @layer vscode-default webview style; the shell now resets margin/padding on html,body and no longer renders a 26px header.",
+  "beforeFixEvidence": [
+    {
+      "auxBar": 600,
+      "frame": 558,
+      "loss": 42
+    },
+    {
+      "auxBar": 400,
+      "frame": 358,
+      "loss": 42
+    },
+    {
+      "auxBar": 300,
+      "frame": 258,
+      "loss": 42
+    }
+  ],
+  "afterFix": [
+    {
+      "requested": 600,
+      "auxBarWidth": 600,
+      "viewport": {
+        "src": "vscode-webview://13st3151rpidlc5lrpdadj57f38n0f4ct2jdhh04ol3ov48s5u2d/index.html?id=54b5182f-63a0-45be-ae4a-59a7cd25182d&parentId=1&origin=d33962f7-0acb-48c1-9d",
+        "visible": true,
+        "width": 597,
+        "height": 796,
+        "left": 837,
+        "top": 68
+      },
+      "frame": {
+        "innerWidth": 598,
+        "innerHeight": 798
+      },
+      "widthLoss": 2,
+      "viewportVsFrameWidth": -1,
+      "viewportVsFrameHeight": -2,
+      "overflowX": false,
+      "composerControl": {
+        "kind": "composer",
+        "w": 556,
+        "h": 52,
+        "top": 400,
+        "bottom": 452
+      },
+      "shell": {
+        "headers": 0,
+        "persistentStatus": 0,
+        "overlayCount": 1,
+        "overlayVisible": false,
+        "bodyPadding": [
+          "0px",
+          "0px",
+          "0px",
+          "0px"
+        ],
+        "bodyMargin": [
+          "0px",
+          "0px",
+          "0px",
+          "0px"
+        ],
+        "noPadding": true,
+        "frameFillsWidth": true,
+        "frameFillsHeight": true,
+        "frameAtOrigin": true
+      }
+    },
+    {
+      "requested": 400,
+      "auxBarWidth": 400,
+      "viewport": {
+        "src": "vscode-webview://13st3151rpidlc5lrpdadj57f38n0f4ct2jdhh04ol3ov48s5u2d/index.html?id=54b5182f-63a0-45be-ae4a-59a7cd25182d&parentId=1&origin=d33962f7-0acb-48c1-9d",
+        "visible": true,
+        "width": 397,
+        "height": 796,
+        "left": 1037,
+        "top": 68
+      },
+      "frame": {
+        "innerWidth": 398,
+        "innerHeight": 798
+      },
+      "widthLoss": 2,
+      "viewportVsFrameWidth": -1,
+      "viewportVsFrameHeight": -2,
+      "overflowX": false,
+      "composerControl": {
+        "kind": "composer",
+        "w": 356,
+        "h": 52,
+        "top": 400,
+        "bottom": 452
+      },
+      "shell": {
+        "headers": 0,
+        "persistentStatus": 0,
+        "overlayCount": 1,
+        "overlayVisible": false,
+        "bodyPadding": [
+          "0px",
+          "0px",
+          "0px",
+          "0px"
+        ],
+        "bodyMargin": [
+          "0px",
+          "0px",
+          "0px",
+          "0px"
+        ],
+        "noPadding": true,
+        "frameFillsWidth": true,
+        "frameFillsHeight": true,
+        "frameAtOrigin": true
+      }
+    },
+    {
+      "requested": 300,
+      "auxBarWidth": 300,
+      "viewport": {
+        "src": "vscode-webview://13st3151rpidlc5lrpdadj57f38n0f4ct2jdhh04ol3ov48s5u2d/index.html?id=54b5182f-63a0-45be-ae4a-59a7cd25182d&parentId=1&origin=d33962f7-0acb-48c1-9d",
+        "visible": true,
+        "width": 297,
+        "height": 796,
+        "left": 1137,
+        "top": 68
+      },
+      "frame": {
+        "innerWidth": 298,
+        "innerHeight": 798
+      },
+      "widthLoss": 2,
+      "viewportVsFrameWidth": -1,
+      "viewportVsFrameHeight": -2,
+      "overflowX": false,
+      "composerControl": {
+        "kind": "composer",
+        "w": 256,
+        "h": 52,
+        "top": 432,
+        "bottom": 484
+      },
+      "shell": {
+        "headers": 0,
+        "persistentStatus": 0,
+        "overlayCount": 1,
+        "overlayVisible": false,
+        "bodyPadding": [
+          "0px",
+          "0px",
+          "0px",
+          "0px"
+        ],
+        "bodyMargin": [
+          "0px",
+          "0px",
+          "0px",
+          "0px"
+        ],
+        "noPadding": true,
+        "frameFillsWidth": true,
+        "frameFillsHeight": true,
+        "frameAtOrigin": true
+      }
+    }
+  ]
+}

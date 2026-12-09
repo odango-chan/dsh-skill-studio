@@ -122,6 +122,8 @@ class DshChatView {
     this.renderWatchdog = null;
     this.themeListeners = [];
     this.themeState = { strategy: "none", applied: 0, dark: null, revision: 0, error: null };
+    /** High-contrast fallback / suppressed-extra diagnostics from the shell. */
+    this.themeFallbackDiagnostics = null;
     this.lastPayload = null;
     this.ownsHost = false;
     this.instance = null;
@@ -279,7 +281,13 @@ class DshChatView {
       schemaVersion: THEME_PAYLOAD_SCHEMA,
       source: "vscode",
       nonce: this.agentNonce ?? "",
+      // The token rules and the brand palette are the DSH Theme contract (single
+      // source in dsh-companion/contract.cjs, generated copy under theme/); this
+      // side only supplies the VS Code appearance context.
       tokenMap: themeSync.TOKEN_MAP,
+      brand: themeSync.BRAND_PALETTE,
+      fallbacks: themeSync.FALLBACK_COLORS,
+      contractVersion: themeSync.THEME_CONTRACT_VERSION,
       probedIds: themeSync.PROBED_COLOR_IDS,
       extraTokens: this.extraTokens(),
       editorFamily: String(editorConfig.get("fontFamily") ?? ""),
@@ -427,6 +435,7 @@ class DshChatView {
       themeSyncActive: true,
       themeTokens: themeSync.TOKEN_MAP.length,
       themeSchemaVersion: THEME_PAYLOAD_SCHEMA,
+      themeContractVersion: themeSync.THEME_CONTRACT_VERSION,
       themeCompatibility: this.compat,
     });
     const editorConfig = vscode.workspace.getConfiguration("editor");
@@ -438,6 +447,10 @@ class DshChatView {
       editorFontSizePx: Number(editorConfig.get("fontSize") ?? 14),
       editorFontWeight: String(editorConfig.get("fontWeight") ?? ""),
       editorLineHeight: Number(editorConfig.get("lineHeight") ?? 0),
+      // The live setting must travel with every push: the shell builds the
+      // payload, and a stale value would keep fonts applied after the user turns
+      // followFontSize off.
+      followFontSize: this.followFontSize(),
       extraTokens: this.extraTokens(),
     };
     if (!options.expectAck) {
@@ -507,6 +520,21 @@ class DshChatView {
         return;
       case MESSAGE.THEME_APPLIED:
         if (message.state) this.lastPayload = { ...(this.lastPayload ?? {}), shell: message.state };
+        {
+          const state = message.state ?? null;
+          this.themeFallbackDiagnostics = state
+            ? {
+                highContrast: state.highContrast === true,
+                hcFallbackTokens: Array.isArray(state.hcFallbackTokens) ? state.hcFallbackTokens : [],
+                suppressedExtraTokens: Array.isArray(state.suppressedExtraTokens) ? state.suppressedExtraTokens : [],
+              }
+            : null;
+          if (this.themeFallbackDiagnostics &&
+              (this.themeFallbackDiagnostics.hcFallbackTokens.length > 0 ||
+               this.themeFallbackDiagnostics.suppressedExtraTokens.length > 0)) {
+            this.log("themeSync.highContrastFallback", this.themeFallbackDiagnostics);
+          }
+        }
         if (typeof this.pendingThemeAck === "function") {
           const resolve = this.pendingThemeAck;
           this.pendingThemeAck = null;
@@ -522,6 +550,8 @@ class DshChatView {
           themeApplied: message.state ? message.state.tokens : 0,
           themeFrameDark: message.state ? message.state.dark : null,
           themeRevision: message.state ? message.state.revision : null,
+          themeHighContrastFallback: this.themeFallbackDiagnostics ? this.themeFallbackDiagnostics.hcFallbackTokens.length : 0,
+          themeSuppressedExtraTokens: this.themeFallbackDiagnostics ? this.themeFallbackDiagnostics.suppressedExtraTokens.length : 0,
         });
         return;
       case MESSAGE.THEME_STATE:
@@ -1452,6 +1482,16 @@ class DshChatView {
         error: this.themeState.error ?? null,
         clearError: this.themeState.clearError ?? null,
         typography: this.themeState.typography ?? null,
+        // The companion reports whether the nonce was actually configured and
+        // which supported channel delivered it; the report must not imply a
+        // nonce check that never ran.
+        nonceConfigured: this.themeState.nonceConfigured ?? null,
+        nonceSource: this.themeState.nonceSource ?? null,
+        // High-contrast fallback / suppressed-extra diagnostics the shell measured.
+        // A non-empty fallback list means the host high-contrast theme omitted
+        // probe ids: the values are a safe degradation, not a contrast-verified
+        // result, and the report says so instead of hiding it.
+        highContrastFallback: this.themeFallbackDiagnostics,
         bridgeDeployed: this.companionPatchPath() !== null,
         bridgeState: this.themeState,
         compatibility: this.compat,

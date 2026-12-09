@@ -1,0 +1,12 @@
+{
+  "command": "themeLight",
+  "startedAt": "2026-12-09T02:16:56.516Z",
+  "results": [
+    {
+      "check": "SKILL Studio Light paints the real workbench",
+      "expected": "a white workbench / active title bar / light theme kind",
+      "actual": "{\"titleBg\":\"rgb(255, 255, 255)\",\"workbenchBg\":\"rgb(255, 255, 255)\",\"kind\":null}",
+      "pass": true
+    }
+  ]
+}

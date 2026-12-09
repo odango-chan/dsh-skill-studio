@@ -94,3 +94,4 @@ Python-native convention 与 CA-SL 1.6.0 静态 DAG 是不同作者模型。不�
 | 2026-12-02 | Codex | §4–§5 | 对齐 Studio Agent 写入边界与 Execution Explorer 记录 | 首轮评审 | PR #2；SR-004、SR-005 |
 | 2026-12-02 | Codex | §1、§4–§5 | 改用 DSH 原生文件工具，执行图只读 | 用户确认产品边界 | PR #2；SR-004、SR-005 |
 | 2026-12-04 | DeepSeek Harness | §8 | 记录原生 Studio：右侧栏 CodeMirror Source + 官方 Document Preview、官方文件导航与固定版本相对链接限制 | 复用 DSH 原生 UI 的整改 | F02/F03；PR #8 后续 |
+| 2026-12-08 | DeepSeek Harness | §5、§9、§10 | 记录 DSH Theme 单一契约与 0.4.0 主题整改边界：品牌/语义/基础分层、生成副本 parity、standalone 默认层；本轮不做独立插件产品化 | 主题视觉整改与 Issue #19 架构纠偏 | Issue #19；`docs/design/02-dsh-theme-productization.md` |

@@ -272,7 +272,7 @@
     "build:node": "node scripts/build.mjs node",
     "build:web": "node scripts/build.mjs web",
     "build:test": "node scripts/build-tests.mjs",
-    "check": "node scripts/check-manifest.mjs",
+    "check": "node scripts/build-theme.mjs --check && node scripts/check-manifest.mjs",
     "test:unit": "node test/unit/all.cjs",
     "test:web": "npm run build && npm run check && npm run build:test && vscode-test-web --browserType=chromium --extensionDevelopmentPath=. --extensionTestsPath=./dist/web/test/suite/index.js --headless",
     "test:desktop": "npm run build && npm run check && node scripts/run-desktop-tests.mjs",
@@ -280,7 +280,9 @@
     "package:vsix": "vsce package",
     "serve:sideload": "node scripts/serve-sideload.mjs",
     "test:unit:transport": "node test/unit/run.cjs",
-    "test:unit:appearance": "node test/unit/appearance.cjs"
+    "test:unit:appearance": "node test/unit/appearance.cjs",
+    "build:theme": "node scripts/build-theme.mjs",
+    "check:theme": "node scripts/build-theme.mjs --check"
   },
   "devDependencies": {
     "@vscode/test-electron": "2.5.2",

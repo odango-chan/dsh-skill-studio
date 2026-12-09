@@ -1,0 +1,12 @@
+{
+  "command": "themeSwitch",
+  "startedAt": "2026-12-09T02:19:28.473Z",
+  "results": [
+    {
+      "check": "a live light→dark switch keeps the same DSH document and moves the brand pair together",
+      "expected": "light #087E72 → dark #2FB39C, same timeOrigin",
+      "actual": "{\"brand\":[\"#087E72\",\"#2FB39C\"],\"canvas\":[\"#ffffff\",\"#15171b\"],\"sameDocument\":true}",
+      "pass": true
+    }
+  ]
+}

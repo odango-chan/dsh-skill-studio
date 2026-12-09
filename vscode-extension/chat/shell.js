@@ -24,11 +24,13 @@ const { FRAME_MESSAGE } = require("../theme/sync.js");
  *
  * ## Appearance channels
  *
- * There is exactly one: the **official** DSH theme service, reached by the
- * companion plugin the extension deploys into the instance it started. The
- * extension never injects styles or scripts into the DSH document and never
- * writes DSH custom properties over the DOM; a frame that reports no companion
- * is reported as "no bridge" rather than silently styled another way.
+ * Colour goes through exactly one channel: the **official** DSH theme service,
+ * reached by the companion plugin the extension deploys into the instance it
+ * started. The extension never injects styles or scripts into the DSH document
+ * and never writes colour custom properties over the DOM; the only DOM writes
+ * are the companion's agreed font custom properties and its managed-mode
+ * presenter attributes. A frame that reports no companion is reported as
+ * "no bridge" rather than silently styled another way.
  *
  * A host-to-page `postMessage` delivers live editor-font updates without
  * reloading the frame. If a Webview build does not deliver it, the extension host
@@ -109,6 +111,8 @@ function renderShell(options) {
     followFontSize: true,
     tokenMap: [],
     probedIds: [],
+    brand: null,
+    fallbacks: null,
     extraTokens: {},
     editorFamily: options.editorFontFamily ?? "",
     editorSizePx: options.editorFontSizePx ?? 14,
@@ -206,9 +210,12 @@ function renderShell(options) {
   // Must equal the companion's CLEAR_TYPE literal; the companion cannot import
   // extension code, so the two sides are kept in sync by the unit tests.
   const THEME_CLEAR = "${FRAME_MESSAGE.THEME_CLEAR}";
-  const FALLBACKS = ${scriptLiteral({
-    light: { canvas: "#ffffff", surface: "#ffffff", foreground: "#1f1f1f", secondary: "#616161", border: "#d4d4d4", accent: "#0c8e7b" },
-    dark: { canvas: "#1f1f1f", surface: "#252526", foreground: "#cccccc", secondary: "#9d9d9d", border: "#3c3c3c", accent: "#2fb39c" },
+  // Degradation tones only. The brand palette and the token rules themselves come
+  // from the host (single DSH Theme contract); the shell never defines a second
+  // palette. Tones are used only for a context rule whose probed id is unset.
+  const FALLBACKS = THEME.fallbacks || ${scriptLiteral({
+    light: { canvas: "#ffffff", surface: "#ffffff", raised: "#f5f5f5", foreground: "#1f1f1f", secondary: "#616161", tertiary: "#8a8a8a", border: "#d4d4d4", onColor: "#ffffff" },
+    dark: { canvas: "#1f1f1f", surface: "#252526", raised: "#2d2d2d", foreground: "#cccccc", secondary: "#9d9d9d", tertiary: "#7a7a7a", border: "#3c3c3c", onColor: "#101815" },
   })};
   const frame = document.getElementById("frame");
   const overlay = document.getElementById("overlay");
@@ -220,6 +227,8 @@ function renderShell(options) {
   let currentUrl = null;
   let frameOrigin = null;
   let lastApplied = null;
+  /** High-contrast fallback / suppressed-extra diagnostics from the last payload. */
+  let lastTokenDiagnostics = null;
   let revision = 0;
   let editorFont = {
     family: THEME.editorFamily || "",
@@ -228,6 +237,10 @@ function renderShell(options) {
     lineHeight: Number(THEME.editorLineHeight) || 0,
   };
   let extraTokens = THEME.extraTokens && typeof THEME.extraTokens === "object" ? THEME.extraTokens : {};
+  // Live copy of the followFontSize setting: the host re-sends it with every
+  // theme push, so turning the setting off makes the NEXT payload carry
+  // fonts:null and the companion restores DSH's own typography.
+  let followFontSize = THEME.followFontSize !== false;
 
   function showOverlay(title, detail, error, retryable) {
     overlay.dataset.visible = "true";
@@ -307,15 +320,125 @@ function renderShell(options) {
     return fallback;
   }
 
-  function fallbackTone(token, fallback) {
-    if (token.indexOf("label-on-color") !== -1 || token.indexOf("inverted") !== -1) return fallback.canvas;
-    if (token.indexOf("label") !== -1) return fallback.foreground;
-    if (token.indexOf("border") !== -1 || token.indexOf("scrollbar") !== -1) return fallback.border;
-    if (token.indexOf("brand") !== -1 || token.indexOf("button") !== -1 || token.indexOf("link") !== -1) return fallback.accent;
-    if (token.indexOf("state-") !== -1) return fallback.secondary;
-    if (token.indexOf("bg") !== -1 || token.indexOf("surface") !== -1 || token.indexOf("sidebar") !== -1 || token.indexOf("input") !== -1) return fallback.surface;
-    if (token.indexOf("menu") !== -1) return fallback.surface;
-    return fallback.secondary;
+  /** Conservative CSS colour check: the same rule the DSH Theme contract uses. */
+  function isColor(value) {
+    if (typeof value !== "string") return false;
+    const trimmed = value.trim();
+    if (trimmed === "" || trimmed.length > 96) return false;
+    if (/[;{}<>"'\\\\\\u0000-\\u001f]/u.test(trimmed)) return false;
+    return /^(?:#[0-9a-f]{3,8}|(?:rgb|rgba|hsl|hsla)\\(\\s*[-+0-9.%,\\s/]+\\)|transparent)$/iu.test(trimmed);
+  }
+
+  /** Resolve a named degradation tone for a context rule. */
+  function fallbackTone(tone, fallback) {
+    const key = typeof tone === "string" ? tone : "foreground";
+    const value = fallback[key];
+    return typeof value === "string" ? value : fallback.foreground;
+  }
+
+  /** The fixed "{ light, dark }" pair for one brand/neutral palette key. */
+  function brandPair(key) {
+    const palette = THEME.brand;
+    if (!palette || typeof palette !== "object") return null;
+    const light = palette.light && palette.light[key];
+    const dark = palette.dark && palette.dark[key];
+    if (!isColor(light) || !isColor(dark)) return null;
+    return { light: light.trim(), dark: dark.trim() };
+  }
+
+  /**
+   * High-contrast semantic fallback tones (mirrors contract.cjs
+   * highContrastFallbackTones). A sparse/custom high-contrast theme that omits
+   * a probe id must degrade to the host's contrast colours, never to the
+   * ordinary Light/Dark palette or the brand accent.
+   */
+  function hcFallbackTones(colors, dark) {
+    const schemeText = dark ? "#FFFFFF" : "#000000";
+    const schemeCanvas = dark ? "#000000" : "#FFFFFF";
+    const foreground = pick(colors, ["contrastForeground", "foreground", "editor.foreground"], schemeText);
+    const border = pick(colors, ["contrastBorder", "contrastActiveBorder", "focusBorder", "panel.border"], foreground);
+    const canvas = pick(colors, ["editor.background"], schemeCanvas);
+    const accent = pick(colors, ["focusBorder", "contrastActiveBorder", "contrastBorder"], foreground);
+    return {
+      canvas: canvas, surface: canvas, raised: canvas,
+      foreground: foreground, secondary: foreground, tertiary: foreground,
+      border: border, accent: accent, onColor: foreground,
+    };
+  }
+
+  /** Token names a high-contrast rule owns; extraTokens may not override them. */
+  const hcManaged = (function () {
+    const set = {};
+    for (const entry of THEME.tokenMap || []) {
+      if (entry && typeof entry.token === "string") set[entry.token] = true;
+    }
+    return set;
+  })();
+
+  /**
+   * Resolve the token layer from the host-supplied rules.
+   *
+   * Brand/neutral rules are fixed SKILL Studio values (both schemes) and never
+   * follow VS Code's button colour; context rules follow the resolved editor
+   * colours; a high-contrast theme defers every rule to the editor (falling back
+   * to high-contrast semantic tones when the theme omits a probe id); user
+   * extraTokens win last, except that in high contrast they may only extend
+   * tokens no high-contrast rule manages. This mirrors the contract's resolver
+   * and the unit tests compare the two outputs, including the high-contrast
+   * fallback diagnostics.
+   *
+   * @returns {{ overrides: Record<string, { light: string, dark: string }>, fallbackTokens: string[], suppressedExtraTokens: string[] }}
+   */
+  function buildTokenOverrides(colors, highContrast, fallback) {
+    const overrides = {};
+    const fallbackTokens = [];
+    const canvas = pick(colors, ["editor.background"], "#ffffff");
+    const dark = isDarkColor(canvas);
+    const hcTones = highContrast === true ? hcFallbackTones(colors, dark) : null;
+    for (const entry of THEME.tokenMap || []) {
+      const brandKey = entry && (entry.brand || entry.neutral);
+      if (highContrast !== true && typeof brandKey === "string") {
+        const pair = brandPair(brandKey);
+        if (pair !== null) {
+          overrides[entry.token] = pair;
+          continue;
+        }
+      }
+      const ids = highContrast === true ? (entry.hc || []).concat(entry.ids || []) : (entry.ids || []);
+      if (highContrast === true) {
+        let hit = null;
+        for (const id of ids) {
+          if (typeof colors[id] === "string" && colors[id].trim() !== "" && isColor(colors[id])) {
+            hit = colors[id].trim();
+            break;
+          }
+        }
+        if (hit !== null) {
+          overrides[entry.token] = { light: hit, dark: hit };
+          continue;
+        }
+        const tone = typeof entry.hcFallback === "string" ? entry.hcFallback
+          : typeof entry.fallback === "string" ? entry.fallback : "foreground";
+        const value = typeof hcTones[tone] === "string" ? hcTones[tone] : hcTones.foreground;
+        overrides[entry.token] = { light: value, dark: value };
+        fallbackTokens.push(entry.token);
+        continue;
+      }
+      const value = pick(colors, ids, fallbackTone(entry.fallback, fallback));
+      overrides[entry.token] = { light: value, dark: value };
+    }
+    const suppressedExtraTokens = [];
+    for (const token of Object.keys(extraTokens || {})) {
+      if (!/^--dsw-(?:alias|specific)-[a-z0-9-]+$/u.test(token)) continue;
+      if (highContrast === true && hcManaged[token] === true) {
+        suppressedExtraTokens.push(token);
+        continue;
+      }
+      const pair = extraTokens[token];
+      if (!pair || !isColor(pair.light) || !isColor(pair.dark)) continue;
+      overrides[token] = { light: pair.light.trim(), dark: pair.dark.trim() };
+    }
+    return { overrides: overrides, fallbackTokens: fallbackTokens, suppressedExtraTokens: suppressedExtraTokens };
   }
 
   /** Clamp a px size into the inclusive range DSH accepts for that role. */
@@ -348,34 +471,10 @@ function renderShell(options) {
     return /^(normal|bold|bolder|lighter|[1-9]00)$/.test(first) ? first : "";
   }
 
-  function buildTokenOverrides(colors, highContrast, fallback) {
-    const overrides = {};
-    for (const entry of THEME.tokenMap || []) {
-      const ids = highContrast ? (entry.hc || []).concat(entry.ids || []) : (entry.ids || []);
-      overrides[entry.token] = { light: pick(colors, ids, fallbackTone(entry.token, fallback)), dark: pick(colors, ids, fallbackTone(entry.token, fallback)) };
-    }
-    // A user theme may leave button.background equal to its canvas, erasing the
-    // accent from the composer and send button.
-    const canvas = pick(colors, ["editor.background"], fallback.canvas).toLowerCase();
-    for (const token of ["--dsw-alias-brand-primary", "--dsw-alias-button-primary-fill"]) {
-      if (overrides[token] && overrides[token].light.toLowerCase() === canvas) {
-        overrides[token] = { light: fallback.accent, dark: fallback.accent };
-      }
-    }
-    for (const token of Object.keys(extraTokens || {})) {
-      const pair = extraTokens[token];
-      if (token.indexOf("--dsw-alias-") !== 0 && token.indexOf("--dsw-specific-") !== 0) continue;
-      if (!pair || typeof pair.light !== "string" || typeof pair.dark !== "string") continue;
-      if (pair.light.trim() === "" || pair.dark.trim() === "") continue;
-      overrides[token] = { light: pair.light.trim(), dark: pair.dark.trim() };
-    }
-    return overrides;
-  }
-
   /**
    * Build the appearance payload (the contract implemented by
-   * theme/sync.js buildThemePayload; the token map and fallbacks come from the
-   * host so the mapping exists in exactly one place).
+   * theme/sync.js buildThemePayload; the token rules and brand palette come from
+   * the host so the mapping exists in exactly one place).
    */
   function buildPayload() {
     const colors = readColors();
@@ -387,6 +486,19 @@ function renderShell(options) {
     const uiSize = Number.parseFloat(uiStyle.getPropertyValue("--vscode-font-size"));
     const uiFamily = uiStyle.getPropertyValue("--vscode-font-family").trim();
     const themeKind = highContrast ? (dark ? "high-contrast" : "high-contrast-light") : (dark ? "dark" : "light");
+    // Brand accent for diagnostics: the SKILL Studio palette outside high
+    // contrast, never VS Code's button colour.
+    const palette = THEME.brand && THEME.brand[dark ? "dark" : "light"];
+    const brandAccent = palette && isColor(palette.accent) ? palette.accent.trim() : null;
+    const tokenLayer = buildTokenOverrides(colors, highContrast, fallback);
+    const hcTones = highContrast ? hcFallbackTones(colors, dark) : null;
+    // Report, but never silently claim a contrast-verified result: a sparse or
+    // custom high-contrast theme that omitted probe ids used semantic fallbacks.
+    lastTokenDiagnostics = {
+      highContrast: highContrast,
+      hcFallbackTokens: highContrast ? tokenLayer.fallbackTokens : [],
+      suppressedExtraTokens: highContrast ? tokenLayer.suppressedExtraTokens : [],
+    };
     revision += 1;
     return {
       schemaVersion: THEME.schemaVersion || "1.0",
@@ -401,10 +513,12 @@ function renderShell(options) {
         canvas: canvas,
         foreground: pick(colors, ["foreground", "editor.foreground"], fallback.foreground),
         secondary: pick(colors, ["descriptionForeground", "foreground"], fallback.secondary),
-        border: pick(colors, highContrast ? ["contrastBorder", "panel.border"] : ["panel.border", "sideBar.border", "editorGroup.border"], fallback.border),
-        accent: pick(colors, ["button.background", "activityBarBadge.background", "focusBorder"], fallback.accent),
+        border: pick(colors, highContrast ? ["contrastBorder", "contrastActiveBorder", "panel.border"] : ["panel.border", "sideBar.border", "editorGroup.border"], highContrast ? hcTones.border : fallback.border),
+        accent: highContrast
+          ? pick(colors, ["button.background", "activityBarBadge.background", "focusBorder"], hcTones.accent)
+          : (brandAccent ?? pick(colors, ["button.background", "activityBarBadge.background", "focusBorder"], fallback.foreground)),
       },
-      fonts: THEME.followFontSize === false ? null : {
+      fonts: followFontSize === false ? null : {
         // UI font: measured from the rendered workbench (message text, sessions,
         // composer, menus). Editor font: the editor.* settings (code blocks and
         // tool output). They are deliberately different sources.
@@ -415,7 +529,7 @@ function renderShell(options) {
         editorWeight: normalizeWeight(editorFont.weight),
         editorLineHeight: Number(editorFont.lineHeight) || 0,
       },
-      tokens: buildTokenOverrides(colors, highContrast, fallback),
+      tokens: tokenLayer.overrides,
     };
   }
 
@@ -453,6 +567,8 @@ function renderShell(options) {
     const sent = postToFrame({
       type: "skill-studio/theme",
       nonce: THEME.nonce || "",
+      // A declaration, not a trust source: the companion accepts it only when it
+      // equals the browser-maintained ancestor origin of the DSH frame.
       parentOrigin: location.origin,
       // The fields are also present at the top level for readability; the
       // companion reads the payload object.
@@ -469,6 +585,9 @@ function renderShell(options) {
       codePx: payload.fonts ? payload.fonts.editorSize : null,
       revision: payload.revision,
       sent: sent,
+      highContrast: lastTokenDiagnostics ? lastTokenDiagnostics.highContrast : false,
+      hcFallbackTokens: lastTokenDiagnostics ? lastTokenDiagnostics.hcFallbackTokens : [],
+      suppressedExtraTokens: lastTokenDiagnostics ? lastTokenDiagnostics.suppressedExtraTokens : [],
     };
     vscode.postMessage({ type: "${MESSAGE.THEME_APPLIED}", state: lastApplied });
     return lastApplied;
@@ -489,6 +608,7 @@ function renderShell(options) {
     const sent = postToFrame({
       type: THEME_CLEAR,
       nonce: THEME.nonce || "",
+      // Same browser-anchored declaration as the apply message.
       parentOrigin: location.origin,
     });
     lastApplied = { reason: reason || "disabled", cleared: true, revision: revision, tokens: 0, sent: sent };
@@ -577,6 +697,7 @@ function renderShell(options) {
       if (typeof message.editorFontWeight === "string") editorFont.weight = message.editorFontWeight;
       if (Number.isFinite(message.editorLineHeight)) editorFont.lineHeight = message.editorLineHeight;
       if (message.extraTokens && typeof message.extraTokens === "object") extraTokens = message.extraTokens;
+      if (typeof message.followFontSize === "boolean") followFontSize = message.followFontSize;
       startRepaintObserver();
       applyTheme("host-request");
       return;

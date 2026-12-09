@@ -40,6 +40,7 @@ const DSH_LAUNCHER =
 const PORT = Number(process.env.CDP_PORT || 9434);
 
 const cdp = require("./cdp.cjs");
+const { evaluateToolCardEvidence } = require("./tool-evidence.cjs");
 const { sleep } = cdp;
 
 // The primary window is the workspace window. `File: New Window` opens a second
@@ -184,8 +185,10 @@ const FRAME_STATE = `(() => {
     fonts: {
       content: read("--dsh-content-font-size"),
       code: read("--dsh-code-font-size"),
+      terminal: read("--dsh-terminal-font-size"),
       familyText: read("--dsh-font-family-text"),
       familyCode: read("--dsh-font-family-code"),
+      familyTerminal: read("--dsh-font-family-terminal"),
     },
     bodyBackground: style.backgroundColor,
     bodyColor: style.color,
@@ -342,8 +345,27 @@ async function workbench() {
         breadcrumbs,
         workspaceName: (document.querySelector(".workspace-name") || {}).textContent || "",
         editorBackground: editor ? getComputedStyle(editor).backgroundColor : null,
+        // VS Code 1.149.0 no longer stamps vscode-light/vscode-dark body classes,
+        // and the title bar paints the INACTIVE colour when the OS window is not
+        // foregrounded. The workbench root background is the focus-independent
+        // ground truth that the colour theme is live.
+        workbenchBackground: (() => {
+          const workbench = document.querySelector(".monaco-workbench");
+          return workbench ? getComputedStyle(workbench).backgroundColor : null;
+        })(),
         titleBackground: title ? getComputedStyle(title).backgroundColor : null,
-        themeKind: document.documentElement.getAttribute("data-vscode-theme-kind"),
+        // VS Code stamps the active theme kind as a body class; the document
+        // attribute is not set on this build, and the title bar reflects the
+        // OS focus state (inactive windows paint the inactive background), so
+        // neither alone can prove which theme is live.
+        themeKind: (() => {
+          const classes = document.body.classList;
+          if (classes.contains("vscode-high-contrast-light")) return "vscode-high-contrast-light";
+          if (classes.contains("vscode-high-contrast")) return "vscode-high-contrast";
+          if (classes.contains("vscode-dark")) return "vscode-dark";
+          if (classes.contains("vscode-light")) return "vscode-light";
+          return document.documentElement.getAttribute("data-vscode-theme-kind");
+        })(),
       };
     })()`);
   } finally {
@@ -357,6 +379,15 @@ async function focusWorkbench() {
   const client = await cdp.connect(target.webSocketDebuggerUrl);
   try {
     await client.send("Runtime.enable");
+    // Bring the OS window to the front first: a background window paints the
+    // INACTIVE title-bar colour, which is not a theme failure but does make a
+    // colour assertion read the wrong (inactive) value.
+    try {
+      await client.send("Page.bringToFront");
+    } catch {
+      // Older CDP targets may not expose Page.bringToFront; the clicks below
+      // still move keyboard focus.
+    }
     // A click in the editor area moves focus out of the Webview frame; without
     // this, F1 and typed text would go into the DSH composer instead.
     for (const point of [{ x: 320, y: 320 }, { x: 60, y: 80 }]) {
@@ -663,15 +694,18 @@ STEPS.preflight = async () => {
 
 STEPS.themeLight = async () => {
   writeWorkspaceSettings({ "workbench.colorTheme": "SKILL Studio Light", "workbench.iconTheme": "skill-studio-file-icons" });
+  await focusWorkbench();
   await sleep(4500);
   const state = await workbench();
   // The title bar is always present (an empty workspace has no editor), so it is
   // the ground truth that the colour theme is really live.
   record(
     "SKILL Studio Light paints the real workbench",
-    "a white title bar / light theme kind",
-    JSON.stringify({ titleBg: state.titleBackground, kind: state.themeKind }),
-    state.themeKind === "vscode-light" || /^rgb\(255, 255, 255\)$/u.test(state.titleBackground || ""),
+    "a white workbench / active title bar / light theme kind",
+    JSON.stringify({ titleBg: state.titleBackground, workbenchBg: state.workbenchBackground, kind: state.themeKind }),
+    state.themeKind === "vscode-light" ||
+      /^rgb\(255, 255, 255\)$/u.test(state.titleBackground || "") ||
+      /^rgb\(255, 255, 255\)$/u.test(state.workbenchBackground || ""),
   );
   await shot("01-workbench-light.png");
 };
@@ -831,6 +865,64 @@ STEPS.fontSize = async () => {
   await sleep(2000);
 };
 
+/**
+ * P2-01 / P2-02 real-GUI proof: turning `followFontSize` off must restore DSH's
+ * own presenter typography (the boot script writes text/code/terminal sizes and
+ * family lists inline on `<body>`), not delete it and not leave the bridge value.
+ */
+STEPS.fontToggle = async () => {
+  writeUserSettings({ "editor.fontSize": 20 });
+  await sleep(4000);
+  const on1 = await frameState();
+  record(
+    "followFontSize on applies the VS Code editor size (clamped) to the DSH code role",
+    "code 16px, text 13px",
+    JSON.stringify(on1.fonts),
+    on1.fonts.code === "16px" && on1.fonts.content === "13px",
+  );
+  writeWorkspaceSettings({ "skillStudio.themeSync.followFontSize": false });
+  await sleep(4500);
+  const off1 = await frameState();
+  record(
+    "followFontSize off restores DSH's own typography instead of leaving the bridge override",
+    "code is neither the bridged 16px nor empty; text is neither 13px nor empty",
+    JSON.stringify(off1.fonts),
+    off1.fonts.code !== "" && off1.fonts.code !== "16px" && off1.fonts.content !== "" && off1.fonts.content !== "13px",
+  );
+  record(
+    "the DSH-owned terminal typography is never touched by the font bridge",
+    "terminal size/family identical in both states",
+    JSON.stringify({ on: { terminal: on1.fonts.terminal, family: on1.fonts.familyTerminal }, off: { terminal: off1.fonts.terminal, family: off1.fonts.familyTerminal } }),
+    on1.fonts.terminal === off1.fonts.terminal && on1.fonts.familyTerminal === off1.fonts.familyTerminal,
+  );
+  writeWorkspaceSettings({ "skillStudio.themeSync.followFontSize": true });
+  await sleep(4500);
+  const on2 = await frameState();
+  record(
+    "followFontSize back on re-applies the bridge typography",
+    "code 16px again",
+    JSON.stringify(on2.fonts),
+    on2.fonts.code === "16px" && on2.fonts.content === "13px",
+  );
+  writeWorkspaceSettings({ "skillStudio.themeSync.followFontSize": false });
+  await sleep(4500);
+  const off2 = await frameState();
+  record(
+    "the restore is idempotent: a second off cycle lands on the same DSH values",
+    "identical fonts in off1 and off2",
+    JSON.stringify({ off1: off1.fonts, off2: off2.fonts }),
+    JSON.stringify(off1.fonts) === JSON.stringify(off2.fonts),
+  );
+  fs.writeFileSync(
+    path.join(OUT, "font-toggle.json"),
+    JSON.stringify({ on1: on1.fonts, off1: off1.fonts, on2: on2.fonts, off2: off2.fonts }, null, 2),
+  );
+  await shot("05b-font-toggle-off.png");
+  writeWorkspaceSettings({ "skillStudio.themeSync.followFontSize": true });
+  writeUserSettings({ "editor.fontSize": 14 });
+  await sleep(3500);
+};
+
 STEPS.highContrast = async () => {
   writeWorkspaceSettings({ "workbench.colorTheme": "Default High Contrast" });
   await sleep(4500);
@@ -845,6 +937,456 @@ STEPS.highContrast = async () => {
   await shot("06-high-contrast.png");
   writeWorkspaceSettings({ "workbench.colorTheme": "SKILL Studio Light" });
   await sleep(3500);
+};
+
+/** Read the live DSH theme tokens the unified theme contract is responsible for. */
+async function themeSignals() {
+  return await cdp.evaluateInFrame(`(() => {
+    const style = getComputedStyle(document.body);
+    const read = (name) => style.getPropertyValue(name).trim();
+    const send = [...document.querySelectorAll("button, [role=button]")].find((element) =>
+      /send|发送/i.test((element.getAttribute("aria-label") || element.title || "").trim()));
+    return {
+      brand: read("--dsw-alias-brand-primary"),
+      primaryFill: read("--dsw-alias-button-primary-fill"),
+      primaryHover: read("--dsw-alias-button-primary-hover"),
+      infoFill: read("--dsw-alias-button-info-fill"),
+      link: read("--dsw-alias-link"),
+      borderSelected: read("--dsw-alias-border-selected"),
+      businessPrimary: read("--dsw-alias-state-business-primary"),
+      bgBase: read("--dsw-alias-bg-base"),
+      labelPrimary: read("--dsw-alias-label-primary"),
+      labelPrimaryBluish: read("--dsw-alias-label-primary-bluish"),
+      bubble: read("--dsw-specific-bubble"),
+      toolbarFill: read("--dsw-alias-button-tool-bar-fill"),
+      toolBarHover: read("--dsw-alias-button-tool-bar-hover"),
+      interactiveHover: read("--dsw-alias-interactive-bg-hover-solid"),
+      codeBlock: read("--dsw-alias-markdown-code-block"),
+      inlineCode: read("--dsw-alias-markdown-inline-code"),
+      scrollbar: read("--dsw-alias-scrollbar-bg-l1"),
+      menu: read("--dsw-specific-menu"),
+      dark: document.body.hasAttribute("data-ds-dark-theme"),
+      themeSource: document.documentElement.getAttribute("data-ds-theme-source"),
+      timeOrigin: window.performance.timeOrigin,
+      sendButton: send ? {
+        background: getComputedStyle(send).backgroundColor,
+        opacity: getComputedStyle(send).opacity,
+        disabled: Boolean(send.disabled),
+      } : null,
+      bridge: window.__dshTheme ? {
+        mode: window.__dshTheme.mode,
+        contractVersion: window.__dshTheme.contractVersion,
+        state: window.__dshTheme.state,
+      } : (window.__skillStudioThemeBridge ? { mode: "legacy", state: window.__skillStudioThemeBridge.state } : null),
+    };
+  })()`);
+}
+
+const BRAND = Object.freeze({
+  light: "#087E72",
+  dark: "#2FB39C",
+  hoverLight: "#056D64",
+  focusLight: "#31A795",
+  linkLight: "#087E72",
+  bubbleLight: "#F0F6F4",
+  bubbleDark: "#1F3A35",
+  toolbarLight: "#F0F6F4",
+  inlineCodeLight: "#EFF4F2",
+});
+
+/** Assert the brand pair used inside the managed frame, for one scheme. */
+function brandIsIntact(signals, scheme) {
+  const expected = scheme === "dark" ? BRAND.dark : BRAND.light;
+  const hover = scheme === "dark" ? "#28A08B" : BRAND.hoverLight;
+  return (
+    signals.brand.toLowerCase() === expected.toLowerCase() &&
+    signals.primaryFill.toLowerCase() === expected.toLowerCase() &&
+    signals.infoFill.toLowerCase() === expected.toLowerCase() &&
+    signals.primaryHover.toLowerCase() === hover.toLowerCase() &&
+    signals.businessPrimary.toLowerCase() === expected.toLowerCase() &&
+    signals.borderSelected.toLowerCase() === (scheme === "dark" ? "#2FB39C" : BRAND.focusLight).toLowerCase() &&
+    signals.link.toLowerCase() === (scheme === "dark" ? "#3FC9B0" : BRAND.linkLight).toLowerCase()
+  );
+}
+
+STEPS.themeComposer = async () => {
+  await ensureChatVisible();
+  await waitForChat({ bridge: false });
+  await clickInFrame("New session");
+  await sleep(1200);
+  const signals = await themeSignals();
+  record(
+    "the light composer and its send affordance use the SKILL Studio brand instead of VS Code blue",
+    "brand/info fill #087E72, hover #056D64, focus #31A795",
+    JSON.stringify({ brand: signals.brand, infoFill: signals.infoFill, hover: signals.primaryHover, focus: signals.borderSelected, send: signals.sendButton }),
+    brandIsIntact(signals, "light"),
+  );
+  record(
+    "the secondary surfaces are brand-neutral and the code block is no longer cold blue",
+    "toolbar #F0F6F4, inline code #EFF4F2, no #EDF3F9 code surface",
+    JSON.stringify({ toolbar: signals.toolbarFill, toolBarHover: signals.toolBarHover, inlineCode: signals.inlineCode, codeBlock: signals.codeBlock }),
+    signals.toolbarFill.toLowerCase() === BRAND.toolbarLight.toLowerCase() &&
+      signals.inlineCode.toLowerCase() === BRAND.inlineCodeLight.toLowerCase() &&
+      signals.codeBlock.toLowerCase() !== "#edf3f9",
+  );
+  record(
+    "the Preview/heading bluish label is neutral ink, not navy",
+    "not DSH's default #0E3074",
+    JSON.stringify({ labelPrimaryBluish: signals.labelPrimaryBluish }),
+    signals.labelPrimaryBluish.toLowerCase() !== "#0e3074",
+  );
+  record(
+    "the standalone-capable bridge reports managed mode and its contract version",
+    "mode=managed with a contract version",
+    JSON.stringify(signals.bridge),
+    signals.bridge !== null && signals.bridge.mode === "managed" && typeof signals.bridge.contractVersion === "string",
+  );
+  fs.writeFileSync(path.join(OUT, "theme-composer-light.json"), JSON.stringify(signals, null, 2));
+  await shot("theme-01-light-empty-chat.png");
+  // Type into the composer without sending: the send button is enabled and must
+  // still be the brand fill (a disabled state is captured after sending).
+  await cdp.evaluateInFrame(`(() => {
+    const el = document.querySelector("textarea") || document.querySelector("[contenteditable=true]");
+    if (!el) return false;
+    el.focus();
+    return true;
+  })()`);
+  const target = await cdp.workbenchTarget();
+  const connection = await cdp.connect(target.webSocketDebuggerUrl);
+  try {
+    await connection.send("Runtime.enable");
+    await connection.send("Input.insertText", { text: "Theme acceptance check — do not send this draft." });
+  } finally {
+    connection.close();
+  }
+  await sleep(600);
+  const typed = await themeSignals();
+  record(
+    "the send button keeps the brand fill with a draft present",
+    "an enabled brand send button",
+    JSON.stringify(typed.sendButton),
+    typed.sendButton !== null && typed.sendButton.disabled === false && /8,\s*126,\s*114|087e72/iu.test(typed.sendButton.background),
+  );
+  await shot("theme-02-light-composer-send.png");
+};
+
+STEPS.themeConversation = async () => {
+  // Clear the unsent draft the composer step left behind (a user-level edit).
+  await waitForChat({ bridge: false });
+  await cdp.evaluateInFrame(`(() => {
+    const el = document.querySelector("textarea") || document.querySelector("[contenteditable=true]");
+    if (!el) return false;
+    el.focus();
+    return true;
+  })()`);
+  {
+    const target = await cdp.workbenchTarget();
+    const connection = await cdp.connect(target.webSocketDebuggerUrl);
+    try {
+      await connection.send("Runtime.enable");
+      await connection.key("ctrl+a");
+      await connection.key("Backspace");
+    } finally {
+      connection.close();
+    }
+  }
+  const turn = await runAgentTurn(
+    "Reply with the word BRAND and the number 7 joined by one underscore, and nothing else.",
+    "BRAND_7",
+  );
+  record(
+    "a real conversation renders with the brand intact in SKILL Studio Light",
+    "BRAND_7 in the assistant message and brand #087E72",
+    JSON.stringify({ completed: turn.completed, assistant: turn.assistantText.slice(-160) }),
+    turn.assistantText.includes("BRAND_7") && turn.completed && brandIsIntact(await themeSignals(), "light"),
+  );
+  fs.writeFileSync(path.join(OUT, "theme-conversation.txt"), `${turn.tail}\n\n--- assistant ---\n${turn.assistantText}\n`);
+  await shot("theme-03-light-conversation.png");
+};
+
+STEPS.themeMenu = async () => {
+  await ensureChatVisible();
+  await waitForChat({ bridge: false });
+  const opened = await cdp.evaluateInFrame(`(() => {
+    const candidates = [...document.querySelectorAll("button, [role=button], [role=combobox]")];
+    const trigger = candidates.find((element) => {
+      const label = (element.getAttribute("aria-label") || element.innerText || "").trim();
+      const rect = element.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && /model|模型|DeepSeek/i.test(label) && !/send|发送/i.test(label);
+    });
+    if (!trigger) return false;
+    trigger.click();
+    return true;
+  })()`);
+  await sleep(1200);
+  const signals = await themeSignals();
+  record(
+    "a composer menu/popup opens with the neutral surface and the brand selection",
+    "a menu surface resolved through the contract",
+    JSON.stringify({ opened, menu: signals.menu, interactive: signals.interactiveHover }),
+    opened === true && typeof signals.menu === "string" && signals.menu.length > 0,
+  );
+  await shot("theme-04-light-menu.png");
+  // Dismiss the popup with a real click on the document backdrop.
+  await cdp.evaluateInFrame(`(() => { document.body.click(); return true; })()`);
+  await sleep(600);
+};
+
+STEPS.themeOtherLight = async () => {
+  const before = await themeSignals();
+  writeWorkspaceSettings({ "workbench.colorTheme": "Default Light Modern" });
+  await sleep(4500);
+  const after = await themeSignals();
+  record(
+    "with another VS Code light theme the base appearance follows the editor but the SKILL Studio brand does not",
+    "same brand #087E72, a different editor canvas/text",
+    JSON.stringify({ before: { brand: before.brand, bg: before.bgBase, text: before.labelPrimary }, after: { brand: after.brand, bg: after.bgBase, text: after.labelPrimary } }),
+    brandIsIntact(after, "light") && after.brand.toLowerCase() === before.brand.toLowerCase() && after.labelPrimary !== before.labelPrimary,
+  );
+  fs.writeFileSync(path.join(OUT, "theme-other-light.json"), JSON.stringify(after, null, 2));
+  await shot("theme-05-other-vscode-light.png");
+  writeWorkspaceSettings({ "workbench.colorTheme": "SKILL Studio Light" });
+  await sleep(3500);
+};
+
+STEPS.themeSwitch = async () => {
+  writeWorkspaceSettings({ "workbench.colorTheme": "SKILL Studio Light" });
+  await sleep(4000);
+  const before = await themeSignals();
+  await shot("theme-06-switch-before-light.png");
+  writeWorkspaceSettings({ "workbench.colorTheme": "SKILL Studio Dark" });
+  await sleep(4000);
+  const after = await themeSignals();
+  record(
+    "a live light→dark switch keeps the same DSH document and moves the brand pair together",
+    "light #087E72 → dark #2FB39C, same timeOrigin",
+    JSON.stringify({ brand: [before.brand, after.brand], canvas: [before.bgBase, after.bgBase], sameDocument: before.timeOrigin === after.timeOrigin }),
+    before.brand.toLowerCase() === BRAND.light.toLowerCase() &&
+      after.brand.toLowerCase() === BRAND.dark.toLowerCase() &&
+      before.bgBase.toLowerCase() === "#ffffff" &&
+      after.bgBase.toLowerCase() === "#15171b" &&
+      before.timeOrigin === after.timeOrigin &&
+      brandIsIntact(after, "dark"),
+  );
+  fs.writeFileSync(path.join(OUT, "theme-switch.json"), JSON.stringify({ before, after }, null, 2));
+  await shot("theme-07-switch-after-dark.png");
+  // Leave the workspace in SKILL Studio Light for the remaining checks.
+  writeWorkspaceSettings({ "workbench.colorTheme": "SKILL Studio Light" });
+  await sleep(3000);
+};
+
+STEPS.themeHighContrast = async () => {
+  writeWorkspaceSettings({ "workbench.colorTheme": "Default High Contrast" });
+  await sleep(4500);
+  const state = await themeSignals();
+  record(
+    "High Contrast follows the editor and does not force the brand colours",
+    "pure black canvas, white text, a contrast border, brand not #087E72",
+    JSON.stringify({ dark: state.dark, bg: state.bgBase, text: state.labelPrimary, brand: state.brand, focus: state.borderSelected }),
+    state.bgBase.toLowerCase() === "#000000" &&
+      state.labelPrimary.toLowerCase() === "#ffffff" &&
+      state.brand.toLowerCase() !== BRAND.light.toLowerCase(),
+  );
+  fs.writeFileSync(path.join(OUT, "theme-high-contrast.json"), JSON.stringify(state, null, 2));
+  await shot("theme-08-high-contrast.png");
+  writeWorkspaceSettings({ "workbench.colorTheme": "SKILL Studio Light" });
+  await sleep(3500);
+};
+
+/**
+ * Read the REAL tool-call DOM.
+ *
+ * DSH 0.2.2-rc.5 renders one `[data-chat-call-id]` row per tool call, with the
+ * tool view root carrying `data-tool` and `data-state`
+ * (`dsh-client-ui-tool/src/client/tool/components/ToolRow.tsx`). The user's own
+ * message is plain transcript text and has neither attribute, so this cannot
+ * match the prompt the way the old `document.body.innerText` scan did.
+ */
+async function probeToolCards() {
+  return await cdp.evaluateInFrame(`(() => {
+    const calls = [...document.querySelectorAll("[data-chat-call-id]")].map((row) => {
+      const tool = row.querySelector("[data-tool]");
+      // textContent, not innerText: a virtualized/off-screen conversation row
+      // reports an empty innerText even though the rendered tool card (summary,
+      // path, expanded body) is in the DOM.
+      const text = (row.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 6000);
+      const labels = [...row.querySelectorAll("[title], [aria-label]")]
+        .map((el) => (el.getAttribute("title") || el.getAttribute("aria-label") || "").trim())
+        .filter(Boolean);
+      return {
+        callId: row.getAttribute("data-chat-call-id"),
+        tool: tool ? tool.getAttribute("data-tool") : null,
+        state: tool ? tool.getAttribute("data-state") : null,
+        text: text,
+        labels: labels.slice(0, 12),
+      };
+    });
+    const approval = [...document.querySelectorAll("[data-approval-key]")].map((card) => ({
+      key: card.getAttribute("data-approval-key"),
+      text: (card.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 800),
+    }));
+    return { calls, approval };
+  })()`);
+}
+
+/**
+ * Expand one specific read row that actually succeeded so its result body renders.
+ *
+ * Only `[data-tool=read][data-state=ok]` rows are acceptable: an `error`/`stopped`
+ * row or a different tool must never become the evidence. The call id comes from
+ * a probe, so this never guesses a row.
+ */
+async function expandOkReadToolRow(callId) {
+  return await cdp.evaluateInFrame(`(() => {
+    const wanted = ${JSON.stringify(callId)};
+    const row = [...document.querySelectorAll("[data-chat-call-id]")].find(
+      (candidate) => candidate.getAttribute("data-chat-call-id") === wanted,
+    );
+    if (!row) return null;
+    const tool = row.querySelector("[data-tool]");
+    if (!tool || tool.getAttribute("data-tool") !== "read" || tool.getAttribute("data-state") !== "ok") return null;
+    const target = tool.querySelector("button, [role=button]") || tool;
+    target.click();
+    // A second click on the view root covers disclosure rows whose clickable
+    // region is the root element rather than an inner button.
+    if (tool !== target) tool.click();
+    return wanted;
+  })()`);
+}
+
+STEPS.themeToolCard = async () => {
+  await ensureChatVisible();
+  await waitForChat({ bridge: false });
+  await clickInFrame("New session");
+  await sleep(1500);
+  // The sentinel lives ONLY in a workspace file: the prompt names the path, never
+  // the sentinel, so matching it inside a tool row proves a real read result was
+  // rendered rather than echoing the user's message.
+  const sentinel = `SKILL_STUDIO_TOOL_SENTINEL_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  const relative = ".acceptance/tool-sentinel.txt";
+  const sentinelFile = path.join(WORKSPACE, relative);
+  fs.mkdirSync(path.dirname(sentinelFile), { recursive: true });
+  fs.writeFileSync(sentinelFile, `${sentinel}\nsecond line for the read tool\n`, "utf8");
+  // The DSH agent session's workspace is configured by the DSH profile, which can
+  // differ from the VS Code folder, so the prompt names the ABSOLUTE path of the
+  // file the harness controls. Only the path appears in the prompt; the sentinel
+  // content exists solely in the file.
+  const prompt =
+    `Use the read tool to read the file ${sentinelFile} then reply with its first line exactly. ` +
+    "Do not use any other tool.";
+  await cdp.evaluateInFrame(`(() => {
+    const el = document.querySelector("textarea") || document.querySelector("[contenteditable=true]");
+    if (!el) return false;
+    el.focus();
+    return true;
+  })()`);
+  const target = await cdp.workbenchTarget();
+  const connection = await cdp.connect(target.webSocketDebuggerUrl);
+  try {
+    await connection.send("Runtime.enable");
+    await connection.send("Input.insertText", { text: prompt });
+    await sleep(600);
+    await connection.key("Enter");
+  } finally {
+    connection.close();
+  }
+
+  let probe = null;
+  let approvalSeen = false;
+  let approvalShot = false;
+  const expandedCallIds = new Set();
+  // The managed instance runs the user's own model; a real tool round can take a
+  // while. The loop only waits for a `read` row that actually succeeded, expands
+  // it and re-probes. Anything weaker leaves the verdict NOT_VERIFIED on timeout.
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    await sleep(2500);
+    probe = await probeToolCards();
+    if (probe.approval.length > 0) {
+      approvalSeen = true;
+      if (!approvalShot) {
+        await shot("theme-09-approval-card.png");
+        approvalShot = true;
+      }
+      // Answer the real approval card through its own DOM, not by guessing.
+      await cdp.evaluateInFrame(`(() => {
+        const card = document.querySelector("[data-approval-key]");
+        if (!card) return false;
+        const button = [...card.querySelectorAll("button, [role=button]")].find((el) =>
+          /approve|allow|允许|批准/i.test((el.getAttribute("aria-label") || el.innerText || "").trim()));
+        if (!button) return false;
+        button.click();
+        return true;
+      })()`);
+      await sleep(1500);
+      continue;
+    }
+    // An `error`/`stopped` read row is a terminal failure and no other tool row
+    // can stand in for the read, so only ok read rows may be the basis. Keep
+    // polling until at least one real ok read row exists.
+    const okReadRows = probe.calls.filter((call) => call.tool === "read" && call.state === "ok");
+    if (okReadRows.length === 0) continue;
+    // The read body renders only while its row is expanded; expand each ok read
+    // row exactly once so a re-probe cannot turn the expand click into a collapse.
+    for (const okRead of okReadRows) {
+      if (expandedCallIds.has(okRead.callId)) continue;
+      if (await expandOkReadToolRow(okRead.callId)) {
+        expandedCallIds.add(okRead.callId);
+        await sleep(900);
+        probe = await probeToolCards();
+      }
+    }
+    // Break only when the SAME ok read row's textContent contains the sentinel;
+    // the row keeps streaming, so otherwise keep polling.
+    if (evaluateToolCardEvidence(probe.calls, sentinel).pass) break;
+  }
+
+  const calls = probe ? probe.calls : [];
+  const evidence = evaluateToolCardEvidence(calls, sentinel);
+  const toolRows = calls.filter((call) => call.tool);
+  fs.writeFileSync(
+    path.join(OUT, "theme-tool-card.json"),
+    JSON.stringify(
+      {
+        verdict: evidence.pass ? "PASS" : "NOT_VERIFIED",
+        prompt,
+        sentinelFile: sentinelFile,
+        sentinel,
+        approvalSeen,
+        toolRows: toolRows.map((call) => ({ callId: call.callId, tool: call.tool, state: call.state })),
+        matchedCallId: evidence.matchedCallId,
+        readRowCount: evidence.readRowCount,
+        okReadRowCount: evidence.okReadRowCount,
+        rejectedReadStates: evidence.rejectedReadStates,
+        expanded: expandedCallIds.size > 0,
+        expandedCallIds: [...expandedCallIds],
+        tail: toolRows.map((call) => call.text.slice(-400)),
+      },
+      null,
+      2,
+    ),
+  );
+  record(
+    "a real read-tool result renders in a tool card (DOM tool row, not page text)",
+    "the same [data-tool=read] row with data-state=ok whose own result text contains the file-only sentinel",
+    JSON.stringify({
+      toolRows: toolRows.map((call) => ({ tool: call.tool, state: call.state })),
+      matchedCallId: evidence.matchedCallId,
+      readRowCount: evidence.readRowCount,
+      okReadRowCount: evidence.okReadRowCount,
+      rejectedReadStates: evidence.rejectedReadStates,
+      approvalSeen,
+    }),
+    evidence.pass,
+  );
+  if (approvalSeen) {
+    record(
+      "the real approval card was answered before the tool result rendered",
+      "an approval card from [data-approval-key]",
+      JSON.stringify(probe ? probe.approval : []),
+      true,
+    );
+  }
+  await shot("theme-10-light-tool-card.png");
 };
 
 /** Make sure the DSH Chat view is visible (the command reveals the aux bar). */
@@ -2268,6 +2810,9 @@ STEPS.diagnostics = async () => {
               ok: theme.ok,
               error: theme.error,
               bridgeDeployed: theme.bridgeDeployed,
+              nonceConfigured: theme.nonceConfigured ?? null,
+              nonceSource: theme.nonceSource ?? null,
+              highContrastFallback: theme.highContrastFallback ?? null,
               compatibility: theme.compatibility,
             }
           : null,
@@ -2298,6 +2843,269 @@ STEPS.diagnostics = async () => {
     JSON.stringify({ unknownCount: unknownTheme.length, types: unknownTheme.map((entry) => entry.data && entry.data.type) }),
     unknownTheme.length === 0,
   );
+  record(
+    "the real GUI companion runs with the nonce actually configured (not skipped)",
+    "nonceConfigured true with nonceSource index-inject",
+    JSON.stringify(theme ? { nonceConfigured: theme.nonceConfigured, nonceSource: theme.nonceSource } : null),
+    Boolean(theme && theme.nonceConfigured === true && theme.nonceSource === "index-inject"),
+  );
+};
+
+/**
+ * P2-06 / P2-07 / P3-02 real-runtime proof.
+ *
+ * The positive path is the live shell traffic above: every applied payload is
+ * accepted only because it carries the configured nonce AND declares the origin
+ * the browser actually records for the shell. The negative path dispatches REAL
+ * `message` events with `source = window.parent`, so it goes through the
+ * companion's actual listener → browser-anchored origin → envelope gates — not
+ * through the same-document diagnostic helpers. It proves:
+ *
+ *  - the browser records the managed shell as this frame's ancestor origin
+ *    (`location.ancestorOrigins[0]`), and it is not the DSH frame's own origin;
+ *  - an apply without the nonce is refused and cannot advance the revision;
+ *  - an apply with the nonce but a missing/empty/wrong declared parentOrigin is
+ *    refused fail-closed;
+ *  - a synthetic event whose browser origin AND declaration agree with each
+ *    other but not with the ancestor origin is still refused (the declaration
+ *    is not the trust source);
+ *  - a clear without the nonce is refused and cannot retract the theme layer;
+ *  - a clear with the correct nonce but a foreign declared origin is refused;
+ *  - a clear with the correct nonce and browser-anchored origin retracts it.
+ *
+ * The expected nonce is read only inside the evaluated frame expression and is
+ * never returned, logged or written to evidence.
+ */
+STEPS.nonce = async () => {
+  await ensureChatVisible();
+  await waitForChat({ bridge: false });
+  const state = await frameState();
+  const bridgeState = state.bridgeState || {};
+  const shellOrigin = await cdp.evaluateInShell(`(() => location.origin)()`);
+  record(
+    "the live DSH frame reports a configured nonce delivered through index injection",
+    "nonceConfigured true, nonceSource index-inject",
+    JSON.stringify({ nonceConfigured: bridgeState.nonceConfigured, nonceSource: bridgeState.nonceSource }),
+    bridgeState.nonceConfigured === true && bridgeState.nonceSource === "index-inject",
+  );
+  const probe = await cdp.evaluateInFrame(`(() => {
+    const api = window.__dshTheme;
+    if (!api) return null;
+    const ancestorOrigin = (() => {
+      try { return String((location.ancestorOrigins && location.ancestorOrigins[0]) || ""); } catch { return ""; }
+    })();
+    const hasAncestorOrigins = (() => {
+      try { return typeof location.ancestorOrigins !== "undefined"; } catch { return false; }
+    })();
+    const readBrand = () => getComputedStyle(document.body).getPropertyValue("--dsw-alias-brand-primary").trim();
+    const readPresenter = () => ({
+      dark: document.body.hasAttribute("data-ds-dark-theme"),
+      source: document.documentElement.getAttribute("data-ds-theme-source"),
+    });
+    const dispatch = (data, eventOrigin) => window.dispatchEvent(new MessageEvent("message", {
+      data: data,
+      origin: eventOrigin || ancestorOrigin,
+      source: window.parent,
+    }));
+    const readState = () => ({
+      revision: api.state.revision,
+      applied: api.state.applied,
+      strategy: api.state.strategy,
+      refused: api.state.refused,
+      brand: readBrand(),
+      presenter: readPresenter(),
+    });
+    const payload = {
+      schemaVersion: "1.0",
+      source: "vscode",
+      revision: api.state.revision + 1000,
+      themeKind: "light",
+      dark: false,
+      highContrast: false,
+      colors: {},
+      tokens: {},
+      fonts: null,
+    };
+    const before = readState();
+    const nonce = window.dshSkillStudioThemeBridgeNonce;
+    // 1. Apply WITHOUT the envelope nonce: refused, revision frozen.
+    dispatch({ type: "skill-studio/theme", parentOrigin: ancestorOrigin, payload: payload });
+    const applyRefusedNonce = readState();
+    // 2. Apply with the nonce but NO declared parentOrigin: refused.
+    dispatch({ type: "skill-studio/theme", nonce: nonce, payload: payload });
+    const applyRefusedMissingOrigin = readState();
+    // 3. Apply with the nonce and an EMPTY declared parentOrigin: refused.
+    dispatch({ type: "skill-studio/theme", nonce: nonce, parentOrigin: "", payload: payload });
+    const applyRefusedEmptyOrigin = readState();
+    // 4. Apply with the nonce and a WRONG declared parentOrigin: refused.
+    dispatch({ type: "skill-studio/theme", nonce: nonce, parentOrigin: "http://evil.example", payload: payload }, ancestorOrigin);
+    const applyRefusedWrongOrigin = readState();
+    // 5. Apply whose synthetic event origin AND declaration agree with each
+    //    other but disagree with the browser ancestor origin: refused.
+    dispatch({ type: "skill-studio/theme", nonce: nonce, parentOrigin: "http://evil.example", payload: payload }, "http://evil.example");
+    const applyRefusedSpoofedOrigin = readState();
+    // 6. Clear WITHOUT the nonce: refused, the applied layer must survive.
+    dispatch({ type: "skill-studio/theme-clear", parentOrigin: ancestorOrigin });
+    const clearRefusedMissingNonce = readState();
+    // 7. Clear with the CORRECT nonce but a foreign declared origin: refused.
+    dispatch({ type: "skill-studio/theme-clear", nonce: nonce, parentOrigin: "http://evil.example" }, ancestorOrigin);
+    const clearRefusedWrongOrigin = readState();
+    // 8. Clear with the CORRECT nonce and declaration but a spoofed browser
+    //    origin: refused by the ancestor-origin anchor.
+    dispatch({ type: "skill-studio/theme-clear", nonce: nonce, parentOrigin: "http://evil.example" }, "http://evil.example");
+    const clearRefusedSpoofedOrigin = readState();
+    const afterNegatives = readState();
+    // 9. Clear with the correct nonce, declaration and browser origin: accepted.
+    dispatch({ type: "skill-studio/theme-clear", nonce: nonce, parentOrigin: ancestorOrigin }, ancestorOrigin);
+    const clearAccepted = readState();
+    return {
+      ancestorOrigin: ancestorOrigin,
+      dshFrameOrigin: location.origin,
+      hasAncestorOrigins: hasAncestorOrigins,
+      before: before,
+      applyRefusedNonce: applyRefusedNonce,
+      applyRefusedMissingOrigin: applyRefusedMissingOrigin,
+      applyRefusedEmptyOrigin: applyRefusedEmptyOrigin,
+      applyRefusedWrongOrigin: applyRefusedWrongOrigin,
+      applyRefusedSpoofedOrigin: applyRefusedSpoofedOrigin,
+      clearRefusedMissingNonce: clearRefusedMissingNonce,
+      clearRefusedWrongOrigin: clearRefusedWrongOrigin,
+      clearRefusedSpoofedOrigin: clearRefusedSpoofedOrigin,
+      afterNegatives: afterNegatives,
+      clearAccepted: clearAccepted,
+      nonceConfigured: api.state.nonceConfigured,
+      nonceSource: api.state.nonceSource,
+    };
+  })()`);
+  const unchanged = (entry) =>
+    Boolean(
+      probe &&
+        entry &&
+        entry.revision === probe.before.revision &&
+        entry.applied === probe.before.applied &&
+        entry.strategy === probe.before.strategy &&
+        entry.brand === probe.before.brand &&
+        entry.presenter.dark === probe.before.presenter.dark &&
+        entry.presenter.source === probe.before.presenter.source,
+    );
+  record(
+    "the browser records the managed shell as the DSH frame's ancestor origin",
+    "location.ancestorOrigins[0] present, equal to the shell document's origin, and not the DSH frame origin",
+    JSON.stringify(probe && {
+      hasAncestorOrigins: probe.hasAncestorOrigins,
+      ancestorOriginMatchesShell: probe.ancestorOrigin === shellOrigin,
+      ancestorDiffersFromFrame: probe.ancestorOrigin !== probe.dshFrameOrigin,
+      ancestorOrigin: probe.ancestorOrigin,
+      shellOrigin: shellOrigin,
+    }),
+    Boolean(
+      probe &&
+        probe.hasAncestorOrigins === true &&
+        probe.ancestorOrigin !== "" &&
+        probe.ancestorOrigin === shellOrigin &&
+        probe.ancestorOrigin !== probe.dshFrameOrigin,
+    ),
+  );
+  record(
+    "a theme message WITHOUT the nonce is refused at runtime",
+    "refused=nonce and neither the revision nor the applied layer changes",
+    JSON.stringify(probe && { refused: probe.applyRefusedNonce.refused, revision: [probe.before.revision, probe.applyRefusedNonce.revision] }),
+    Boolean(probe && probe.applyRefusedNonce.refused === "nonce" && unchanged(probe.applyRefusedNonce)),
+  );
+  record(
+    "an apply with the nonce but a MISSING declared parentOrigin is refused fail-closed",
+    "refused=origin and no revision/layer/presenter change",
+    JSON.stringify(probe && { refused: probe.applyRefusedMissingOrigin.refused, revision: [probe.before.revision, probe.applyRefusedMissingOrigin.revision] }),
+    Boolean(probe && probe.applyRefusedMissingOrigin.refused === "origin" && unchanged(probe.applyRefusedMissingOrigin)),
+  );
+  record(
+    "an apply with the nonce but an EMPTY declared parentOrigin is refused fail-closed",
+    "refused=origin and no revision/layer/presenter change",
+    JSON.stringify(probe && { refused: probe.applyRefusedEmptyOrigin.refused, revision: [probe.before.revision, probe.applyRefusedEmptyOrigin.revision] }),
+    Boolean(probe && probe.applyRefusedEmptyOrigin.refused === "origin" && unchanged(probe.applyRefusedEmptyOrigin)),
+  );
+  record(
+    "an apply with a WRONG declared parentOrigin is refused fail-closed",
+    "refused=origin and no revision/layer/presenter change",
+    JSON.stringify(probe && { refused: probe.applyRefusedWrongOrigin.refused, applied: [probe.before.applied, probe.applyRefusedWrongOrigin.applied] }),
+    Boolean(probe && probe.applyRefusedWrongOrigin.refused === "origin" && unchanged(probe.applyRefusedWrongOrigin)),
+  );
+  record(
+    "a self-consistent forged origin is refused because the browser ancestor origin disagrees",
+    "refused=origin even though the declaration equals the synthetic event origin",
+    JSON.stringify(probe && { refused: probe.applyRefusedSpoofedOrigin.refused, revision: [probe.before.revision, probe.applyRefusedSpoofedOrigin.revision] }),
+    Boolean(probe && probe.applyRefusedSpoofedOrigin.refused === "origin" && unchanged(probe.applyRefusedSpoofedOrigin)),
+  );
+  record(
+    "a theme-clear message WITHOUT the nonce is refused and the applied theme survives",
+    "refused=nonce, same applied token count, strategy, brand and presenter attributes",
+    JSON.stringify(
+      probe && {
+        refused: probe.clearRefusedMissingNonce.refused,
+        applied: [probe.before.applied, probe.clearRefusedMissingNonce.applied],
+        strategy: [probe.before.strategy, probe.clearRefusedMissingNonce.strategy],
+      },
+    ),
+    Boolean(probe && probe.clearRefusedMissingNonce.refused === "nonce" && unchanged(probe.clearRefusedMissingNonce)),
+  );
+  record(
+    "a theme-clear message with the correct nonce but a foreign origin is refused",
+    "refused=origin and the applied layer is untouched",
+    JSON.stringify(
+      probe && {
+        refused: probe.clearRefusedWrongOrigin.refused,
+        applied: [probe.before.applied, probe.clearRefusedWrongOrigin.applied],
+      },
+    ),
+    Boolean(probe && probe.clearRefusedWrongOrigin.refused === "origin" && unchanged(probe.clearRefusedWrongOrigin)),
+  );
+  record(
+    "a theme-clear message with a spoofed browser origin is refused even when the declaration matches it",
+    "refused=origin and the applied layer is untouched",
+    JSON.stringify(
+      probe && {
+        refused: probe.clearRefusedSpoofedOrigin.refused,
+        brand: [probe.before.brand, probe.clearRefusedSpoofedOrigin.brand],
+      },
+    ),
+    Boolean(probe && probe.clearRefusedSpoofedOrigin.refused === "origin" && unchanged(probe.clearRefusedSpoofedOrigin)),
+  );
+  record(
+    "the refused messages left the presenter attributes and subject state untouched",
+    "revision/applied/strategy/brand/presenter identical before and after the negative probes",
+    JSON.stringify(probe && { before: probe.before, afterNegatives: probe.afterNegatives }),
+    Boolean(probe && unchanged(probe.afterNegatives)),
+  );
+  record(
+    "a theme-clear message with the correct nonce and browser-anchored origin retracts the override layer",
+    "strategy none, applied 0, and the brand token no longer equals the applied brand",
+    JSON.stringify(probe && { accepted: probe.clearAccepted, appliedBefore: probe.before.applied, brandBefore: probe.before.brand }),
+    Boolean(
+      probe &&
+        probe.clearAccepted.strategy === "none" &&
+        probe.clearAccepted.applied === 0 &&
+        probe.clearAccepted.refused === undefined &&
+        probe.clearAccepted.brand !== probe.before.brand,
+    ),
+  );
+  // Recover a healthy applied state with a real shell push (a user-level setting
+  // change), then prove the correctly stamped message is still accepted.
+  writeUserSettings({ "editor.fontSize": 15 });
+  await sleep(4000);
+  writeUserSettings({ "editor.fontSize": 14 });
+  await sleep(4000);
+  const recovered = await frameState();
+  const recoveredState = recovered.bridgeState || {};
+  record(
+    "a real shell payload carrying the nonce is still accepted after the negative probes",
+    "ok true, applied >= 40, refused cleared",
+    JSON.stringify({ ok: recoveredState.ok, applied: recoveredState.applied, refused: recoveredState.refused ?? null }),
+    recoveredState.ok === true && recoveredState.applied >= 40 && recoveredState.refused === undefined,
+  );
+  fs.writeFileSync(
+    path.join(OUT, "nonce.json"),
+    JSON.stringify({ bridgeState, shellOrigin, probe, recoveredState }, null, 2),
+  );
 };
 
 // ------------------------------------------------------------------ driver
@@ -2306,6 +3114,27 @@ async function launch() {
   prepareWorkspaces();
   fs.mkdirSync(USER_DATA, { recursive: true });
   fs.mkdirSync(EXT_DIR, { recursive: true });
+  // A forced stop (taskkill) leaves Electron's single-instance lock behind. On
+  // the next launch VS Code then believes another instance owns this isolated
+  // profile and exits before CDP comes up, so drop the lock only when the PID it
+  // records is provably gone (never while an acceptance window is still alive).
+  const lockFile = path.join(USER_DATA, "code.lock");
+  if (fs.existsSync(lockFile)) {
+    const recorded = Number.parseInt(fs.readFileSync(lockFile, "utf8").trim(), 10);
+    let alive = false;
+    if (Number.isInteger(recorded) && recorded > 0) {
+      try {
+        process.kill(recorded, 0);
+        alive = true;
+      } catch {
+        alive = false;
+      }
+    }
+    if (!alive) {
+      fs.rmSync(lockFile, { force: true });
+      fs.rmSync(path.join(USER_DATA, "DevToolsActivePort"), { force: true });
+    }
+  }
   const args = [
     `--user-data-dir=${USER_DATA}`,
     `--extensions-dir=${EXT_DIR}`,
@@ -2345,7 +3174,15 @@ async function main() {
     "panelGeometry",
     "themeDark",
     "fontSize",
+    "fontToggle",
     "highContrast",
+    "themeComposer",
+    "themeConversation",
+    "themeMenu",
+    "themeOtherLight",
+    "themeSwitch",
+    "themeHighContrast",
+    "themeToolCard",
     "narrow",
     "agent",
     "panelConversation",
@@ -2360,6 +3197,7 @@ async function main() {
     "markdown",
     "panelStates",
     "diagnostics",
+    "nonce",
   ];
   const list = command === "all" ? order : [command];
   for (const step of list) {
