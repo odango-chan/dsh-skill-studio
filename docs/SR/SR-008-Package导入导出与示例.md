@@ -83,7 +83,7 @@ Dependency 的完整格式、字段、Digest 算法与证据见 [dependency-cont
 
 - Dependency 属于 **Project / Workspace Folder**，不是 Skill 私有依赖。
 - 配置写入目标 Workspace Folder（resource scope）；禁止回退到 User Settings / `globalState` / `workspaceState`。
-- multi-root 必须显式选择 Project root；未选择时 fail，不猜测。
+- multi-root：Skills/Dependencies 树按 Workspace Folder 显示 Project 根；省略 `projectUri` 的读取 API 在无活动 Project 时返回 `undefined`（不猜测）；写入/导入必须显式选择 Project，无活动 Project 时 QuickPick，取消则 `BLOCKED`。
 - Skill 右键发起的导入写入该 Skill 所属 Project 的声明与 Lock。
 
 ### 5.3 本轮恢复的能力（真实语义）
@@ -133,7 +133,7 @@ Demo 支持：
 
 - OpenAPI 3.x YAML / JSON；
 - JSON Schema YAML / JSON；
-- Importer 能安全解析的相对 / 本地 `$ref` 闭包。
+- Importer 能安全解析的相对 / 本地 `$ref` 闭包（闭包根 = 入口文件所在目录）；合法自引用/递归按访问集去重后允许，无法解析或超出支持方言的引用拒绝。
 
 导入流程：
 
@@ -155,7 +155,7 @@ Demo 支持：
 
 ## 8. Procedure 责任
 
-- Procedure 由用户直接编辑真实工作区，或未来由 DSH 右侧 Chat 的 CA 模式（B 产品线）生成 / 修改。
+- Procedure 由用户直接编辑真实工作区，或未来由 B 产品线的 DSH Chat（DSH Web 右侧 Studio/Chat，或 `odango-chan.skill-studio` 0.4.0 VS Code 扩展的 Secondary Side Bar DSH Chat）的 CA 模式生成 / 修改。
 - Package Explorer 只展示 Procedure 文件；Skill Python 只提供语言服务与只读 Python Preview。
 - 两个 Extension 都不生成、不覆盖、不删除 Procedure；删除 AI Authoring Service、模型调用接口、Provider Key 管理、AI Procedure Generator、Procedure 自动生成服务与 CA 模式运行时集成。
 - CA 模式后续实现不属于本 PR，且不阻塞本轮 Demo。
@@ -177,7 +177,7 @@ Demo 支持：
 | AC-008-01 | Package Explorer 单独安装时 Skills / Dependencies 可只读浏览；不存在导入、写入、更新、删除或生成命令 | Gate 1 |
 | AC-008-02 | Skill Python 安装后 `extensionDependencies` 生效，并能通过公共 API 注册补充只读 Provider | Gate 2 |
 | AC-008-03 | 两处 Import 入口均由 Skill Python 贡献、调用同一命令；未安装 Skill Python 时入口不出现 | Gate 2 |
-| AC-008-04 | 手工 legacy fixture 可展示 READY / BLOCKED / CORRUPT；篡改字节后 fail closed | Gate 3 |
+| AC-008-04 | 手工 legacy fixture 可展示 READY / BLOCKED / CORRUPT；篡改 Snapshot 字节/Manifest 后 fail closed；Lock 来源/声明不一致按 INVALID_PROJECT 处理而不是 CORRUPT | Gate 3 |
 | AC-008-05 | Dependency 按 Project / Workspace Folder 解析；multi-root 未选择 Project 时 fail，不回退到 User Settings | Gate 3 |
 | AC-008-06 | Refresh 不修改 Lock；Update Lock 必须显式操作；Remove 不自动 GC | Gate 3 |
 | AC-008-07 | 合成 OpenAPI fixture 经 Importer 写入既有 `schema-bundle` + `upload` Snapshot，保留原始内容与本地 `$ref` 闭包 | Gate 4 |

@@ -8,7 +8,7 @@
 
 本功能只描述 DSH Client（B 产品线）的 Session Workspace 导航，不是独立 Package Explorer Extension。后者属于 A 产品线，使用自己的 Activity Bar View Container 和 VS Code Workspace API，详见 [Package Explorer 只读设计](../architecture/package-explorer-extension.md)。
 
-Package Explorer 自己读取 Project 级 Dependency 契约（见 [dependency-contract.md](../architecture/dependency-contract.md)），不依赖 DSH Client、DSH Core、Session 或 Workspace Bridge；Procedure 由用户直接编辑工作区文件，或未来由 VS Code 右侧已存在的 DSH Chat 的 CA 模式生成/修改，两个 Extension 都不生成 Procedure。
+Package Explorer 自己读取 Project 级 Dependency 契约（见 [dependency-contract.md](../architecture/dependency-contract.md)），不依赖 DSH Client、DSH Core、Session 或 Workspace Bridge；Procedure 由用户直接编辑工作区文件，或未来由 B 产品线的 DSH Chat（DSH Web 右侧 Studio/Chat，或 `odango-chan.skill-studio` 0.4.0 VS Code 扩展的 Secondary Side Bar DSH Chat）的 CA 模式生成/修改，两个 Extension 都不生成 Procedure。
 
 ## F01.01 Workspace / Session 绑定
 

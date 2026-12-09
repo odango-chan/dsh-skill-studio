@@ -67,7 +67,7 @@ Fixture 内容物在实现 PR 创建时固定并记录 SHA-256；本文不预先
 | G1-03 | Dependencies 视图 | 打开 Dependencies 视图 | 无依赖时显示空状态；有声明时按 Project 展示状态；无 Skill Python 也工作 |
 | G1-04 | 与原生 Files 共存 | 对照 Files Explorer | 两者展示同一批真实文件；不存在影子副本 |
 | G1-05 | 真实 URI + 中央编辑器 | 打开 `SKILL.md`、`scripts/procedure.py` | 在中央原生编辑器打开真实文件；文件仍可正常编辑保存 |
-| G1-06 | 导航命令 | 对真实文件执行 Reveal in Files / Copy Relative Path | 在 Files Explorer 定位正确；复制的是 Project 内相对路径 |
+| G1-06 | 导航命令 | 在 Skills/Dependencies 树中选中真实文件或 Skill 节点，通过 right-click 菜单（或命令面板 + 当前选中项）执行 Reveal in Files / Copy Relative Path | 在 Files Explorer 定位正确；复制的是 Project 内相对路径；无选中时命令报可操作错误，不猜测目标 |
 | G1-07 | 外部变化刷新 | 在外部修改文件后执行 Refresh（若实现文件监听则同时验证） | 视图反映最新状态；Refresh 不联网、不改 Lock |
 | G1-08 | 无 Skill Python 仍可用 | 在未安装 Skill Python 的环境重复 G1-02～G1-07 | 全部通过；无 Import 入口、无报错 |
 | G1-09 | 无写/生成/生命周期命令 | 检查命令面板、标题菜单、右键菜单与 manifest | 只有 6 个只读/导航命令；无 Import/New/Update/Remove/Generate/任意文件 CRUD |
@@ -87,9 +87,9 @@ Fixture 内容物在实现 PR 创建时固定并记录 SHA-256；本文不预先
 |---|---|---|
 | M-02 | Marketplace 或离线正确顺序安装 Skill Python | PE 自动满足/已安装；两扩展可用；Import 入口出现 |
 | M-05 | 离线先装 Skill Python（PE 未装） | 依赖不满足提示；功能不可用；装 PE 后恢复 |
-| M-07 | 禁用 PE 后重载 | PE 视图消失；Skill Python 报依赖缺失，不伪装成功 |
-| M-08 | 重新启用 PE | 功能恢复 |
-| M-09 | 禁用 Skill Python | Import 菜单/命令消失；PE 只读浏览正常 |
+| M-07 | Extensions 视图 Disable PE → Reload Window | PE 视图消失；Skill Python 报依赖缺失，不伪装成功 |
+| M-08 | Extensions 视图 Enable PE → Reload Window | 功能恢复 |
+| M-09 | Extensions 视图 Disable Skill Python → Reload Window | Import 菜单/命令消失；PE 只读浏览正常 |
 | M-10 | 卸载 Skill Python | PE 保持可用；无残留 Import 入口 |
 | M-11 | 卸载 PE（Skill Python 仍在） | Skill Python 报依赖缺失并失败关闭 |
 | M-13 | 关闭重启 + Reload Window | 视图/命令/Provider 节点状态一致，无重复节点 |
@@ -137,11 +137,12 @@ Fixture 内容物在实现 PR 创建时固定并记录 SHA-256；本文不预先
 |---|---|---|---|
 | G3-01 | 读取真实契约 | 打开 legacy READY fixture，查看 Dependencies 视图与 Inspect | 读到声明/Lock/Snapshot；展示 alias、kind、source、digest 等只读元数据 |
 | G3-02 | Project Scope | 检查配置作用域与展示归属 | Dependency 属于 Workspace Folder（Project），不是 Skill 私有；Skill 视图不承载依赖权威数据 |
-| G3-03 | multi-root 显式选择 | 打开 multi-root fixture，不指定 Project | 不猜测；要求显式选择 Project 或给出明确状态 |
+| G3-03 | multi-root 显式选择 | 打开 multi-root fixture，不选中任何 Project | Skills/Dependencies 树按 Workspace Folder 显示 Project 根；读取 API 返回 `undefined`；Import 命令显示 QuickPick 选择 Project；取消后不写入；选中某 Project 根后状态正确显示 |
 | G3-04 | READY | 打开 READY fixture | 状态 READY；Digest 重算匹配；Snapshot 内容可只读查看 |
 | G3-05 | BLOCKED | 打开声明存在但 Snapshot 缺失/未锁定的 fixture | 状态 BLOCKED；不把缺失内容当作有效依赖 |
-| G3-06 | CORRUPT | 篡改 Snapshot 字节或 Manifest 后打开 | 状态 CORRUPT；fail closed，不展示为有效依赖，不用远端内容替换 |
-| G3-07 | Digest 失败关闭 | 篡改 Lock/Manifest 中的 digest | 校验失败并标记 CORRUPT/相应诊断；不得 READY |
+| G3-06 | CORRUPT | 篡改已锁定 Snapshot 的字节或 `manifest.json`（内容/摘要不一致）后打开 | 状态 CORRUPT；fail closed，不展示为有效依赖，不用远端内容替换 |
+| G3-07 | Digest / 一致性失败关闭 | 分别测试：(a) 篡改 Snapshot manifest 中的 digest → CORRUPT；(b) 篡改 Lock entry 的 digest 或使 Lock 与声明 id/kind/source 不一致 → INVALID_PROJECT，不显示 READY | 两种输入都被拒绝，不当作有效依赖；不得把 (b) 误标为 CORRUPT |
+| G3-07b | INVALID_PROJECT 展示（可选补充） | 构造 Lock 有孤儿 entry / 声明与 Lock 不一致的 fixture | 状态 INVALID_PROJECT（可选展示）；诊断给出 `PROJECT_CONFIG_INVALID`；旧 resolver 的 `ORPHAN_LOCK` / `LOCK_SOURCE_MISMATCH` 分支按契约说明为不可达，不作为期望 |
 | G3-08 | 无隐式 Lock 更新 | 打开、Refresh、Inspect 前后比较 `.vscode/settings.json` 与 `.skill-studio/` 哈希 | 字节完全一致；Refresh 只重读，不联网、不改 Lock |
 | G3-09 | 独立于 Skill Python | 在未安装 Skill Python 环境执行 G3-04～G3-08 | 全部通过 |
 | G3-10 | 无写命令 | 检查命令/菜单 | 无 Add/Update/Remove/GC/Repair 入口 |
@@ -150,14 +151,14 @@ Fixture 内容物在实现 PR 创建时固定并记录 SHA-256；本文不预先
 
 ## 6. Gate 4 — Schema 原始内容导入
 
-**前置：** Gate 1 与 Gate 3 PASS；PE + Skill Python 安装；Gate 4 合成 OpenAPI Fixture（入口文件 + 本地 `$ref` 闭包）与失败样例（远端引用、路径逃逸、循环/未解析引用、非法 YAML/JSON）。
+**前置：** Gate 1 与 Gate 3 的依赖契约读取能力可用（Gate 3 已通过或至少可执行 G3-01/G3-04/G3-05/G3-06）；PE + Skill Python 安装；Gate 4 合成 OpenAPI Fixture（入口文件 + 本地 `$ref` 闭包 + 合法自引用样例）与失败样例（远端引用、路径逃逸、超出支持方言/不可解析引用、非法 YAML/JSON）。
 
 | 编号 | 验收项 | 方法 | PASS 判据 |
 |---|---|---|---|
 | G4-01 | 两个 Import 入口 | 从 Skills 标题菜单、Dependencies 标题菜单、Skill 右键菜单发起（标题菜单属同一入口类别） | 均调用 `skillPython.importResource`；文件选择器可选本地 Fixture |
 | G4-02 | 不依赖 Library Catalog | 断网/无库环境下导入 | 无远端请求、无库服务假定；本地 Fixture 可导入 |
 | G4-03 | 原始内容保留 | 导入前后比较入口与闭包文件 SHA-256 | 字节一致；不重写 `$ref`、不转格式 |
-| G4-04 | 本地 `$ref` 闭包 | 检查 Snapshot 文件清单 | 闭包文件按原相对路径全部收录；无残留未解析引用 |
+| G4-04 | 本地 `$ref` 闭包 | 检查 Snapshot 文件清单 | 闭包文件按原相对路径全部收录；合法自引用/递归按访问集去重且只收录一次；无残留未解析引用 |
 | G4-05 | 写入既有契约 | 检查 `.skill-studio/dependencies/<64hex>/`、`.vscode/settings.json` | kind `schema-bundle`、source `upload`；Manifest/Digest 符合契约；无新格式/新目录 |
 | G4-06 | Digest 校验 | 用 Dependency Service/PE 重新校验 | Digest 匹配；状态 READY |
 | G4-07 | Package Explorer 刷新 | 导入后 PE Refresh | 新依赖出现且 READY；PE 未安装 Skill Python 时仍可读取该结果 |
@@ -170,16 +171,16 @@ Fixture 内容物在实现 PR 创建时固定并记录 SHA-256；本文不预先
 
 ## 7. Gate 依赖与独立性规则
 
-| Gate | 依赖 | 依赖性质 | 规则 |
+| Gate | 前置条件（可运行/契约可用） | 依赖性质 | 规则 |
 |---|---|---|---|
 | Gate 1 | 无 | — | 独立成立；PASS 后不因其他 Gate 失败而回退 |
-| Gate 2 | Gate 1 的 API/View/ID 稳定 | 集成前提 | 若实现阶段修改 API/View/菜单约定，Gate 2 必须重跑；Gate 1 PASS 本身仍有效 |
-| Gate 3 | Gate 1 | 读取基础 | 只依赖 PE 可运行；不依赖 Gate 2/4 |
-| Gate 4 | Gate 3 的契约读取 | 写入后读取验证 | 只依赖契约读取与 Schema Importer；不要求 Gate 2 的其余语言能力全部 PASS |
+| Gate 2 | Gate 1 的 Activity Bar / View ID / API 形状可用（不要求 Gate 1 全部 PASS） | 集成前提 | 若实现阶段修改 API/View/菜单约定，Gate 2 必须重跑；Gate 1 的 PASS 结论本身仍有效 |
+| Gate 3 | PE 可运行并可读取 Dependency 契约（不要求 Gate 1 全部 PASS，也不依赖 Gate 2/4） | 读取基础 | Gate 3 PASS 不要求 Gate 1 其余项 PASS；反之 Gate 1 PASS 不因 Gate 3 失败而回退 |
+| Gate 4 | Gate 3 的契约读取能力可用（不要求 Gate 3 全部 PASS） | 写入后读取验证 | 只依赖契约读取与 Schema Importer；不要求 Gate 2 的其余语言能力全部 PASS |
 
 规则：
 
-1. 后续 Gate 未完成不得否定已 PASS 的基础 Gate；也不得用“后续 Gate 会覆盖”为理由跳过已定义项。
+1. 前置条件 = “该 Gate 执行所需的最小能力可运行”，不是“所有前置 Gate 必须 PASS”。后续 Gate 未完成不得否定已 PASS 的基础 Gate。
 2. 每个 Gate 独立记录 PASS/FAIL；失败的具体场景单列，重跑只影响相关 Gate。
 3. Gate 2/4 的“未完成”不阻塞 Gate 1/3 的 Demo 价值；Gate 1/3 可独立演示只读能力。
 4. 设计 PR 只定义方法与判据；所有 Gate 状态必须等实施证据回填后才能变更。

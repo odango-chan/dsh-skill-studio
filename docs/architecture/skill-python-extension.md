@@ -117,12 +117,13 @@ Skill Python 是 SKILL Studio 首期的**功能 Extension**，承载 Python 与 
 
 - 支持 OpenAPI 3.x（YAML/JSON）与 JSON Schema（YAML/JSON）本地文件；入口 `skillPython.importResource`（§8），用户用本地文件选择器挑选 Fixture。
 - **不假定 Library Catalog**：不请求远端库、不扫描本地库目录；首期 Demo 使用本地 Schema Fixture。
-- 导入目标是 **Project 级** Dependency（Workspace Folder），不是 Skill 私有依赖；从 Skill 右键发起时写入该 Skill 所属 Project（[Dependency 契约](dependency-contract.md) §2）。
+- 导入目标是 **Project 级** Dependency（Workspace Folder），不是 Skill 私有依赖；从 Skill 右键发起时写入该 Skill 所属 Project（[Dependency 契约](dependency-contract.md) §2）。multi-root 且无活动 Project 时，命令必须显示 QuickPick 让用户选择 Workspace Folder；取消则 `BLOCKED`，不写入（见 [extension-api.md](extension-api.md) §3.1）。
 
 ### 5.2 原始内容保留
 
 - 入口文件按**原始字节**保存：不重新序列化、不改写 `$ref`、不转换格式。
-- 解析入口文件的本地 `$ref` 闭包：仅允许相对路径，按原相对路径与原始字节收录进同一 Snapshot；闭包根目录为入口文件所在目录；路径/大小/文件数限制遵守契约 §5.3。
+- 解析入口文件的本地 `$ref` 闭包：仅允许相对路径，按原相对路径与原始字节收录进同一 Snapshot；**闭包根目录 = 入口文件所在目录**（用户选择的本地 Schema 文件所在目录），任何 `..` 逃逸该根、绝对路径或 Workspace 外引用一律拒绝；路径/大小/文件数限制遵守契约 §5.3。
+- 合法递归引用：以规范资源 URI + 片段维护访问集；同一引用只收录一次，**允许 JSON Schema/OpenAPI 中常见的自引用/合法递归**。只有无法解析、超出支持方言、超出闭包根或无法终止的引用才拒绝。F04.02 中旧的 Host 往返/预览去重细节不适用于本 Importer（见 [F04](../FD/F04%20CA%20Mode%20Authoring%20System.md) 的 SUPERSEDED 段）。
 - Manifest 与 Digest 由 Dependency Service 计算，Importer 不自定义格式。
 
 ### 5.3 拒绝条件（fail closed）
@@ -131,7 +132,7 @@ Skill Python 是 SKILL Studio 首期的**功能 Extension**，承载 Python 与 
 |---|---|
 | 远端引用（`http:`/`https:`、非本地 URL） | 拒绝，明确报告不支持远端解析 |
 | 绝对路径、`..` 逃逸根目录、指向 Workspace 外的链接 | 拒绝，不读取外部内容 |
-| 无法解析的 `$ref`、循环引用 | 拒绝并报告具体引用 |
+| 无法解析/超出支持方言的 `$ref`；无法终止的递归 | 拒绝并报告具体引用；**合法自引用/递归按访问集去重后允许** |
 | 非法或不支持格式（OpenAPI 2.x、无法解析的 YAML/JSON） | 拒绝并报告解析错误 |
 | 超出契约路径/大小限制、大小写冲突/重复路径歧义 | 拒绝，不写半成品 |
 | 未显式确认 | 取消，不写任何状态 |
@@ -163,11 +164,11 @@ Skill Python 是 SKILL Studio 首期的**功能 Extension**，承载 Python 与 
 | Remove | 显式确认后仅移除声明与 Lock 项；不删除 Snapshot、不做 GC | 是 | 设计定义；NOT_RUN |
 | Verify（`skillPython.verifyDependencies`） | 只读重算 Manifest/字节/Digest，报告 READY/BLOCKED/CORRUPT/INVALID_PROJECT 与诊断码；不修复 | 否 | 设计定义；NOT_RUN |
 
-约束：设置对写入不是原子事务，部分失败返回 UNCERTAIN、不保证回滚；无 GC、无独立 rebuildable cache、无原子事务承诺（未来增强须标 **NEW DESIGN**）；读取/校验路径禁止网络，缺失即 BLOCKED，不得“latest”替换；只写 Workspace Folder 资源作用域，不回退 User Settings/`globalState`/`workspaceState`，multi-root 必须显式选择 Project；Package Explorer 独立读取，不依赖本服务运行。
+约束：设置对写入不是原子事务，部分失败返回 UNCERTAIN、不保证回滚；无 GC、无独立 rebuildable cache、无原子事务承诺（未来增强须标 **NEW DESIGN**）；读取/校验路径禁止网络，缺失即 BLOCKED，不得“latest”替换；只写 Workspace Folder 资源作用域，不回退 User Settings/`globalState`/`workspaceState`；multi-root 必须显式选择 Project（无活动 Project 时 QuickPick，取消则 BLOCKED，不写入）；Package Explorer 独立读取，不依赖本服务运行。
 
 ## 7. 通过 Package Explorer API 注册补充只读资源
 
-- **注册**：`onStartupFinished` 时通过 `getExtension("odango-chan.skill-package-explorer")` 取 API，校验 `apiVersion === 1` 后调用 `registerResourceProvider`；Provider id 用 `extension-id/provider-id` 形式（如 `odango-chan.skill-python/python-resources`），重复注册失败，不静默覆盖；注册逻辑轻量，重活延迟。
+- **注册**：`onStartupFinished` 时通过 `getExtension("odango-chan.skill-package-explorer")` 取 API，校验 `apiVersion === 1` 后调用 `registerResourceProvider`；Provider id 用 `extension-id/provider-id` 形式（如 `odango-chan.skill-python/python-resources`），重复注册失败，不静默覆盖；注册成功后 PE 会立即刷新该 Provider 子树（见 [extension-api.md](extension-api.md) §4.4），本扩展无需额外触发首次刷新；注册逻辑轻量，重活延迟。
 - **节点与只读**：只贡献 `group`/`file`/`virtualDocument`；锚点为 `project`/`skill`/`dependencySnapshot`；`file` 必须指向真实 URI，`virtualDocument` 由本扩展注册 `TextDocumentContentProvider`；只读/导航，不请求写文件，不伪造 Lock/Digest/Owner，不替代权威 Dependency 数据。
 - **生命周期与错误隔离**：`Disposable` 由本扩展在 `deactivate` 调用；注销后节点消失且 PE 不再调用；异常/超时由 PE 隔离（API §4.6），本扩展应自行捕获并缩短失败路径；变化用 Provider `onDidChange` 通知，不重复通知 PE 自己监听的声明/Lock 变化。
 - **首期 Demo 资源**：Skill 锚点下 `Python` 分组，含 `Procedure (candidate)`（真实文件 URI，存在时显示）与 `Python Preview`（只读 `virtualDocument`，打开 §4 文档）；Dependency Snapshot 锚点返回 `[]`，为未来生成型资源保留扩展点但不承诺生成。Gate 2 只验证节点出现、只读、可导航、禁用后消失。

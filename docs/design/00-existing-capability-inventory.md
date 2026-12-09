@@ -66,7 +66,7 @@
 
 ## 4. 旧仓关键实现证据
 
-**边界澄清：** 本盘点同时记录 DSH Client 的历史迁移和独立 Package Explorer 的历史产品能力。旧仓 Package Explorer 不等于 DSH Client 的 Workspace Explorer；新实现拆成两个 VS Code Extensions：Package Explorer 是独立只读基础 UI/API，Skill Python 负责首期 Importer、Dependency Service、Python 语言和作者功能。Procedure 由用户直接编辑工作区，或未来由 DSH 右侧 Chat 的 CA 模式生成/修改，**不由这两个 Extension 生成**；Schema → Python 生成（含 `generated/python/`、Capability/Callable 自动绑定）**DEFERRED**；两个 Extension 均无 DSH 运行时依赖。
+**边界澄清：** 本盘点同时记录 DSH Client 的历史迁移和独立 Package Explorer 的历史产品能力。旧仓 Package Explorer 不等于 DSH Client 的 Workspace Explorer；新实现拆成两个 VS Code Extensions：Package Explorer 是独立只读基础 UI/API，Skill Python 负责首期 Importer、Dependency Service、Python 语言服务与只读 Preview（不承担 AI 作者/Procedure 生成）。Procedure 由用户直接编辑工作区，或未来由 B 产品线的 DSH Chat 的 CA 模式生成/修改，**不由这两个 Extension 生成**；Schema → Python 生成（含 `generated/python/`、Capability/Callable 自动绑定）**DEFERRED**；两个 Extension 均无 DSH 运行时依赖。
 
 以下 PR 只证明对应旧仓功能曾进入旧仓 main；是否继续暴露为旧产品入口，以旧仓当前 main 为准。
 

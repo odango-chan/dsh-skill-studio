@@ -84,6 +84,10 @@
       ],
       "view/item/context": [
         { "command": "skillPackageExplorer.openResource", "when": "view == skillPackageExplorer.skills && viewItem == packageResource", "group": "inline" },
+        { "command": "skillPackageExplorer.revealInFiles", "when": "view == skillPackageExplorer.skills && viewItem == packageResource" },
+        { "command": "skillPackageExplorer.copyRelativePath", "when": "view == skillPackageExplorer.skills && viewItem == packageResource" },
+        { "command": "skillPackageExplorer.revealInFiles", "when": "view == skillPackageExplorer.skills && viewItem == skillPackage" },
+        { "command": "skillPackageExplorer.copyRelativePath", "when": "view == skillPackageExplorer.skills && viewItem == skillPackage" },
         { "command": "skillPackageExplorer.inspectPackage", "when": "view == skillPackageExplorer.skills && viewItem == skillPackage" },
         { "command": "skillPackageExplorer.inspectDependencySnapshot", "when": "view == skillPackageExplorer.dependencies && viewItem == dependencySnapshot" }
       ]
@@ -188,7 +192,7 @@
 
 ## 7. 安装/启用/禁用/卸载/重启验证矩阵
 
-环境：Windows VS Code Desktop；记录 `code --version`、OS 版本、三个 VSIX 的 SHA-256。状态全部 **NOT_RUN**；PASS/FAIL 由 Gate 2 实施时填入证据。
+环境：Windows VS Code Desktop；记录 `code --version`、OS 版本、三个 VSIX 的 SHA-256。状态全部 **NOT_RUN**；PASS/FAIL 由对应 Gate（Gate 1 安装/共存、Gate 2 集成）实施时填入证据。
 
 | # | 场景 | 操作 | 期望结果 | 状态 |
 |---|---|---|---|---|
@@ -198,9 +202,9 @@
 | M-04 | 离线正确顺序 | PE VSIX → Skill Python VSIX → Pack VSIX | 三者安装；功能与 M-02/M-03 一致 | NOT_RUN |
 | M-05 | 离线错误顺序 | 先装 Skill Python VSIX（PE 未安装） | 依赖不满足：安装被拒或安装后不可用并提示；装 PE 后恢复 | NOT_RUN |
 | M-06 | Pack 离线无成员 | 仅安装 Pack VSIX | Pack 显示已安装但成员缺失；不出现伪功能 | NOT_RUN |
-| M-07 | 禁用 PE | Disable Package Explorer，重载窗口 | PE 视图消失；Skill Python 不可用并提示依赖缺失 | NOT_RUN |
-| M-08 | 重新启用 PE | Enable Package Explorer，重载窗口 | PE 视图恢复；Skill Python 恢复 | NOT_RUN |
-| M-09 | 禁用 Skill Python | Disable Skill Python，重载窗口 | Import 菜单与命令消失；PE 只读浏览与依赖读取正常 | NOT_RUN |
+| M-07 | 禁用 PE | Extensions 视图 → Disable Package Explorer → `Developer: Reload Window` | PE 视图消失；Skill Python 不可用并提示依赖缺失 | NOT_RUN |
+| M-08 | 重新启用 PE | Extensions 视图 → Enable Package Explorer → `Developer: Reload Window` | PE 视图恢复；Skill Python 恢复 | NOT_RUN |
+| M-09 | 禁用 Skill Python | Extensions 视图 → Disable Skill Python → `Developer: Reload Window` | Import 菜单与命令消失；PE 只读浏览与依赖读取正常 | NOT_RUN |
 | M-10 | 卸载 Skill Python | Uninstall Skill Python，重载窗口 | PE 保持可用；无残留 Import 入口与报错 | NOT_RUN |
 | M-11 | 卸载 PE | Uninstall Package Explorer（Skill Python 仍在） | PE 视图消失；Skill Python 报依赖缺失且不伪装成功 | NOT_RUN |
 | M-12 | 卸载 Pack | Uninstall SKILL Studio Pack | Pack 消失；成员保留状态按 VS Code 实际行为记录 | NOT_RUN |
@@ -215,7 +219,7 @@
 4. 离线安装：`code --install-extension .\artifacts\skill-package-explorer-0.1.0.vsix`，再 `skill-python-0.1.0.vsix`，最后 `skill-studio-pack-0.1.0.vsix`；每一步记录退出码与输出。
 5. 列表核对：`code --list-extensions --show-versions`，确认三个 ID 与版本；保存输出。
 6. 窗口验证：在 VS Code 中执行 `Developer: Reload Window`；按 §7 矩阵逐项检查视图、命令、菜单、Provider 节点。
-7. 启用/禁用：`code --disable-extension odango-chan.skill-python` / `code --enable-extension odango-chan.skill-python`，每次重载后记录 Before/After 截图；启用状态以 Extensions 视图与实际命令/菜单可用性为准。
+7. 启用/禁用：**在 Extensions 视图中对目标扩展执行 Disable / Enable**，随后执行 `Developer: Reload Window`，每次记录 Before/After 截图与当前扩展状态。注意：`code --disable-extension <id>` 只对**该次新开窗口**生效且不持久（VS Code CLI 说明），不得用它验证“禁用后重载仍保持禁用”；本版 `code --help` 也没有 `--enable-extension` 选项，不得写入验证步骤。
 8. 卸载：`code --uninstall-extension <id>`，重载后记录视图与菜单变化。
 9. 证据落盘：每个场景一张截图 + 命令输出文本 + 简短记录（场景、预期、实际、结论）；文件名含场景编号（如 `M-05-wrong-order.png`）。
 10. 若 `code` 不在 PATH，使用 `%LOCALAPPDATA%\Programs\Microsoft VS Code\bin\code.cmd` 并记录实际命令。

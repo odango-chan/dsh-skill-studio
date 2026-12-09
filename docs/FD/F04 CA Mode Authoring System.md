@@ -32,9 +32,9 @@
 
 **CA 模式的边界。** CA 模式只消费工作区中**已经存在**的真实文件：业务 Markdown、Skill 自有 `schemas/`、references/，以及已锁定 Dependency Snapshot 中的只读内容。CA 模式不执行 Host 往返式导入、不创建 Snapshot、不改 Dependency 声明/Lock，也不把外部资料写回 Skill 包内。需要导入 Schema 时，用户先通过 Skill Python 的 Import 命令完成导入，CA 模式再读取已落盘的真实文件；CA 模式与 Skill Python Extension 之间没有专用运行时接口。
 
-**引用与失败（由 Importer 负责）。** 按声明格式与版本解析引用，包括 OpenAPI 的相对路径和片段、JSON Schema 的标识符与锚点；保留引用基址，以已访问标识处理合法递归；只从选定资料根或显式配置的固定依赖解析。缺文件、缺片段、版本不支持或越界引用在预览中定位到源文件和引用，修正后可重试。外部固定依赖可记录版本化定位及摘要；无访问途径时报告该依赖未解析。解析失败时不得留下半个 Snapshot。
+**引用与失败（由 Importer 负责）。** Schema/OpenAPI 的引用解析、闭包根（入口文件所在目录）、合法递归处理、路径安全与失败关闭由 Skill Python Importer 按 [skill-python-extension.md](../architecture/skill-python-extension.md) §5 执行；缺文件、缺片段、版本不支持或越界引用在导入流程中定位并报告，修正后可重试。CA 模式不重复实现这套 Host 往返/预览逻辑，只消费导入后已落盘的真实文件与已锁定 Snapshot。
 
-**去重与冲突（由 Importer 负责）。** 导入去重比较入口的规范 URI、基址和依赖闭包；相同字节但相对引用指向不同文件时保留两组解析结果。同一解析范围出现相同 `$id` 的异版时提示冲突。相同内容重复导入复用现有 Snapshot；更新已锁定依赖必须由用户显式发起 Update Lock，Refresh 只观察、不自动替换。
+**去重与冲突（由 Importer 负责）。** 导入去重、重复导入复用既有 Snapshot、更新已锁定依赖需显式 Update Lock、Refresh 只观察等语义以 [dependency-contract.md](../architecture/dependency-contract.md) 与 [skill-python-extension.md](../architecture/skill-python-extension.md) 为准；CA 模式不定义第二套去重/预览协议。
 
 ## F04.03 生成可移交的业务 Skill
 

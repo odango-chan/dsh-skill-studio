@@ -95,10 +95,7 @@ export interface DependencyView {
     | "READY"
     | "UNLOCKED"
     | "MISSING_SNAPSHOT"
-    | "CORRUPT_SNAPSHOT"
-    | "SOURCE_MISMATCH"
-    | "ORPHAN_LOCK"
-    | "INVALID";
+    | "CORRUPT_SNAPSHOT";
   /** 已校验的 Snapshot 目录 URI；只有 READY 时存在。 */
   readonly snapshotUri?: vscode.Uri;
   readonly snapshotDigest?: string;
@@ -111,15 +108,16 @@ export interface DependencyDiagnostic {
   readonly code:
     | "PROJECT_CONFIG_INVALID"
     | "DEPENDENCY_UNLOCKED"
-    | "LOCK_SOURCE_MISMATCH"
     | "GIT_COMMIT_NOT_PINNED"
     | "LOCKED_SNAPSHOT_MISSING"
     | "LOCKED_SNAPSHOT_CORRUPT"
-    | "ORPHAN_LOCK"
     | "SKILL_ROOT_MISSING";
   readonly message: string;
   readonly dependencyId?: string;
 }
+```
+
+> **诊断码与状态映射以 [dependency-contract.md](dependency-contract.md) §7.1 为准。** 旧 resolver 源码中还定义了 `LOCK_SOURCE_MISMATCH` / `ORPHAN_LOCK`，但旧实现的项目配置校验会在读取前直接拒绝这些输入（`PROJECT_CONFIG_INVALID`），因此它们不是可展示的 DependencyView 状态；本 API 不暴露这两个 state。孤儿 Lock / 声明不一致由 Project 级 `status: "INVALID_PROJECT"` + 诊断表达。
 ```
 
 `version` 是 Package Explorer 内部的单调递增计数（每次声明/Lock/相关文件变化 +1）；消费方用它判断是否需要重新读取，不把它当内容摘要。
@@ -181,6 +179,19 @@ export interface DependencyChangeEvent {
   readonly status: DependencyState["status"];
 }
 ```
+
+### 3.1 Multi-root 规则
+
+| 场景 | 读取 API（`getProject` / `getDependencies`） | 写入/导入（Skill Python 的 Add / Update Lock / Import） |
+|---|---|---|
+| 单 Workspace Folder | 省略 `projectUri` → 返回该 Project | 省略 → 使用该唯一 Project |
+| 多 Workspace Folder，有活动 Project | 省略 → 返回**活动 Project**（来自用户最近一次树选择/导航） | 省略 → 使用活动 Project |
+| 多 Workspace Folder，无活动 Project | 省略 → 返回 `undefined`，**不猜测** | 必须显式选择 Project；命令显示 QuickPick（列出 Workspace Folders）并由用户确认；取消则 `BLOCKED`，不写入 |
+| `projectUri` 不属于当前 `workspaceFolders` | 返回 `undefined` | 拒绝并提示，不写入 |
+
+- “活动 Project”由 Package Explorer 的树选择决定：多根时 Skills/Dependencies 视图按 Workspace Folder 分组显示 Project 根节点，选中任一节点即确定当前 Project。
+- Package Explorer 的树必须能区分并显示多个 Project；不能把多个 Workspace Folder 的依赖混成一个全局列表。
+- API 本身不提供写入方法；“写入/导入必须显式 Project”是 Skill Python Dependency Service 的调用约束（见 [skill-python-extension.md](skill-python-extension.md) §5/§6）。
 
 `openResource` 只打开真实或 Provider 声明的只读虚拟文档，不创建、不写入；`preview` 仅透传 VS Code 的预览编辑器语义。
 
@@ -286,11 +297,12 @@ export interface ResourceRef {
 
 - 未提供 `getTreeItem` 时，Package Explorer 生成默认 TreeItem（label/description/collapsibleState/resourceUri/contextValue/icon）。
 - 提供时，Provider 可以修改 label/icon/tooltip/contextValue/command，但**不得**改变节点身份、不得把只读节点变成写入入口。
-- `command` 必须是 Provider 自己贡献的只读/导航命令；Package Explorer 不校验业务语义，但会拦截 `registerResourceProvider` 之后任何试图写文件的 API（本 API 不提供写方法）。
+- `command` 必须是 Provider 自己贡献的只读/导航命令；Package Explorer 不代执行写操作（本 API 不提供文件写入方法，也不拦截/转发其他扩展的命令）。
 
 ### 4.4 更新通知
 
 - Provider 通过 `onDidChange` 通知 Package Explorer；Package Explorer 刷新对应子树（`refs` 为空表示整个 Provider）。
+- **注册成功后** Package Explorer 立即刷新该 Provider 的子树（即使 PE 先于 Provider 完成首次建树）；Provider 不需要额外触发一次刷新。
 - 高频事件由 Package Explorer 合并（例如 200ms 窗口内合并为一次 Tree 刷新）；Provider 不需要自己做 debounce。
 - Project 声明/Lock 文件变化由 Package Explorer 自己监听并触发 `onDidChangeDependencies`，Provider 不需要重复通知。
 

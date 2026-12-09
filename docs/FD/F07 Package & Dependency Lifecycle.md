@@ -76,7 +76,7 @@ Dependency 是 **Project / Workspace Folder 级**配置，不是单个 Skill 的
 
 - 配置作用域：VS Code resource scope，写入目标 Workspace Folder（`ConfigurationTarget.WorkspaceFolder`）。
 - 设置键：`connectionAgent.skillStudio.dependencies`、`connectionAgent.skillStudio.dependencyLock`，以及只读的 `skillsRoot`。
-- 多根 Workspace：必须显式选择 Project root；未选择时 fail（`multi-root workspace requires explicit project root selection`），不回退到 User Settings / `globalState` / `workspaceState`。
+- 多根 Workspace：Skills/Dependencies 树按 Workspace Folder 显示 Project 根节点；省略 `projectUri` 的读取 API 在无活动 Project 时返回 `undefined`（不猜测、不合并）；写入/导入必须显式选择 Project（无活动 Project 时 QuickPick，取消则 `BLOCKED`）；不回退到 User Settings / `globalState` / `workspaceState`。
 - Skill 右键发起的导入，写入的仍是该 Skill 所属 **Project** 的声明与 Lock，不是 Skill 私有依赖。
 - `skillc.project/v0.1` 是读取配置后返回对象的规范化 schema 版本常量，**不是**磁盘文件；本功能不创建 `skill-project.yaml` / `skill.lock.yaml`。
 
@@ -103,10 +103,10 @@ Dependency 是 **Project / Workspace Folder 级**配置，不是单个 Skill 的
 |---|---|---|
 | `READY` | `READY` | 所有声明都有匹配 Lock，且 Snapshot 校验通过 |
 | `BLOCKED` | `BLOCKED` | 缺少 Snapshot / 未锁定 / 源暂不可用；不当作有效依赖 |
-| `CORRUPT` | `ERROR`（完整性/一致性类） | Manifest/字节/摘要不匹配、Lock 源不一致、ORPHAN_LOCK；fail closed |
-| `INVALID_PROJECT` | `ERROR`（`PROJECT_CONFIG_INVALID`） | 项目设置结构非法，无法解释 |
+| `CORRUPT` | `ERROR`（`LOCKED_SNAPSHOT_CORRUPT`） | 已锁定 Snapshot 的 Manifest/字节/摘要不一致；fail closed |
+| `INVALID_PROJECT` | `ERROR`（`PROJECT_CONFIG_INVALID`） | 项目设置结构非法，或 Lock 与声明不一致 / 孤儿 Lock（旧项目校验阶段拒绝） |
 
-诊断码：`PROJECT_CONFIG_INVALID`、`DEPENDENCY_UNLOCKED`、`LOCK_SOURCE_MISMATCH`、`GIT_COMMIT_NOT_PINNED`、`LOCKED_SNAPSHOT_MISSING`、`LOCKED_SNAPSHOT_CORRUPT`、`ORPHAN_LOCK`。Package Explorer 与 Skill Python 都必须能展示这些状态。
+诊断码：`PROJECT_CONFIG_INVALID`、`DEPENDENCY_UNLOCKED`、`GIT_COMMIT_NOT_PINNED`、`LOCKED_SNAPSHOT_MISSING`、`LOCKED_SNAPSHOT_CORRUPT`。旧 resolver 源码还定义 `LOCK_SOURCE_MISMATCH` / `ORPHAN_LOCK`，但旧项目配置校验会提前拒绝这些输入并使 resolver 返回 `PROJECT_CONFIG_INVALID`，因此它们不是可达状态；详细映射见 [dependency-contract.md](../architecture/dependency-contract.md) §7.1。Package Explorer 与 Skill Python 都必须能展示上述有效状态。
 
 ## 4. F07.03 Import 入口与 Dependency 生命周期（真实语义）
 
@@ -170,7 +170,7 @@ Package Explorer 只提供稳定的 View ID 与 `contextValue`（`skillPackage`�
 本轮只做**原始内容层**，不做生成：
 
 - 支持 OpenAPI 3.x 与 JSON Schema 的 YAML / JSON。
-- 保留原始字节、相对路径与来源；解析受支持的本地 `$ref` 闭包。
+- 保留原始字节、相对路径与来源；解析受支持的本地 `$ref` 闭包（闭包根 = 入口文件所在目录；合法自引用/递归按访问集去重后允许）。
 - 拒绝无法解析、不受支持、歧义、越界或不安全的引用；首版不联网获取远程引用。
 - 写入既有依赖契约的 `schema-bundle` kind + `upload` source 的不可变 Dependency Snapshot，并计算 `skillc/snapshot/v1` Digest。
 - 校验失败、引用缺失或路径越界时 fail closed，不创建 Snapshot，不产生半成品。
@@ -186,7 +186,7 @@ Package Explorer 只提供稳定的 View ID 与 `contextValue`（`skillPackage`�
 
 ## 7. Procedure 责任（本轮纠正；不属于 F07.04）
 
-- Procedure 由**用户**直接编辑真实工作区文件，或未来由 VS Code 右侧已存在的 **DSH Chat 的 CA 模式**（B 产品线）生成/修改。
+- Procedure 由**用户**直接编辑真实工作区文件，或未来由 B 产品线的 DSH Chat（DSH Web 右侧 Studio/Chat，或 `odango-chan.skill-studio` 0.4.0 VS Code 扩展的 Secondary Side Bar DSH Chat）的 **CA 模式**生成/修改。
 - 两个 Extension 都不生成、不修改 Procedure；Package Explorer 只展示文件，Skill Python 只提供 Python DSL 语言服务与只读 Python Preview。
 - CA 模式的后续实现不属于本 PR，且**不阻塞**本轮 Extension Demo。
 - 删除 AI Authoring Service、模型调用接口、Provider Key 管理、AI Procedure Generator、Procedure 自动生成服务与 DSH CA 模式运行时集成。

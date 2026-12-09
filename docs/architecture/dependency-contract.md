@@ -20,7 +20,7 @@
 | Compiler 派生的 Interface Dependency Lock | CA Skill Compiler（v2.1.0 Development Build） | `connectionagent.io/interface-dependency-lock/v1alpha1`，摘要域 `CA-SKILL-DEPENDENCY-SNAPSHOT\0v1\0` | 不使用、不转换、不冒充；未来接入必须另立 SR |
 | Runtime SchemaRegistry | ca-runtime-next / Host | Runtime 自己的 Schema 注册与解析 | 不使用、不复制；Studio 不把 Snapshot 当作 Runtime admission |
 
-**关键结论：** 旧 Studio 的 `skillc.lock/v0.1` **不是** Compiler Lock，也不是 CA-SL 编译器锁的别名。它与已退役的 CA-SL `skillc.lock/v0.1` 词形相似是历史命名巧合；旧仓当前实现明确把它定义为 Studio-owned provenance lock，并明确禁止把它当成 `interface-dependency-lock/v1alpha1`。本轮同样禁止自动转换旧 Compiler lock。
+**关键结论：** 旧 Studio 的 `skillc.lock/v0.1` **不是** Compiler Lock，也不是 CA-SL 编译器锁的别名。该名称沿自已退役的 Compiler v0.1 项目设置契约提案（旧仓 `contracts/v0.1/studio-settings-contributions.json`、`docs/architecture/plugin-managed-configuration-v0.1.md`），但在当前旧实现中语义已归 Studio 拥有，是 Studio-owned provenance lock；旧仓当前文档明确禁止把它当成 `interface-dependency-lock/v1alpha1`。本轮同样禁止自动转换旧 Compiler lock。
 
 证据：
 
@@ -52,10 +52,18 @@
 
 **命名澄清：** `skillc.project/v0.1` 是读取配置后返回对象的规范化 schema 版本常量，**不是**磁盘上的项目文件；Dependency 声明实际保存在 VS Code Workspace Folder 设置中（通常是 `.vscode/settings.json`）。本文不使用也不创建 `skill-project.yaml`、`skill.lock.yaml`。
 
+**已删除的旧设置键：** 旧仓 VS Code manifest 还包含 `connectionAgent.skillStudio.ai.gatewayUrl` / `connectionAgent.skillStudio.ai.model`，它们属于已删除的 AI Authoring 能力，不进入本契约、Package Explorer 或 Skill Python 的 A 产品线设计。
+
 ### 3.2 Dependency 声明格式
 
 ```ts
 type DependencyKind = "tool-catalog" | "schema-bundle" | "interface-package";
+
+/** 旧实现只把 source 当作对象；具体字段由各自的 acquisition 适配器解释。 */
+interface DependencySource {
+  type: string;
+  [field: string]: unknown;
+}
 
 interface DependencyDeclaration {
   id: string;                // 项目内唯一 alias
@@ -69,7 +77,8 @@ interface DependencyDeclaration {
 - `dependencies` 必须是数组，长度 ≤ 256。
 - `id`：`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`，长度 ≤ 80，项目内唯一。
 - `kind`：必须是上表三个值之一。
-- `source`：必须是对象，字段按 3.3 的类型语义校验；Lock entry 的 `kind` 与 `source` 必须与声明**逐字段规范化相等**。
+- `source`：必须是对象；**旧项目配置校验不做字段级校验**。字段级语义由各 acquisition 适配器（3.3）负责，并在写入前规范化；Lock entry 的 `kind` 与 `source` 必须与声明**逐字段规范化相等**（canonical JSON 比较）。
+- 共享 TypeScript Package 中的字段级 schema 校验属于 **NEW DESIGN**（本轮设计，非旧能力迁移）。
 
 ### 3.3 Source Identity（来源身份）
 
@@ -81,7 +90,7 @@ interface DependencyDeclaration {
 | `git` | `repository`（HTTPS）、`path`（安全相对路径）、`ref`（可变 ref） | Lock 另存 `resolvedRevision`：必须是 40 位小写 commit SHA；仅 ref 不算 pinned | `contract-acquisition.mjs` 第 73–98 行；`dependency-service.mjs` 第 150–154 行 |
 | `builtin` | `bundleId`、`version` | 显式版本；例：`studio-example-toolcatalog@1.0.0` | `contract-acquisition.mjs` 第 114–131 行 |
 | `interface-zip` | `upload`、`contentDigest`、`packageId`、`version`、`publisher` | 来自 Interface Package manifest 的精确身份；ZIP 原字节参与摘要 | `dependency-integration.mjs` 第 314–339 行 |
-| `interface-release` | `repository`、`tag`、`asset`、`expectedSha256`、`assetId` | 精确 published Release tag + asset + SHA-256；禁止 `latest` 或可变 URL | `interface-release-acquisition.mjs` 第 12–79 行 |
+| `interface-release` | `repository`、`tag`、`asset`、`expectedSha256`、`assetId` | 精确 published Release tag + asset + SHA-256；禁止 `latest` 或可变 URL | `interface-release-acquisition.mjs` 第 11–71 行 |
 | `mcp` | `connectionId` | **保留字段但不作为可用获取路径**：`acquireMcp` 明确 fail closed，`tools/list` 不能发布 ToolCatalog 或授权 Owner | `contract-acquisition.mjs` 第 61–72 行 |
 
 **版本 / Revision 的准确含义：**
@@ -119,7 +128,7 @@ interface SnapshotFile {
 - `dependencyLock.version` 必须恰为 `"skillc.lock/v0.1"`。
 - 每个 lock entry 必须对应**同名声明**；`kind` / `source` 必须与声明一致。
 - `snapshotDigest` 必须匹配 `^sha256:[a-f0-9]{64}$`。
-- entry `id` 不得重复；出现无对应声明的 entry 记 `ORPHAN_LOCK`。
+- entry `id` 不得重复；出现无对应声明的 entry 时旧项目校验直接失败（对外 `PROJECT_CONFIG_INVALID` / `INVALID_PROJECT`）；resolver 内的 `ORPHAN_LOCK` 分支不可达。
 - 声明没有 lock entry 记 `DEPENDENCY_UNLOCKED`。
 - Git source 的 `resolvedRevision` 缺失或不是 40 位 commit SHA 记 `GIT_COMMIT_NOT_PINNED`。
 
@@ -136,7 +145,7 @@ interface SnapshotFile {
 <workspace-folder>/
 ├── .vscode/settings.json                     # connectionAgent.skillStudio.* 声明与 Lock
 └── .skill-studio/
-    ├── staging/<12-byte-random-hex>/         # 仅写入过程中的暂存目录
+    ├── staging/<12 字节随机数的 24 位十六进制>/  # 仅写入过程中的暂存目录
     └── dependencies/
         └── <snapshotDigest 去掉 "sha256:">/  # 64 位小写十六进制
             ├── manifest.json                 # 存储元数据（或 .snapshot-store-N.json）
@@ -225,12 +234,27 @@ interface DependencyResolution {
 }
 ```
 
-诊断码（恢复）：`PROJECT_CONFIG_INVALID`、`DEPENDENCY_UNLOCKED`、`LOCK_SOURCE_MISMATCH`、`GIT_COMMIT_NOT_PINNED`、`LOCKED_SNAPSHOT_MISSING`、`LOCKED_SNAPSHOT_CORRUPT`、`ORPHAN_LOCK`。
+**读取顺序与真实行为（重要）：** `resolveLockedDependencies` 先调用 `readProjectConfiguration`。项目配置校验在读取阶段就会拒绝下列情况并抛错：lock entry 无同名声明、`kind` / `source` 与声明不一致、`snapshotDigest` 非法等（`project-configuration.mjs` 第 31–55 行）。因此旧实现对外表现为：
 
-聚合规则：
+- 项目配置结构 / Lock-声明一致性失败 → `PROJECT_CONFIG_INVALID`，resolver 聚合为 `ERROR`；
+- `resolveLockedDependencies` 内部虽然定义了 `LOCK_SOURCE_MISMATCH`、`ORPHAN_LOCK` 分支（`dependency-service.mjs` 第 145–165 行），但在严格项目校验前置的情况下**不可达**，不应当作旧实现的常规可达状态。
 
-- 出现 `LOCKED_SNAPSHOT_CORRUPT` / `LOCK_SOURCE_MISMATCH` / `ORPHAN_LOCK` / `PROJECT_CONFIG_INVALID` → `ERROR`；
-- 其他诊断 → `BLOCKED`；
+诊断码（`DependencyDiagnostic.code`）：
+
+| 诊断码 | 旧实现可达性 | 说明 |
+|---|---|---|
+| `PROJECT_CONFIG_INVALID` | 可达 | 项目结构非法，或 Lock 与声明不一致 / 孤儿 Lock 在配置校验阶段被拒 |
+| `DEPENDENCY_UNLOCKED` | 可达 | 声明没有对应 Lock entry |
+| `GIT_COMMIT_NOT_PINNED` | 可达 | Git source 的 `resolvedRevision` 不是完整 40 位 commit SHA |
+| `LOCKED_SNAPSHOT_MISSING` | 可达 | 锁定 Snapshot 缺失（host 无法确认）→ BLOCKED |
+| `LOCKED_SNAPSHOT_CORRUPT` | 可达 | Manifest / 字节 / 摘要不一致或不可读 → ERROR |
+| `LOCK_SOURCE_MISMATCH` | **旧实现不可达** | 旧 resolver 中定义；被严格项目配置校验提前拦截，实际表现为 `PROJECT_CONFIG_INVALID` |
+| `ORPHAN_LOCK` | **旧实现不可达** | 同上；Lock entry 无声明时项目校验直接失败 |
+
+聚合规则（有效可达路径）：
+
+- 出现 `PROJECT_CONFIG_INVALID` 或 `LOCKED_SNAPSHOT_CORRUPT` → `ERROR`；
+- 出现 `DEPENDENCY_UNLOCKED` / `GIT_COMMIT_NOT_PINNED` / `LOCKED_SNAPSHOT_MISSING` → `BLOCKED`；
 - 无诊断 → `READY`。
 
 UI 状态映射（Gate 3 使用）：
@@ -239,10 +263,10 @@ UI 状态映射（Gate 3 使用）：
 |---|---|---|
 | `READY` | `READY` | 所有声明都有匹配的 Lock，且 Snapshot 校验通过 |
 | `BLOCKED` | `BLOCKED` | 缺少 Snapshot / 未锁定 / 源暂不可用；不当作有效依赖 |
-| `CORRUPT` | `ERROR`（完整性/一致性类） | Manifest 或字节不匹配、Lock 源不一致、ORPHAN_LOCK；fail closed |
-| `INVALID_PROJECT` | `ERROR`（`PROJECT_CONFIG_INVALID`） | 项目设置结构非法，无法解释 |
+| `CORRUPT` | `ERROR` 且诊断为 `LOCKED_SNAPSHOT_CORRUPT` | Manifest 或字节/摘要不一致；fail closed，绝不当作有效依赖 |
+| `INVALID_PROJECT` | `ERROR` 且诊断为 `PROJECT_CONFIG_INVALID` | 项目设置结构非法，或 Lock 与声明不一致 / 孤儿 Lock（项目校验阶段拒绝） |
 
-> Gate 3 明确要求 READY / BLOCKED / CORRUPT 可展示；`INVALID_PROJECT` 是本 PR 为可解释性补充的展示状态，不改变旧错误语义。
+> Gate 3 明确要求 READY / BLOCKED / CORRUPT 可展示；`INVALID_PROJECT` 是本 PR 为可解释性补充的展示状态。篡改 Lock 的来源/声明一致性属于 `INVALID_PROJECT`，不是 `CORRUPT`；只有已锁定 Snapshot 内容/Manifest/Digest 被破坏才是 `CORRUPT`。夹具必须按此区分。
 
 ### 7.2 Add / Update Lock（同一个 `applyDependency`）
 
@@ -251,7 +275,7 @@ UI 状态映射（Gate 3 使用）：
 3. **先写不可变 Snapshot**（staging + rename），再写设置对 `dependencies` + `dependencyLock`。
 4. 写设置对可能部分失败：返回 `UNCERTAIN`，要求用户检查；绝不报告 READY。
 5. 完成后重新 resolve，返回真实状态。
-6. 更新已锁定依赖 = 用新 Snapshot 替换 Lock entry；旧 Snapshot 文件保留（不自动删除）。是否使依赖派生分析失效由消费方处理（旧实现注释：Update Lock 应使依赖派生分析失效）。
+6. 更新已锁定依赖 = 用新 Snapshot 替换 Lock entry；旧 Snapshot 文件保留（不自动删除）。旧 UI 的确认文案与 `invalidateDependencyAnalysis` 回调约定：Update Lock 使依赖派生分析失效，要求重新分析。
 
 **Update Lock 不保证原子更新**：两个设置写入不是事务；这是旧实现的已知限制，本轮 Demo 不承诺原子性。若未来要做原子事务，必须标为 **NEW DESIGN**。
 
@@ -260,7 +284,7 @@ UI 状态映射（Gate 3 使用）：
 - 只做**观察**：重新获取 same source identity 的内容，计算候选 Lock entry，返回 `{status, changed, candidateLock}`。
 - 不写文件、不改设置、不改 Lock。
 - 版本漂移只报告；用户需显式 Update Lock 才应用。
-- `upload` source 允许内容变化但必须保留同一 `upload` 别名；其他 source 必须保留 source identity。
+- `upload` source 允许内容变化但必须保留同一 `upload` 别名；`interface-zip` 允许内容变化但必须保留同一 `upload` 别名；其他 source 必须保留 source identity。
 
 ### 7.4 Remove
 
@@ -289,6 +313,8 @@ UI 状态映射（Gate 3 使用）：
 | `generated/python/` 及生成文件进入 Snapshot digest | **DEFERRED / NEW DESIGN** | 旧 Snapshot 只覆盖原始 source 字节；本轮不定义 `generated/python/` 契约 |
 | Schema Importer（OpenAPI/JSON Schema → Snapshot） | **NEW DESIGN（本 PR 设计 Gate 4，不实现）** | 使用既有 `schema-bundle` kind + `upload` source，不新增 Lock 格式 |
 | Project 级多根 API 抽象 | **NEW DESIGN（本 PR 定义）** | 旧实现是内部函数；API 化见 [extension-api.md](extension-api.md) |
+
+> 关于“rebuildable cache”的澄清：历史提案 `docs/architecture/plugin-managed-configuration-v0.1.md` 曾把 Extension Storage 描述为“可重建缓存”，那是指通用 IDE 存储（布局/UI 状态/凭据等），不是 Dependency Snapshot 缓存层；旧 Dependency Service 从未实现独立的依赖缓存层。本轮不得把该历史措辞当作旧 Dependency 能力。
 
 ## 9. 与 Package Explorer / Skill Python 的职责映射
 

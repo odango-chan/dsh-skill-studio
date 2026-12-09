@@ -1,6 +1,6 @@
 # SR-002：DSH Client Python Skill Workspace 与 Source-first 编辑
 
-> 版本：0.1.8 · 状态：DRAFT · 创建日期：2026-12-02 · 修订日期：2026-12-09  
+> 版本：0.1.9 · 状态：DRAFT · 创建日期：2026-12-02 · 修订日期：2026-12-09  
 > 上游 IR：IR-002 · 设计依据：总体架构 §3；旧 Studio 功能迁移盘点  
 > 目标仓：odango-chan/dsh-skill-studio
 
@@ -22,10 +22,10 @@
 
 当前 DSH Client Plugin 继续通过 DSH `workspace-files` 读取 Session Workspace；Studio Host 校验根内路径。当前递归扫描 Workspace 的实现仅为 POC，不是目标 Skill 发现规则。DSH Client 的 Skill 发现由绑定 Profile 的 filesystem provider 和明确配置的 `.agents/skills` 根负责；该规则只属于 DSH Client，不是独立 Package Explorer 的 Workspace API。编辑器观察文件变更；缓冲区干净时刷新，有未保存修改时保留本地内容并提示磁盘版本变化。Agent 编辑由 SR-005 的 DSH 原生工具处理。
 
-DSH Client 当前发现的 Skill Package 是目录，位于 `.agents/skills/<name>/SKILL.md`；此路径是 DSH Profile 的发现约定，不代表独立 Package Explorer 的通用 Skill root。frontmatter 的 `name` 为唯一 kebab-case 标识并与目录名一致，`description` 为必填说明。受控 Profile 的 filesystem provider 以这个 Workspace 的 `.agents/skills` 作为权威 `customSkillDirs` 根，关闭默认根，避免最近 `.git` 祖先或用户技能覆盖本 Workspace。直接子目录中的有效 `SKILL.md` 进入 DSH 指令目录。DSH 读取 frontmatter 和 Markdown 指令，CA Runtime 使用同一包目录及其最终确定的 Python 入口独立装载。导入 ZIP 或目录遵循 SR-008，Python 执行信任遵循 SR-006。
+DSH Client 当前发现的 Skill Package 是目录，位于 `.agents/skills/<name>/SKILL.md`；此路径是 DSH Profile 的发现约定，不代表独立 Package Explorer 的通用 Skill root。frontmatter 的 `name` 为唯一 kebab-case 标识并与目录名一致，`description` 为必填说明。受控 Profile 的 filesystem provider 以这个 Workspace 的 `.agents/skills` 作为权威 `customSkillDirs` 根，关闭默认根，避免最近 `.git` 祖先或用户技能覆盖本 Workspace。直接子目录中的有效 `SKILL.md` 进入 DSH 指令目录。DSH 读取 frontmatter 和 Markdown 指令，CA Runtime 使用同一包目录及其最终确定的 Python 入口独立装载。ZIP/目录导入导出不在本 SR 范围；B 产品线后续如需该能力应另立 SR（当前 DEFERRED），不引用 A 产品线的 SR-008；Python 执行信任遵循 SR-006。
 
 ## 非目标
-不创建空的固定目录；不把 Python Procedure 转换成 YAML；不以 Preview 作为可写真源；不负责 ZIP/目录导入导出（由 SR-008 负责）；不恢复第三栏或 Workbench/Console 模式切换；不定义独立 Package Explorer 的 Activity Bar、资源树、Import 菜单入口或文件 CRUD。
+不创建空的固定目录；不把 Python Procedure 转换成 YAML；不以 Preview 作为可写真源；ZIP/目录导入导出由 B 产品线后续独立 SR 负责（当前 DEFERRED，不属于本 SR）；不恢复第三栏或 Workbench/Console 模式切换；不定义独立 Package Explorer 的 Activity Bar、资源树、Import 菜单入口或文件 CRUD。
 
 ## 验收条件
 - AC-002-01：可创建/打开包含 SKILL.md 与 scripts 入口的 Skill Package。
@@ -70,3 +70,4 @@ DSH Client 的 `StudioHome`、Source/Preview 继续由 DSH Client 自己负责�
 | 2026-12-03 | 0.1.5 | GPT-6.2 | POC 证据 | 回填 Workspace Skill 发现和只读浏览的实现范围，明确编辑未实现 | 区分浏览 POC 与 Source Editor 验收 | PR #5；Run #47063200785 |
 | 2026-12-03 | 0.1.6 | Codex | 功能设计追踪 | 按一级功能回链对应设计 | 与功能树编号及名称一致 | PR #7 |
 | 2026-12-09 | 0.1.8 | DeepSeek Harness | 范围、Package Explorer 边界、修订记录 | 保持 B 产品线范围；Import 入口改由 Skill Python 贡献并指向 package-explorer-extension.md §8 / extension-packaging.md；明确 Package Explorer 自行读取 Project 级 Dependency 契约、不依赖 DSH；补 Procedure 责任 | PR #24 第二轮评审 R08 |
+| 2026-12-09 | 0.1.9 | DeepSeek Harness | 范围、非目标 | 明确 ZIP/目录导入导出不属于 B 的 SR-002，也不引用 A 的 SR-008；B 后续另立 SR（DEFERRED） | PR #24 第二轮独立复核 M5 |

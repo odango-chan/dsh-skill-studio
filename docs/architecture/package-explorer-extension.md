@@ -160,7 +160,7 @@ Package Explorer
 - 只显示实际存在或 Provider 注册的节点；不创建空文件夹凑树。
 - 不完整包（缺 `SKILL.md`、frontmatter 缺 `name`/`description`、name 与目录名不一致）仍然可见并标记 INCOMPLETE，不隐藏。
 - Skill root 显式配置；Demo 不递归扫描整个 Workspace，不假设 DSH 的 `.agents/skills` 根（那是 DSH Profile 的发现约定，见 [F01](../FD/F01%20DSH%20Workspace%20%26%20Skill%20Navigator.md) / SR-002）。
-- Dependencies 是 Project 级：一个 Workspace Folder 对应一个 Project；multi-root 必须显式选择 Project（见 API 规则）。Skill 右键菜单发起导入时，操作的是 Skill 所属 Project 的依赖，不是 Skill 私有依赖。
+- Dependencies 是 Project 级：一个 Workspace Folder 对应一个 Project；multi-root 时 Skills 与 Dependencies 视图按 Workspace Folder 显示 Project 根节点，选中任一节点即确定“活动 Project”。省略 `projectUri` 的读取 API 在无活动 Project 时返回 `undefined`，**不猜测、不合并**；写入/导入必须显式选择 Project（规则见 [extension-api.md](extension-api.md) §3.1）。Skill 右键菜单发起导入时，操作的是 Skill 所属 Project 的依赖，不是 Skill 私有依赖。
 - Procedure 只是 Skills 树中的真实文件条目：可打开、可编辑（在原生编辑器）、可被 Skill Python 提供语言服务；Package Explorer 不生成、不覆盖、不删除。
 - 文件变化后通过文件系统事件刷新；不保存第二份内容。
 
@@ -172,8 +172,8 @@ Package Explorer 用共享 TS 包读取并校验，展示状态：
 |---|---|
 | `READY` | 声明、Lock、Snapshot 与 Digest 全部一致 |
 | `BLOCKED` | 缺少 Snapshot、依赖未锁定、来源暂不可用；不当作有效依赖 |
-| `CORRUPT` | Manifest/字节/摘要不一致、Lock 与声明不一致、孤儿 Lock；fail closed |
-| `INVALID_PROJECT` | 项目设置结构非法，无法解释 |
+| `CORRUPT` | 已锁定 Snapshot 的 Manifest/字节/摘要不一致；fail closed，绝不当作有效依赖 |
+| `INVALID_PROJECT` | 项目设置结构非法，或 Lock 与声明不一致 / 孤儿 Lock（旧项目校验阶段拒绝） |
 
 节点 tooltip / Inspect 命令分别展示：alias、kind、source 类型、snapshotDigest、resolvedRevision（如有）、诊断码。**不展示**未经验证的 Owner/Capability/Runtime 授权状态，也不把 Snapshot 当作 Owner 信任证明。
 
@@ -184,11 +184,17 @@ Package Explorer 只贡献：
 | 命令 ID | 行为 |
 |---|---|
 | `skillPackageExplorer.openResource` | 用中央原生编辑器打开选中真实文件/资源 |
-| `skillPackageExplorer.revealInFiles` | 在原生 Files Explorer 中 Reveal |
-| `skillPackageExplorer.copyRelativePath` | 复制 Project 内相对路径 |
+| `skillPackageExplorer.revealInFiles` | 在原生 Files Explorer 中 Reveal（对当前 TreeView 选中节点） |
+| `skillPackageExplorer.copyRelativePath` | 复制 Project 内相对路径（对当前 TreeView 选中节点） |
 | `skillPackageExplorer.refresh` | 重新读取视图；不联网、不改 Lock |
 | `skillPackageExplorer.inspectPackage` | 查看包元数据与 INCOMPLETE 诊断 |
 | `skillPackageExplorer.inspectDependencySnapshot` | 查看 Dependency 的只读元数据与状态 |
+
+命令的行为对象：
+
+- `revealInFiles` / `copyRelativePath` 操作 TreeView 当前选中项；通过 `view/item/context` 菜单（`packageResource`、`skillPackage`、`dependencySnapshot`）或在命令面板中调用（无选中时报可操作错误，不猜测目标）。
+- `openResource` 同样支持选中项；菜单骨架见 [extension-packaging.md](extension-packaging.md) §3。
+- Package Explorer 用 `TreeView.onDidChangeSelection` 维护当前选择与活动 Project；Provider 节点选择不得改变权威 Dependency 身份。
 
 不贡献：New Skill、Import、Update、Remove、Generate、Validate、Build、任意文件 CRUD。
 
@@ -252,6 +258,8 @@ Package Explorer 的唯一对外契约见 [extension-api.md](extension-api.md)�
 - Library Catalog 服务（后续能力；本轮用本地 fixture）。
 - Schema → Python 生成、`generated/python/` 契约、Procedure 生成（DEFERRED，见 [skill-python-extension.md](skill-python-extension.md)）。
 - 把 ca-runtime-next PR #16 Draft 当冻结契约；把 PR #9 关闭的示例当冻结包布局。
+- 新的通用远端 registry / resolver（需要单独设计批准；不得借本设计预先引入）。
+- 第二个 Package Explorer：未来 YAML 或其他语言能力必须作为另一个 Extension 通过同一公共 API 接入，不复制 Explorer 或另建树。
 
 ## 12. 证据索引
 
