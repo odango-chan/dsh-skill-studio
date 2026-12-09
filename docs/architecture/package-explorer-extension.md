@@ -1,411 +1,266 @@
-# Package Explorer — Read-only Base Extension Design
+# Package Explorer — 只读基础 Extension 设计
 
-> Status: DRAFT · Revised: 2026-12-09
-> Tracking: [Issue #23](https://github.com/odango-chan/dsh-skill-studio/issues/23)
-> Parent product: SKILL Studio Extension Pack
+> 状态：DRAFT · 修订日期：2026-12-09
+> 跟踪：[Issue #23](https://github.com/odango-chan/dsh-skill-studio/issues/23) · 父设计：[Issue #20](https://github.com/odango-chan/dsh-skill-studio/issues/20)
+> 关联：[Skill Python 设计](skill-python-extension.md) · [公共 API](extension-api.md) · [Dependency 契约](dependency-contract.md) · [Extension 打包](extension-packaging.md) · [Demo Gate](demo-gates.md)
 
-## 1. Purpose and boundary
+## 1. 目的与边界
 
-Package Explorer is the small, stable, independently installable **read-only base VS Code Extension** for the SKILL Studio extension family. It provides the primary Activity Bar entry, a semantic read-only view of Skill Packages and Dependencies, navigation to real Workspace resources, and a versioned public API for other extensions.
+Package Explorer 是 SKILL Studio 扩展家族中**独立、只读的基础 VS Code Extension**。它提供自己的 Activity Bar 入口、语义资源视图、真实工作区文件导航，以及一个版本化公共 API，供 Skill Python 等语言功能 Extension 注册补充只读资源。
 
-Package Explorer is deliberately not the place where language-specific or business-specific behavior is implemented. It does not import packages, write files, generate Python, parse OpenAPI, manage Dependency snapshots, update locks, run validators or execute Skills.
+它**不做**：
 
-It is not:
-- a DSH Client Plugin, DSH Core feature or DSH Workspace integration;
-- a Python language extension, Python generator or Importer;
-- a generic package manager or Python environment manager;
-- a replacement for VS Code's built-in Files Explorer;
-- a second filesystem or a mirror of Workspace contents.
+- 不是 DSH Client Plugin、DSH Core 功能或 DSH Workspace Bridge 的客户端；
+- 不是 Python 语言扩展、Python 生成器或 Importer；
+- 不是通用包管理器或 Python 环境管理器；
+- 不是 VS Code 原生 Files Explorer 的替代品，也不是 Workspace 的镜像；
+- 不写文件、不导入资源、不改 Dependency 声明/Lock、不创建/删除 Snapshot、不生成 Python、不修改 Procedure；
+- 不依赖 Skill Python 才能读取 Dependencies。
 
-The extension may be developed by DSH or another coding agent after design approval. That is only a development workflow: the installed extension has **no DSH runtime dependency**, DSH-specific API, configuration, session, authentication or file bridge.
+它不是 DSH 的产品：安装后的 Extension **没有任何 DSH 运行时依赖**、DSH 配置、Session 身份、认证或文件桥。DSH 只是可选的开发代理（development agent），不是安装/运行依赖。
 
-## 2. Confirmed product decisions
+## 2. 已确认的产品决策
 
-| Decision | Accepted direction |
+| 决策 | 方向 |
 |---|---|
-| Package Explorer ownership | Independent TypeScript VS Code Extension; small read-only base UI |
-| VS Code entry | Its own Activity Bar View Container named **Package Explorer** |
-| Native Files | Keep the built-in Files Explorer intact; both views show the same Workspace files |
-| Read-only boundary | Package Explorer itself performs no filesystem or Dependency lifecycle mutations |
-| Editor | Opens real files in the central native VS Code editor; editor content remains normally editable/savable |
-| Dependencies | Read the neutral declarations/Lock/Snapshot contract and display only |
-| Business import | Owned by a separate feature extension; Python-specific Importers live in **Skill Python** |
-| Python features | Python DSL support, Python Preview, Schema import and Procedure generation live in Skill Python |
-| Extension API | Versioned public API for package context, read-only Dependency access, supplemental resource providers and navigation |
-| Menu integration | Other extensions contribute their own Commands and VS Code menu entries; Package Explorer does not own their business commands |
-| Installation | Package Explorer can be installed alone; Skill Python depends on it; SKILL Studio Pack groups both |
-| Source language | TypeScript for maintained extension source and tests; generated JavaScript in dist/ only |
-| Demo | Validate both independent installation and combined Extension Pack experience before formal landing |
+| 归属 | 独立 TypeScript VS Code Extension；只读基础 UI + 公共 API |
+| VS Code 入口 | 独立 Activity Bar View Container（不放在内置 Explorer 容器下） |
+| 原生 Files | 保留；与 Package Explorer 展示同一批真实 Workspace 文件 |
+| 只读边界 | Package Explorer 自身不执行文件系统或 Dependency 生命周期写操作 |
+| 编辑器 | 真实文件在中央原生编辑器打开，用户可正常编辑保存 |
+| Dependencies | 直接读取语言无关的声明/Lock/Snapshot 契约并只读展示 |
+| Import 入口 | 由 Skill Python 贡献；Package Explorer 不实现 Importer |
+| Procedure | 作为真实工作区文件展示；Package Explorer 不生成、不修改 |
+| API | Project 级只读 v1 API + 补充只读 ResourceProvider（见 [extension-api.md](extension-api.md)） |
+| 菜单 | 功能 Extension 用 VS Code 原生 Commands/Menus 贡献入口；Package Explorer 不建第二套菜单注册器 |
+| 安装 | 可单独安装；Skill Python 通过 `extensionDependencies` 依赖它；Pack 只做安装分组 |
+| 源码 | TypeScript 维护源码和测试；JS 仅构建产物 |
+| Demo | Gate 1 独立运行；与 Skill Python/Pack 的集成在 Gate 2 验证 |
 
-## 3. Extension topology and installation
+## 3. 拓扑与安装
 
-The product is composed of two independently packaged Extensions and one optional installation bundle:
+```text
+SKILL Studio Pack（VS Code Extension Pack；仅安装分组）
+├── Package Explorer（独立 TypeScript VS Code Extension）
+│   ├── 只读基础 UI（Activity Bar / Skills / Dependencies）
+│   └── 版本化公共 API v1
+└── Skill Python（独立 TypeScript VS Code Extension）
+    ├── extensionDependencies: Package Explorer
+    ├── Python DSL 语言服务 / Python Preview
+    ├── Schema/OpenAPI Importer（原始内容层）
+    └── 首期 Dependency Service 实现
+```
 
-    SKILL Studio Pack (VS Code Extension Pack; install grouping only)
-    ├── Package Explorer
-    │   └── read-only base UI + public API
-    └── Skill Python
-        ├── depends on Package Explorer
-        ├── Python DSL language features
-        ├── Python Preview and Procedure authoring
-        ├── Schema / OpenAPI Importers
-        └── initial Dependency Service implementation
+- Package Explorer 永远不依赖 Skill Python。
+- Skill Python 缺失/禁用时，Package Explorer 保持独立只读可用；Import 菜单不出现。
+- Extension ID、manifest、激活、离线 VSIX 顺序见 [extension-packaging.md](extension-packaging.md)。
 
-### 3.1 Package Explorer
+## 4. VS Code Workbench 集成
 
-- Own extension manifest, TypeScript source, tests, build, version and VSIX.
-- No hard dependency on Skill Python.
-- Can be installed and used alone in read-only mode.
-- Reads the language-neutral project Dependency declarations, Lock and immutable snapshots, and displays them read-only.
-- Provides Skills / Dependencies navigation, package context and read-only metadata.
-- Does not contain Python grammar, Schema parsing, Importer logic or Dependency write operations.
+### 4.1 独立 Activity Bar 容器
 
-### 3.2 Skill Python
+已定 ID（不得再写 `to be finalized`）：
 
-- A separate VS Code Extension with its own manifest, source, tests, build, version and VSIX.
-- Declares Package Explorer as an extension dependency so its public API and view are present when Skill Python is installed.
-- Implements Python-native authoring and language-specific business operations.
-- Implements Dependency write/lifecycle operations behind the language-neutral Dependency contract; Package Explorer reads the resulting declarations/Lock/Snapshots directly.
-- May register supplemental resource providers with Package Explorer and contributes its own commands/menu items through normal VS Code contribution points.
-- Owns the first implementation of the Dependency Service because the first concrete Importer and generated artifacts are Python-oriented. The Dependency Service contract itself remains language-neutral and must not encode Python-only assumptions.
+| 项 | 值 |
+|---|---|
+| Extension ID | `odango-chan.skill-package-explorer` |
+| View Container ID | `skillPackageExplorer` |
+| 容器标题 | `Package Explorer` |
+| Skills 视图 ID | `skillPackageExplorer.skills` |
+| Dependencies 视图 ID | `skillPackageExplorer.dependencies` |
+| 图标 | `media/package-explorer.svg` |
 
-### 3.3 SKILL Studio Pack
-
-- A VS Code Extension Pack listing Package Explorer and Skill Python.
-- It is only an installation convenience; it does not contain runtime code or become a third service layer.
-- Installing Package Explorer alone gives read-only browsing.
-- Installing Skill Python brings in Package Explorer through the extension dependency.
-- Installing SKILL Studio Pack installs the complete first Python authoring experience.
-
-Future YAML or other language extensions may contribute their own language/import features through the same public API. Do not create a second Package Explorer. Extract Dependency Service into a separate shared extension only if multiple independent language extensions genuinely need a common implementation; do not create that extra extension pre-emptively.
-
-## 4. VS Code workbench integration
-
-### 4.1 Separate Activity Bar container
-
-Contribute a custom Activity Bar View Container, not a view under the built-in Explorer container.
-
-Proposed manifest shape:
-
-    {
-      "contributes": {
-        "viewsContainers": {
-          "activitybar": [
-            {
-              "id": "skillStudio.packageExplorer",
-              "title": "Package Explorer",
-              "icon": "media/package-explorer.svg"
-            }
-          ]
-        },
-        "views": {
-          "skillStudio.packageExplorer": [
-            {
-              "id": "skillStudio.packageExplorer.skills",
-              "name": "Skills",
-              "visibility": "visible"
-            },
-            {
-              "id": "skillStudio.packageExplorer.dependencies",
-              "name": "Dependencies",
-              "visibility": "visible"
-            }
-          ]
+```jsonc
+{
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "skillPackageExplorer",
+          "title": "Package Explorer",
+          "icon": "media/package-explorer.svg"
         }
-      }
+      ]
+    },
+    "views": {
+      "skillPackageExplorer": [
+        { "id": "skillPackageExplorer.skills", "name": "Skills" },
+        { "id": "skillPackageExplorer.dependencies", "name": "Dependencies" }
+      ]
     }
+  }
+}
+```
 
-This is an API-shape example, not a final commitment to exact extension IDs.
+规则：
 
-- Package Explorer has a distinct Activity Bar item.
-- The built-in Explorer icon continues to open the normal Files, Outline and Timeline views.
-- The Activity Bar item is the Package Explorer entry; the extension must not force focus on every startup or override a user's saved layout.
-- Users can move the contributed views/container using native VS Code workbench controls.
-- Use VS Code Tree View APIs and TypeScript TreeDataProviders; do not create a custom Webview tree.
+- 独立 Activity Bar 图标；内置 Explorer 图标继续打开 Files/Outline/Timeline。
+- 不在启动时强制聚焦或覆盖用户保存的布局；用户可以用原生 Workbench 控件移动容器/视图。
+- 使用 Tree View API（`TreeDataProvider`）实现，不用自定义 Webview 树。
+- 离线安装 Package Explorer 的 VSIX 后即可使用；不需要 DSH 或 Skill Python。
 
-Official references:
-- [VS Code Tree View API](https://code.visualstudio.com/api/extension-guides/tree-view)
-- [VS Code Activity Bar UX Guidelines](https://code.visualstudio.com/api/ux-guidelines/activity-bar)
-- [VS Code Views UX Guidelines](https://code.visualstudio.com/api/ux-guidelines/views)
-- [VS Code contribution points](https://code.visualstudio.com/api/references/contribution-points)
+### 4.2 与原生 Files Explorer 共存
 
-### 4.2 Cooperation with native Files Explorer
-
-Package Explorer and Files Explorer are two projections of the **same Workspace files**.
-
-| Package Explorer | Native Files Explorer |
+| Package Explorer | 原生 Files Explorer |
 |---|---|
-| Shows Skills and registered Dependency/resource metadata | Shows the physical directory tree |
-| Groups real package resources by semantic role | Preserves physical folder structure |
-| Opens real files in the central editor | Provides native file-system commands |
-| Shows registered read-only Dependency snapshots | Does not need to interpret Skill dependency semantics |
-| Offers Reveal in Files / Copy Relative Path | Offers standard filesystem actions |
+| 按语义角色展示 Skills / Dependencies | 展示物理目录树 |
+| 显示真实文件与已注册只读资源 | 提供原生文件系统操作 |
+| 打开真实文件到中央编辑器 | 编辑/保存由原生编辑器负责 |
+| 提供 Reveal in Files / Copy Relative Path | 提供标准文件操作 |
 
-Rules:
-- Never create a shadow copy, virtual duplicate tree or separate source of truth.
-- A file/resource item resolves to a real URI where one exists.
-- Open files with the normal VS Code editor; do not create a custom editor or force a second editor column.
-- Provide Reveal in Files Explorer for resources with a real Workspace URI.
-- Native editor changes are reflected after file-system events or refresh.
-- Package Explorer itself does not create, delete, rename, move, import or rewrite files.
-- Read-only describes Package Explorer's own tree and commands. It does not make files opened in the normal editor read-only.
-- No DSH Workspace Bridge, DSH Profile root or DSH Session identity is involved.
+规则：
 
-## 5. Read-only information architecture
+- 不创建影子副本、虚拟重复树或第二文件系统。
+- 有真实文件的节点解析为真实 URI；选择后用 `vscode.window.showTextDocument` 打开中央原生编辑器，不创建自定义编辑器、不强制第二列。
+- 外部文件变化通过 `workspace.onDidChangeWorkspaceFolders`、`workspace.createFileSystemWatcher` 或视图刷新反映；不缓存内容作为第二真源。
+- Package Explorer 自身不创建/删除/重命名/移动/导入/重写文件。
 
-The base view contains:
+## 5. 只读语义（精确）
 
-    Package Explorer
-    ├── Skills
-    │   └── <skill-name>
-    │       ├── SKILL.md
-    │       ├── schemas/              (Skill-owned files, if present)
-    │       ├── references/
-    │       ├── scripts/
-    │       │   └── procedure.py      (if present)
-    │       ├── tests/
-    │       └── Other
-    └── Dependencies
-        └── <dependency-alias>
-            └── <locked-snapshot>
-                ├── Source
-                └── Generated Resources (if a provider exposes them)
+**这里的“只读”首先指 UI/API 只读与完整性校验，不是操作系统或编辑器层面的强制只读。**
 
-Rules:
-- Show only resources that exist or are supplied by a registered feature provider.
-- Do not create empty folders to fill the tree.
-- Keep incomplete packages visible and show diagnostics rather than hiding them.
-- The Skill root is explicitly configurable in the Demo. Do not recursively scan the entire Workspace or assume DSH's `.agents/skills` root.
-- The Dependencies view is a read-only projection of the accepted language-neutral Dependency declarations, project Lock and immutable snapshot metadata. It works even when Skill Python is not installed.
-- Package Explorer must not resolve, fetch, install, refresh, update, remove or mutate Dependencies. It only reads the existing contract and reports missing/mismatched/corrupt locked snapshots.
-- The exact declaration/Lock schema and snapshot layout must be recovered from the legacy Skill Studio source/tests before implementation; Package Explorer must not invent a parallel format.
-- Feature Extensions may register supplemental read-only resources beneath a Dependency (for example generated Python consumption resources), but cannot replace the authoritative dependency identity/Lock data.
+Package Explorer 的只读承诺：
 
-### 5.1 Read-only commands
+1. **无写 API**：公共 API 与内部 Service 不暴露文件写入、Dependency 生命周期写入、Snapshot 写入。
+2. **无写命令**：不贡献 New/Import/Update/Remove/Generate/Validate/Build 或任意文件 CRUD 命令；只贡献导航/查看命令（§7）。
+3. **不修改 Dependency**：只读取声明/Lock/Snapshot 并校验，不 resolve 网络、不改 Lock。
+4. **不依赖 Skill Python 读取**：Dependencies 视图在没有 Skill Python 时仍然工作。
+5. **打开的文件可编辑**：普通 `file:` URI 在 VS Code 中天然可编辑；Package Explorer 不声称 URI 本身不可编辑，也不通过权限位改变文件。
+6. **Snapshot 完整性 fail closed**：显示已校验 Snapshot 内容前必须重算 Digest 并匹配 Lock；损坏/缺失的 Snapshot 显示为 BLOCKED 或 CORRUPT，不把其内容当作有效依赖继续展示。
 
-Package Explorer itself contributes only navigation and inspection commands:
+如果未来要求“编辑器强制只读”（例如所有 Snapshot 内容只读），必须另立设计，明确方案与代价，例如：
 
-- Open Resource;
-- Reveal in Files Explorer;
-- Copy Relative Path;
-- Refresh View (re-read only; no dependency refresh or network operation);
-- Inspect Package Metadata;
-- Inspect Dependency Snapshot Metadata (read from the shared Dependency contract).
+- 虚拟只读文档（`TextDocumentContentProvider` + 只读 scheme）：可保证只读，但不能保存、不能被外部工具直接编辑、需要维护 URI 映射；
+- 自定义只读编辑器（`CustomReadonlyEditorProvider`）：可保证只读，但失去原生编辑器能力与扩展兼容性；
+- 文件系统 Provider 只读包装：实现成本高，影响全部文件访问路径。
 
-No New Skill, Import, Update, Remove, Generate, Validate, Build or arbitrary file CRUD command is owned by Package Explorer.
+上述均为 **NEW DESIGN（后续）**，本轮不做，也不把它们写成已有能力。
 
-## 6. Public extension API and contribution model
+## 6. 只读信息架构
 
-Package Explorer exposes a versioned public API from its VS Code Extension activation exports. Other Extensions discover the installed Package Explorer extension, activate it, check the API version, and use the returned API. The exact extension identifier is to be finalized with repository/package naming.
+```text
+Package Explorer
+├── Skills
+│   └── <skill-name>
+│       ├── SKILL.md
+│       ├── references/
+│       ├── scripts/
+│       │   └── procedure.py        # 如果存在；只展示，不生成/不修改
+│       ├── schemas/                # Skill 自有文件（如果存在）
+│       ├── tests/
+│       └── <其他实际存在的文件>
+└── Dependencies                   # Project 级，不是 Skill 私有
+    └── <dependency-alias> [READY|BLOCKED|CORRUPT]
+        ├── Source / Snapshot 文件  # 从已校验 Snapshot 读取
+        └── <Provider 注册的只读补充资源>
+```
 
-Proposed API surface:
+规则：
 
-    export interface PackageExplorerApiV1 {
-      readonly apiVersion: 1;
+- 只显示实际存在或 Provider 注册的节点；不创建空文件夹凑树。
+- 不完整包（缺 `SKILL.md`、frontmatter 缺 `name`/`description`、name 与目录名不一致）仍然可见并标记 INCOMPLETE，不隐藏。
+- Skill root 显式配置；Demo 不递归扫描整个 Workspace，不假设 DSH 的 `.agents/skills` 根（那是 DSH Profile 的发现约定，见 [F01](../FD/F01%20DSH%20Workspace%20%26%20Skill%20Navigator.md) / SR-002）。
+- Dependencies 是 Project 级：一个 Workspace Folder 对应一个 Project；multi-root 必须显式选择 Project（见 API 规则）。Skill 右键菜单发起导入时，操作的是 Skill 所属 Project 的依赖，不是 Skill 私有依赖。
+- Procedure 只是 Skills 树中的真实文件条目：可打开、可编辑（在原生编辑器）、可被 Skill Python 提供语言服务；Package Explorer 不生成、不覆盖、不删除。
+- 文件变化后通过文件系统事件刷新；不保存第二份内容。
 
-      getActivePackage(): SkillPackageContext | undefined;
-      getDependencies(packageUri: vscode.Uri): Promise<readonly DependencyInfo[]>;
+### 6.1 Dependencies 状态展示
 
-      readonly onDidChangeActivePackage:
-        vscode.Event<SkillPackageContext | undefined>;
-      readonly onDidChangeDependencies:
-        vscode.Event<vscode.Uri>;
+Package Explorer 用共享 TS 包读取并校验，展示状态：
 
-      registerResourceProvider(
-        provider: PackageResourceProvider
-      ): vscode.Disposable;
+| 状态 | 含义（对应 [dependency-contract.md](dependency-contract.md) §7.1） |
+|---|---|
+| `READY` | 声明、Lock、Snapshot 与 Digest 全部一致 |
+| `BLOCKED` | 缺少 Snapshot、依赖未锁定、来源暂不可用；不当作有效依赖 |
+| `CORRUPT` | Manifest/字节/摘要不一致、Lock 与声明不一致、孤儿 Lock；fail closed |
+| `INVALID_PROJECT` | 项目设置结构非法，无法解释 |
 
-      revealResource(uri: vscode.Uri): Promise<void>;
-    }
+节点 tooltip / Inspect 命令分别展示：alias、kind、source 类型、snapshotDigest、resolvedRevision（如有）、诊断码。**不展示**未经验证的 Owner/Capability/Runtime 授权状态，也不把 Snapshot 当作 Owner 信任证明。
 
-The public context and provider contracts are read-only:
+## 7. 命令（只读/导航）
 
-- `SkillPackageContext`: canonical package URI, package name, configured root, and detected/declared format when known.
-- `getDependencies`: reads authoritative dependency declarations, Lock and immutable Snapshot metadata using the shared language-neutral contract. It is read-only and never resolves or changes dependency state.
-- `onDidChangeDependencies`: notifies consumers when the project declaration/Lock files change.
-- `PackageResourceProvider`: supplies supplemental logical/read-only resource nodes, including generated language-specific resources beneath an existing package or Dependency. It cannot ask Package Explorer to write files.
-- `onDidChangeActivePackage`: informs a feature Extension when the selected package changes.
-- `revealResource`: navigates to an already existing resource; it does not create it.
+Package Explorer 只贡献：
 
-### 6.1 Commands and context menus
+| 命令 ID | 行为 |
+|---|---|
+| `skillPackageExplorer.openResource` | 用中央原生编辑器打开选中真实文件/资源 |
+| `skillPackageExplorer.revealInFiles` | 在原生 Files Explorer 中 Reveal |
+| `skillPackageExplorer.copyRelativePath` | 复制 Project 内相对路径 |
+| `skillPackageExplorer.refresh` | 重新读取视图；不联网、不改 Lock |
+| `skillPackageExplorer.inspectPackage` | 查看包元数据与 INCOMPLETE 诊断 |
+| `skillPackageExplorer.inspectDependencySnapshot` | 查看 Dependency 的只读元数据与状态 |
 
-Use native VS Code Extension Contribution Points for feature actions:
+不贡献：New Skill、Import、Update、Remove、Generate、Validate、Build、任意文件 CRUD。
 
-- Feature extensions contribute their own Commands.
-- Feature extensions contribute entries under `contributes.menus["view/title"]` and `contributes.menus["view/item/context"]`.
-- Package Explorer exposes stable View IDs and stable TreeItem `contextValue` values such as `skillPackage`, `dependency`, `dependencySnapshot` and `packageResource`.
-- Feature commands obtain the selected package through the public API.
-- A feature Extension may dispose its providers on deactivation; its menu contributions disappear when the Extension is disabled/uninstalled.
+## 8. Import 入口与责任归属（评审 R06）
 
-Do not create a second custom menu registry just to duplicate VS Code's native menu contribution system. The public API is for read-only context/data/navigation; business actions remain owned and contributed by the feature Extension.
+Package Explorer **不实现 Importer**，也**不拥有导入入口的业务逻辑**。两处 Import 入口都由 Skill Python 用 VS Code 原生 contribution points 贡献：
 
-### 6.2 API compatibility
+1. Package Explorer 标题菜单：`contributes.menus["view/title"]`，`when: view == skillPackageExplorer.skills`（或 `...dependencies`）。
+2. Skill 包右键菜单：`contributes.menus["view/item/context"]`，`when: view == skillPackageExplorer.skills && viewItem == skillPackage`。
 
-- Version the API explicitly.
-- Additive optional fields are preferred within a major API version.
-- Breaking changes require a new API version and a migration window.
-- Package Explorer must remain functional when no feature provider is installed or when a provider fails; show a clear diagnostic and keep base browsing available.
-- Provider output is data, not trusted executable instructions.
-- Providers must not mutate the package tree's underlying files through this API.
+两者调用同一个 Skill Python 命令 `skillPython.importResource`。Package Explorer 只提供稳定的 View ID 与 `contextValue`：
 
-## 7. Dependency model and ownership
+| `contextValue` | 节点 |
+|---|---|
+| `skillPackage` | Skills 视图中的 Skill Package 根节点（含 `SKILL.md` 的目录） |
+| `packageResource` | Skill Package 下的真实文件或 Provider 注册的只读资源节点 |
+| `dependency` | Dependencies 视图中的 dependency alias 节点 |
+| `dependencySnapshot` | 已校验 Snapshot 根节点 |
 
-Package Explorer reads and displays Dependencies directly from the shared language-neutral declarations/Lock/Snapshot contract, but never manages or mutates them.
+必须区分三件事：
 
-The Dependency model should reuse the previously established Skill Studio concepts rather than invent a new Package Manager:
-- dependency declarations and the project lock are authoritative project configuration;
-- each installed dependency is represented by an immutable, content-addressed / digest-verified snapshot;
-- snapshots live under the established `.skill-studio/dependencies/` storage area;
-- rebuildable extension caches remain separate from immutable snapshots;
-- dependency identity, version/revision, source and digest are visible for inspection;
-- a missing, mismatched or corrupt locked snapshot is an error; never silently substitute the latest remote version;
-- Refresh does not silently update the project lock;
-- changing the locked version/snapshot requires an explicit Update Lock operation;
-- Remove is a Dependency Service operation that updates declarations/lock and only reclaims snapshots when no longer referenced. It is not direct folder deletion by the user.
+| 概念 | 含义 |
+|---|---|
+| Importer 入口 | 菜单/命令出现在哪里；由 Skill Python 贡献 |
+| 实际资源来源 | 本轮 Demo 使用本地 Schema 文件（fixture）；不假定存在 Library Catalog 服务 |
+| Project Dependency Scope | 导入结果写入 Project 级 Dependency/Lock/Snapshot，不是 Skill 私有文件 |
 
-Do not invent a new lock filename, manifest schema or snapshot layout in this design. Recover and port the exact legacy Skill Studio contract and its tests before implementation. Do not automatically convert the retired CA-SL `skillc.lock/v0.1` format into the trusted immutable Dependency snapshot model.
+**Library Catalog：** 旧仓没有可核验的“完整 Library Catalog 服务”实现；不得凭空假定。本轮保留两处菜单入口的设计，首轮使用本地 Schema Fixture 完成 Gate 4；完整 Library Catalog 标记为后续能力，不阻塞双 Extension Demo。
 
-### 7.1 Ownership split
+## 9. 公共 API
 
-| Responsibility | Package Explorer | Skill Python |
-|---|---|---|
-| Show dependency tree and metadata | Yes, read-only from shared declarations/Lock/Snapshots | Changes state through Dependency Service |
-| Inspect dependency snapshot | Generic read-only view | Supplies optional language-specific detail/actions |
-| Add/import dependency | No | Yes |
-| Parse OpenAPI / JSON Schema | No | Yes, via Importer |
-| Create immutable snapshot | No | Initial Dependency Service implementation |
-| Refresh exact locked snapshot | No | Yes; lock unchanged |
-| Update project lock | No | Explicit Update Lock command |
-| Remove dependency | No | Dependency Service operation |
-| Digest / integrity validation | Read-only verification/status | Service verifies before state changes |
-| Generate Python consumption resources | No | Yes |
+Package Explorer 的唯一对外契约见 [extension-api.md](extension-api.md)：
 
-The Dependency Service API and snapshot contract remain language-neutral. Skill Python hosts the first implementation because the first Importer/generation workflow is Python-oriented. If a separate YAML feature later needs the same service, reuse/extract the service behind the same contract; do not move those operations into Package Explorer.
+- `apiVersion: 1`，Project 级；
+- `getProject(projectUri?)`、`getDependencies(projectUri?)`；
+- Project 级变化事件；
+- `registerResourceProvider()`（补充只读资源）；
+- `revealResource()` / `openResource()` 导航；
+- Provider 生命周期、错误隔离、超时与 dispose 规则。
 
-## 8. Skill Python Extension responsibilities
+共享 TS 包承载 Dependency 数据模型与校验（不是第三个 Extension）。
 
-Skill Python is the first feature Extension built on Package Explorer. It owns all Python-specific and Schema-import business logic.
+## 10. 验收（Gate 1 摘要）
 
-### 8.1 Python DSL language support
+1. 独立 TypeScript Extension + VSIX，可单独安装运行。
+2. 独立 Activity Bar 容器；Skills/Dependencies 视图可见。
+3. 与原生 Files Explorer 共存，展示相同真实文件。
+4. 真实 URI；文件在中央原生编辑器打开。
+5. 外部文件变化可刷新。
+6. 未安装 Skill Python 时，Skills 浏览与 Dependencies 读取仍工作。
+7. 不存在导入、写入、Dependency 变更、Python 生成命令。
+8. Windows VS Code Desktop 实测证据（截图/日志/版本）——详见 [demo-gates.md](demo-gates.md)；本轮状态 NOT_RUN。
 
-- Reuse VS Code's normal Python language mode and highlighting.
-- Add Skill DSL semantic highlighting for constructs such as `@node`, `ctx.input`, `ctx.use`, `ctx.next`, `ctx.precondition`, `ctx.postcondition`, terminal outcomes, canonical Capability/Predicate references and cross-Node data references.
-- Add completion, Hover, definition navigation and diagnostics only where backed by the accepted ca-runtime-next authoring contract and authoritative catalogs.
-- Do not implement a second generic Python grammar.
-- Use semantic tokens / language providers first; adopt a dedicated Language Server only when implementation complexity justifies it.
+## 11. 明确非目标 / 延期
 
-### 8.2 Skill → Python Preview
+- DSH Client/Core/Session/Profile/Workspace Bridge/IDE Bridge 集成。
+- Package Explorer 内实现 Importer 或 Dependency 生命周期写操作。
+- 任意文件/目录 CRUD。
+- Python 环境/包管理（pip/uv）。
+- 强制只读编辑器（方案与代价见 §5，NEW DESIGN）。
+- Library Catalog 服务（后续能力；本轮用本地 fixture）。
+- Schema → Python 生成、`generated/python/` 契约、Procedure 生成（DEFERRED，见 [skill-python-extension.md](skill-python-extension.md)）。
+- 把 ca-runtime-next PR #16 Draft 当冻结契约；把 PR #9 关闭的示例当冻结包布局。
 
-- Provide a **Preview as Python** command for the selected Skill.
-- Generate a read-only virtual Python document using VS Code's virtual document/content provider APIs.
-- Give the document Python language identity so native Python highlighting is reused.
-- Do not write this preview into the Skill Package or Dependency snapshot.
-- Clearly label it as a generated view, not executable source and not the persisted Procedure.
-- Refresh/regenerate the virtual document when its source Skill or relevant dependencies change.
-- Keep preview output read-only; user edits must go to the actual Skill source or Procedure.
+## 12. 证据索引
 
-### 8.3 Schema / OpenAPI Importer
+- 旧 Studio 真实 Package Explorer 组合：`ca-skill-studio-demo@9505e9f9…`，`experiments/ide-host/vscode/src/package-overview.mjs`（Skills / Dependencies / Build Artifacts 三个 section 与 `contextValue`），`dependency-integration.mjs`（Dependencies 子树的只读状态与来源）。
+- Dependency 契约：[dependency-contract.md](dependency-contract.md) §11。
+- VS Code Tree View / Views / Contribution Points：<https://code.visualstudio.com/api/extension-guides/tree-view>、<https://code.visualstudio.com/api/references/contribution-points>。
 
-- Provide an **Add Dependency from Library** / **Import Schema** action from both the Package Explorer title menu and Skill Package context menu.
-- These menu items are contributed by Skill Python; Package Explorer-only installation remains strictly read-only and shows no import action.
-- Both menu entries invoke the same Skill Python importer and Dependency Service.
-- Support OpenAPI 3.x YAML/JSON and JSON Schema YAML/JSON in the Demo.
-- Preserve original source bytes/paths and the complete supported local `$ref` closure in the immutable Dependency snapshot.
-- Reject unresolved, unsupported, ambiguous, remote (in the first Demo), path-escaping or cyclic references that the importer cannot safely resolve.
-- Do not copy imported external schemas into the Skill's own `schemas/` directory. Skill-authored schemas remain distinct from external Dependency resources.
+## 13. 修订记录
 
-### 8.4 Generated Python dependency resources
-
-- The Importer may generate Python consumption resources from a locked Schema Dependency.
-- Generated resources are stored under that immutable snapshot's `generated/python/` area and are read-only, tied to the exact source digest and generator version.
-- The exact generated filenames and whether a given Schema produces runtime modules, type stubs or only metadata are importer-specific; do not require `procedure.pyi` or invent a universal output set.
-- Generated resources are not user-authored Skill source and are not written into `scripts/`.
-- Re-generation creates a new snapshot or a new content-addressed generation result; it never edits an existing immutable snapshot in place.
-
-### 8.5 Procedure generation
-
-The deterministic Procedure is distinct from Python Preview and generated dependency resources.
-
-- Proposed fixed user-authored Procedure path: `scripts/procedure.py`.
-- The path has a historical precedent in [ca-runtime-next PR #9](https://github.com/odango-chan/ca-runtime-next/pull/9), which is closed without merge and uses an earlier `@procedure` / `@check` API. It is a Demo path candidate, not a frozen v0.1 package contract.
-- Generate from three independent inputs: Schema, authoritative Capability/Callable/Predicate catalog, and SKILL.md/References business semantics.
-- Schema alone cannot determine a business workflow or canonical Capability identity. Unresolved bindings remain explicit TODO diagnostics; never fabricate calls, arguments, guarantees or business branches.
-- Target the current Draft authoring candidate in [ca-runtime-next PR #16](https://github.com/odango-chan/ca-runtime-next/pull/16), including top-level `@node`, inferred unique entry, AST assignment capture for `ctx.use()`, canonical Predicate references, ordinary Python branches, immediate `ctx.next()`, terminal outcomes and cross-Node references.
-- Do not mix PR #15 prototype-only `@node(entry=True)` / explicit `bind=` syntax with PR #16.
-- Show a diff/overwrite confirmation before writing the real `scripts/procedure.py`; never silently overwrite user edits.
-- Never execute generated Python automatically.
-
-## 9. Demo plan and acceptance
-
-### 9.1 Package Explorer base Demo
-
-1. Independent TypeScript VS Code Extension and VSIX.
-2. Dedicated Activity Bar View Container with read-only Skills and Dependencies views.
-3. Coexistence with native Files Explorer over the same Workspace files.
-4. Read-only file/resource navigation, metadata inspection and Reveal in Files.
-5. Public API v1 with active package context, read-only dependency access, supplemental resource provider and navigation.
-6. Reads the shared Dependency declaration/Lock/Snapshot contract even when Skill Python is not installed.
-7. No file writes, importer, Dependency mutation, Python generation or DSH dependency.
-
-### 9.2 Skill Python Demo
-
-1. Independent TypeScript VS Code Extension declaring Package Explorer as an extension dependency.
-2. Read the common Dependency model and register supplemental generated-Python resource nodes.
-3. Contribute Add Dependency / Import Schema actions to Package Explorer title and Skill context menus.
-4. Import OpenAPI / JSON Schema into an immutable Dependency snapshot, preserving supported local references.
-5. Show source and generated Python consumption resources as read-only Dependency content.
-6. Provide Preview as Python as a read-only virtual document with Python highlighting.
-7. Generate a reviewable `scripts/procedure.py` candidate using the PR #16 grammar candidate and MAS Create fixture.
-8. No automatic Python execution, fabricated Capability mapping or claimed live Owner/Provider E2E.
-
-### 9.3 Extension Pack Demo
-
-- Install Package Explorer alone and verify it remains read-only and useful.
-- Install Skill Python and verify Package Explorer is installed as its declared dependency.
-- Install SKILL Studio Pack and verify both Extensions appear as separate installed Extensions.
-- Disable/uninstall Skill Python and verify Package Explorer returns to the standalone read-only experience without errors.
-
-### 9.4 Source fixtures and evidence
-
-- [ca-runtime-next PR #15](https://github.com/odango-chan/ca-runtime-next/pull/15): implementation prototype and 16-Node / 15-call MAS Create Fake Host fixture. It is not a standalone Skill Package or real Owner/Provider E2E.
-- [ca-runtime-next PR #16](https://github.com/odango-chan/ca-runtime-next/pull/16): current Draft authoring design candidate; differs from PR #15 prototype syntax.
-- [ca-runtime-next PR #9](https://github.com/odango-chan/ca-runtime-next/pull/9): closed, unmerged historical package layout precedent for `scripts/procedure.py`.
-- [ca-skills PR #105](https://github.com/odango-chan/ca-skills/pull/105): active CA-SL 1.6.0 YAML-only package source; not the Python package source.
-
-### 9.5 Acceptance criteria
-
-- Package Explorer installs and works alone with read-only behavior.
-- Native Files remains available; both views resolve the same real Workspace files.
-- No write/import/generate/update/remove operation is implemented in Package Explorer.
-- Skill Python can register supplemental resource nodes and contribute its own menus without modifying Package Explorer source.
-- Package Explorer remains functional when Skill Python is disabled or absent.
-- Dependency snapshots are immutable and digest-verified; lock changes are explicit and owned by Skill Python's Dependency Service.
-- Python Preview is virtual/read-only and does not create a package file.
-- Schema source and generated Python consumption resources remain inside the immutable Dependency snapshot; no copying into Skill-owned `schemas/`.
-- Procedure generation targets the proposed `scripts/procedure.py` and requires explicit confirmation before replacing existing content.
-- All maintained extension source and tests are TypeScript.
-- No DSH dependency, generic Python package manager, fabricated lock, automatic Python execution or fake Runtime readiness claim.
-
-## 10. Formal product landing after Demo
-
-1. Port the proven old Package Explorer read-only resource/dependency views and navigation behavior to the new TypeScript base Extension.
-2. Recover the old Skill Studio Dependency declarations/Lock/Snapshot read contract and tests so Package Explorer can display it read-only.
-3. Recover the old Skill Studio Dependency Service write/lifecycle contract and tests. Preserve immutable snapshots under `.skill-studio/dependencies/`, digest verification, separate rebuildable cache, explicit Update Lock, and fail-closed behavior for missing/corrupt locked snapshots.
-4. Implement the first Dependency Service and Schema Importer in Skill Python, behind language-neutral contracts.
-5. Add Python DSL semantic language support, virtual Python Preview and Procedure generation in Skill Python.
-6. Publish SKILL Studio Pack as an installation convenience.
-7. Keep Package Explorer read-only and independent. Future YAML support may be another Extension using the same API; do not create a second Explorer.
-
-## 11. Explicit non-goals
-
-- DSH Client Plugin, DSH Core, DSH Session/Profile, DSH Workspace Bridge or DSH-specific configuration.
-- Business-specific Importers or Dependency mutations inside Package Explorer.
-- Arbitrary file/folder CRUD in Package Explorer.
-- Python environment/package management such as pip/uv.
-- A new generic remote registry or resolver without separate design approval.
-- Invented Dependency storage paths, lock schema or automatic conversion from retired `skillc.lock/v0.1`.
-- Automatic execution of generated Python.
-- Treating PR #15 prototype syntax as the PR #16 authoring contract.
-- Treating the closed PR #9 package example as a frozen v0.1 package contract.
-- Separate YAML and Python Package Explorer views.
-
+| 日期 | 版本 | 修改 | 原因 |
+|---|---|---|---|
+| 2026-12-09 | 0.2.0 | 重写为只读基础 Extension：固定 ID、精确只读语义、Project 级 Dependency 读取、Import 入口归 Skill Python、删除 Importer/Dependency 写入/Procedure 生成/DSH Bridge | PR #24 第二轮评审 R01–R07 |

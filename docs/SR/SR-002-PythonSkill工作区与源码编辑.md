@@ -1,16 +1,16 @@
 # SR-002：DSH Client Python Skill Workspace 与 Source-first 编辑
 
-> 版本：0.1.7 · 状态：DRAFT · 创建日期：2026-12-02 · 修订日期：2026-12-09  
+> 版本：0.1.8 · 状态：DRAFT · 创建日期：2026-12-02 · 修订日期：2026-12-09  
 > 上游 IR：IR-002 · 设计依据：总体架构 §3；旧 Studio 功能迁移盘点  
 > 目标仓：odango-chan/dsh-skill-studio
 
-功能设计见[F01 Workspace & Skill Explorer](../FD/F01%20Workspace%20%26%20Skill%20Explorer.md)、[F02 Source Workbench](../FD/F02%20Source%20Workbench.md)、[F03 Preview & Inspector](../FD/F03%20Preview%20%26%20Inspector.md)、[F04 CA Mode Authoring System](../FD/F04%20CA%20Mode%20Authoring%20System.md)。
+功能设计见[F01 DSH Workspace & Skill Navigator](../FD/F01%20DSH%20Workspace%20%26%20Skill%20Navigator.md)、[F02 Source Workbench](../FD/F02%20Source%20Workbench.md)、[F03 Preview & Inspector](../FD/F03%20Preview%20%26%20Inspector.md)、[F04 CA Mode Authoring System](../FD/F04%20CA%20Mode%20Authoring%20System.md)。
 
 ## 目标
-为 DSH Client 内的 Python-native Skill 提供真实文件 Workspace 和 Source-first 编辑体验，`SKILL.md` 与 Python 源文件是权威源码。本 SR 只约束 DSH Client，不定义独立 Package Explorer Extension 的行为。
+为 DSH Client 内的 Python-native Skill 提供真实文件 Workspace 和 Source-first 编辑体验，`SKILL.md` 与 Python 源文件是权威源码。本 SR 只约束 DSH Client（B 产品线），不定义独立 Package Explorer Extension 的行为。
 
 ## 范围
-- 独立 Package Explorer VS Code Extension 不属于本 SR 范围；其 Activity Bar 入口、只读树和 Library 导入由[独立设计](../architecture/package-explorer-extension.md)定义，不依赖 DSH Client。
+- 独立 Package Explorer VS Code Extension 不属于本 SR 范围；其 Activity Bar 入口、只读树、公共 API 与 Import 入口归属由 [Package Explorer 只读设计](../architecture/package-explorer-extension.md) §8 和 [Extension 打包](../architecture/extension-packaging.md) 定义，不依赖 DSH Client。Import 命令本身由 Skill Python 贡献，不是 Library 服务的一部分。
 - 编辑 `SKILL.md` 和由 ca-runtime-next / 中央 Skill 契约最终确定的 Python 源文件；本 SR 不冻结 `when.py`、`contract.py`、`procedure.py` 的具体路径。
 - 可选目录按需显示：`references/`、`assets/`、`tests/`、`evals/`；其他目录由实际 Package 文件清单显示，不创建无意义空目录。
 - 文件创建、重命名、删除、保存、外部变更检测、冲突保护。
@@ -25,7 +25,7 @@
 DSH Client 当前发现的 Skill Package 是目录，位于 `.agents/skills/<name>/SKILL.md`；此路径是 DSH Profile 的发现约定，不代表独立 Package Explorer 的通用 Skill root。frontmatter 的 `name` 为唯一 kebab-case 标识并与目录名一致，`description` 为必填说明。受控 Profile 的 filesystem provider 以这个 Workspace 的 `.agents/skills` 作为权威 `customSkillDirs` 根，关闭默认根，避免最近 `.git` 祖先或用户技能覆盖本 Workspace。直接子目录中的有效 `SKILL.md` 进入 DSH 指令目录。DSH 读取 frontmatter 和 Markdown 指令，CA Runtime 使用同一包目录及其最终确定的 Python 入口独立装载。导入 ZIP 或目录遵循 SR-008，Python 执行信任遵循 SR-006。
 
 ## 非目标
-不创建空的固定目录；不把 Python Procedure 转换成 YAML；不以 Preview 作为可写真源；不负责 ZIP/目录导入导出（由 SR-008 负责）；不恢复第三栏或 Workbench/Console 模式切换；不定义独立 Package Explorer 的 Activity Bar、资源树、Library 菜单或文件 CRUD。
+不创建空的固定目录；不把 Python Procedure 转换成 YAML；不以 Preview 作为可写真源；不负责 ZIP/目录导入导出（由 SR-008 负责）；不恢复第三栏或 Workbench/Console 模式切换；不定义独立 Package Explorer 的 Activity Bar、资源树、Import 菜单入口或文件 CRUD。
 
 ## 验收条件
 - AC-002-01：可创建/打开包含 SKILL.md 与 scripts 入口的 Skill Package。
@@ -42,9 +42,11 @@ DSH Workspace/Session、DSH Host 文件后端及 filesystem Skill provider；Pyt
 
 ## 与独立 Package Explorer 的边界
 
-本 SR 不定义 Package Explorer。Package Explorer 是独立 TypeScript VS Code Extension，使用独立 Activity Bar View Container，与 VS Code 原生 Files Explorer 并列；资源树只读，Library 导入位于其顶部菜单和 Skill Package 右键菜单。它直接使用 VS Code Workspace API，不依赖 DSH Client、DSH Core、DSH Session 或本 SR 的 `.agents/skills` Profile 发现约定。完整设计见[Package Explorer 设计](../architecture/package-explorer-extension.md)。
+本 SR 不定义 Package Explorer。Package Explorer 是独立 TypeScript VS Code Extension，使用独立 Activity Bar View Container，与 VS Code 原生 Files Explorer 并列；资源树只读。两处 Import 入口（Package Explorer 标题菜单 + Skill 包右键菜单）都由 **Skill Python Extension** 用 VS Code 原生 contribution points 贡献，调用同一个 `skillPython.importResource` 命令；Package Explorer 只提供稳定的 View ID 与 `contextValue`，不实现 Importer，也不假定存在 Library Catalog 服务。详见 [Package Explorer 设计](../architecture/package-explorer-extension.md) §8 与 [Extension 打包](../architecture/extension-packaging.md)。
 
-DSH Client 的 `StudioHome`、Source/Preview 继续由 DSH Client 自己负责；它不是 Package Explorer 的组成部分，也不需要与 Package Explorer 建立 IDE Bridge。
+Package Explorer 直接使用 VS Code Workspace API，并自己按 [Studio Dependency 契约](../architecture/dependency-contract.md) 读取 Project / Workspace Folder 级 Dependency 声明、Lock 与不可变 Snapshot（`skillc.project/v0.1`、`skillc.lock/v0.1`、`skillc/snapshot/v1`），不依赖 DSH Client、DSH Core、DSH Session、Workspace Bridge 或本 SR 的 `.agents/skills` Profile 发现约定。Dependency 是 Project 级，不是 Skill 私有依赖；multi-root 时必须显式选择 Project root。
+
+DSH Client 的 `StudioHome`、Source/Preview 继续由 DSH Client 自己负责；它不是 Package Explorer 的组成部分，也不需要与 Package Explorer 建立 IDE Bridge。Procedure 由用户直接编辑工作区，或未来由 DSH 右侧 Chat 的 CA 模式生成/修改；两个 Extension 都不生成 Procedure。
 
 ## POC 证据（只读范围通过）
 
@@ -67,3 +69,4 @@ DSH Client 的 `StudioHome`、Source/Preview 继续由 DSH Client 自己负责�
 | 2026-12-02 | 0.1.4 | Codex | Workspace、AC | 将工作区绑定与 Profile 技能发现配置对齐 | 防止切换会话后继续发现上一个 Workspace 的 Skill | PR #2 |
 | 2026-12-03 | 0.1.5 | GPT-6.2 | POC 证据 | 回填 Workspace Skill 发现和只读浏览的实现范围，明确编辑未实现 | 区分浏览 POC 与 Source Editor 验收 | PR #5；Run #47063200785 |
 | 2026-12-03 | 0.1.6 | Codex | 功能设计追踪 | 按一级功能回链对应设计 | 与功能树编号及名称一致 | PR #7 |
+| 2026-12-09 | 0.1.8 | DeepSeek Harness | 范围、Package Explorer 边界、修订记录 | 保持 B 产品线范围；Import 入口改由 Skill Python 贡献并指向 package-explorer-extension.md §8 / extension-packaging.md；明确 Package Explorer 自行读取 Project 级 Dependency 契约、不依赖 DSH；补 Procedure 责任 | PR #24 第二轮评审 R08 |

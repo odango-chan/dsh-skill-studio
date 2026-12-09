@@ -1,6 +1,6 @@
 # SKILL Studio 产品与功能重组方案
 
-> 版本：0.2.3 · 状态：DRAFT（待评审）· 日期：2026-12-03  
+> 版本：0.2.4 · 状态：DRAFT（待评审）· 日期：2026-12-09  
 > 前置依据：[既有能力盘点](00-existing-capability-inventory.md)  
 > 产品名称：SKILL Studio · DSH Agent Preset：CA 模式
 
@@ -20,6 +20,8 @@ CA 模式的功能级详细设计以 [F04 CA Mode Authoring System](../FD/F04%20
 
 **独立 Package Explorer 边界：** Package Explorer 是 SKILL Studio 产品家族中的独立 TypeScript VS Code Extension，使用自己的 Activity Bar View Container，与 DSH Client 的 Workspace / Skill Navigator 分离。它没有 DSH Client、DSH Core、Session/Profile 或 Workspace Bridge 运行依赖。DSH 的导航侧栏不能再被称为 Package Explorer。
 
+**两个 Extension 的边界：** Package Explorer 与 Skill Python 都没有 DSH 运行时依赖；Skill Python 只通过 `extensionDependencies` 功能依赖 Package Explorer，两者均以 VS Code 原生 API / Workspace API 工作。Procedure 由用户直接编辑工作区，或未来由 DSH 右侧 Chat 的 CA 模式生成/修改，**不由 Extension 生成**；Schema → Python 生成（含 `generated/python/`）DEFERRED。
+
 ## 2. 目标用户工作流
 
 ### 2.1 浏览与维护现有 Skill
@@ -37,7 +39,7 @@ CA 模式的功能级详细设计以 [F04 CA Mode Authoring System](../FD/F04%20
 2. CA Agent 加载 ca-skill-author，从 Workspace 配置或用户导入的资料中选取业务说明、OpenAPI、JSON Schema 和相关依赖。
 3. 先理解需求和已有实现，再决定复用、创建或修改哪个 Skill。
 4. 将采用的业务依据整理入 references/，在 SKILL.md 中说明适用条件、输入输出、顺序与完成证据。以新会话换模型读取交付包、解析固定依赖并生成候选作为移交验收。
-5. 根据当前 Skill 规范区分两种执行方式，并将“作者生成持久 Procedure”作为独立操作：
+5. 根据当前 Skill 规范区分两种执行方式，并将“CA 模式生成/维护持久 Procedure（B 产品线；Extension 不生成）”作为独立操作：
    - **确定性执行：** 已有完整且经过验证的持久 Python Procedure，直接调用现有实现，不在每次调用时重新生成。
    - **动态执行：** 本次调用根据 SKILL.md、当前请求和已检索上下文生成临时 Python，再经过正式授权和执行门禁运行；默认不覆盖持久 procedure.py。
    - **Procedure 晋级：** 用户明确要求固化时，单独生成持久 procedure.py 和必要测试，审查、批准并验证通过后，后续调用才可走确定性路径。
@@ -67,13 +69,13 @@ CA 模式不应先引入复杂的决策模型或第二种图形语言。先把 S
 |---|---|---|
 | F01 DSH Workspace & Skill Navigator | DSH Workspace 绑定、Skill 发现、Session 文件树、文件导航 | 当前只读 POC；不是独立 Package Explorer |
 | Package Explorer（基础 Extension） | 旧 Package Explorer 的只读 Skills / Dependencies 视图和资源导航 | 不迁移写操作、Importer 或 Dependency lifecycle 到基础扩展 |
-| Skill Python（功能 Extension） | 旧 Dependency / Import / Schema IntelliSense 能力中可复用的部分 | 重新实现为 Python 语言功能；不复制旧 YAML LSP |
+| Skill Python（功能 Extension） | Python DSL 语言服务、Python Preview、Schema 原始内容导入、首期 Dependency Service | 重新实现为 Python 语言功能与 Project 级 Dependency 写实现；不复制旧 YAML LSP，不生成 Procedure / Python 消费资源 |
 | F02 Source Workbench | 多文件源码编辑、保存、dirty state、Undo/Redo、版本和冲突处理 | 首个完整产品版本核心 |
 | F03 Preview & Inspector | 跟随当前 Source 的 Markdown / 文档预览和只读结构视图 | 保留固定右侧 Preview，不建立第二真源 |
 | F04 CA Mode Authoring System | 少量提示词需求理解、公共知识、专用 Prompt / Tools、SKILL.md 生成、动态 Python、确定性 Procedure、验证修复 | 复用 DSH Agent Preset，不自建 Agent Loop；详见 F04 |
 | F05 Language Services | Python DSL 语义高亮、补全/跳转/诊断、Skill-aware 提示、Python Preview | 由独立 Skill Python Extension 提供；复用 VS Code Python 支持 |
 | F06 Diagnostics & Testing | 展示语言诊断、ruff、pytest 和 Runtime 结果 | 区分来源、状态、版本和证据 |
-| F07 Package & Dependency Lifecycle | Dependency 声明/Lock/Snapshot、Importer、Schema 导入、目录/ZIP 导入导出、Procedure 生成 | 首期由 Skill Python Extension 实现；Package Explorer 只读展示并提供 API |
+| F07 Package & Dependency Lifecycle | Dependency 声明/Lock/Snapshot 读取与完整性、Import 入口、Schema 原始内容导入、首期 Dependency Service | 首期由 Skill Python Extension 实现；Package Explorer 只读展示并提供 API；Procedure 由用户/CA 模式负责；ZIP/模板/示例 DEFERRED |
 | F08 Execution Explorer | 只读显示真实 Runtime Trace、Verdict、Outcome、Receipt 和 Evidence | 后续功能，依赖 Runtime 记录契约 |
 
 ### 3.3 CA 模式：作者能力，而不是 Studio 文件管理器
@@ -110,7 +112,7 @@ CA 作者流程按 F04.01～F04.05 展开，各项行为及验收见 [F04 CA Mod
 |---|---|---|
 | DSH Workspace / Skill Navigator（非 Package Explorer） | DSH Session Workspace、Skill 发现、文件选择和导航 | DSH 原生导航/插件扩展区；不占用主编辑区两栏 |
 | Package Explorer | 独立 Activity Bar、只读 Skills / Dependencies、资源导航、公开 API | 独立基础 VS Code Extension；可单独安装，不负责导入或写操作 |
-| Skill Python | Python DSL、Importer、Dependency Service、Python Preview / Procedure 生成 | 独立功能 VS Code Extension；依赖 Package Explorer |
+| Skill Python | Python DSL 语言服务、Importer（Schema 原始内容层）、Dependency Service、Python Preview | 独立功能 VS Code Extension；依赖 Package Explorer；不生成 Procedure / Python 消费资源 |
 | SKILL Studio Pack | 统一安装 Package Explorer 与 Skill Python | VS Code Extension Pack；仅负责安装分组 |
 | 主编辑区左栏 | 当前文件 Source Editor；唯一可编辑真源 | SKILL Studio |
 | 主编辑区右栏 | 跟随当前 Source 的 Preview / Inspector；只读派生视图 | SKILL Studio |
@@ -178,7 +180,7 @@ Studio 只能展示实际可获得的事实；模型陈述、LSP 无错误、pyt
 |---|---|---|
 | P0-A · 已有 POC | DSH Bundle、CA Preset、Workspace Skill 发现和只读浏览、Pages 静态预览 | 当前 main 已有证据；不等于完整产品 |
 | P0-B · 完整工作区 | 文件树、多文件 Source Editor、保存、dirty state、版本冲突、固定双栏 Preview | 用户能稳定浏览和编辑一个真实 Skill |
-| P0-C · CA 创作闭环 | 少量提示词生成规范 SKILL.md；知识 / Prompt / Tools 检索；动态与确定性 Python 路径；Procedure 生成、验证和晋级 | 真实模型下完成从简短需求到可用 Skill 的端到端闭环；SR-009 / SR-010 |
+| P0-C · CA 创作闭环 | 少量提示词生成规范 SKILL.md；知识 / Prompt / Tools 检索；动态与确定性 Python 路径；CA 模式维护 Procedure、验证和晋级（B 产品线） | 真实模型下完成从简短需求到可用 Skill 的端到端闭环；SR-009 / SR-010 |
 | P1 · 语言与验证 | Python LSP、格式化/诊断、ruff、pytest、Skill-aware 导航 | 源码与测试结果可定位、可复现 |
 | P1 · Package Lifecycle | 模板、目录/ZIP 导入导出、冲突和资源完整性 | Skill 可在 Workspace 之间搬运 |
 | P1 · 在线持久化 | Hosted DSH Web、服务端 Workspace、备份、重启恢复、升级/回滚 | 完整在线版而非静态预览 |
@@ -204,7 +206,7 @@ Studio 只能展示实际可获得的事实；模型陈述、LSP 无错误、pyt
 | F04 CA Mode Authoring System | AI Authoring、少量提示词理解、知识检索、SKILL.md / Python 生成、验证报告 | 自建 Agent Loop、Change Set / Diff Patch / Proposal History UI |
 | F05 Language Services（Skill Python） | Python DSL 语义高亮、跳转、补全、诊断、虚拟 Python Preview | 旧 CA-SL v1alpha5 YAML 语义实现 |
 | F06 Diagnostics & Testing | Problems、Test Explorer、证据分层 | Compiler 专属 Check/Build 面板 |
-| F07 Package Lifecycle | 模板、目录/ZIP 导入导出、示例替换安全 | 旧 Interface Package / Compiler lock 管理 |
+| F07 Package & Dependency Lifecycle | 旧 Dependency 声明/Lock/Snapshot 读取、Schema 原始内容导入；Skill Python 首期 Dependency Service | 旧 Interface Package / Compiler lock 管理；ZIP/模板/示例延期（DEFERRED）；不生成 Python / Procedure |
 | F08 Execution Explorer | 旧 Procedure 视图的导航与可视化经验 | YAML DAG 假定和图形修改能力 |
 
 ## 10. 修订记录
@@ -216,3 +218,4 @@ Studio 只能展示实际可获得的事实；模型陈述、LSP 无错误、pyt
 | 2026-12-03 | 0.2.1 | Codex | 对齐工作流的 DSH 与 Runtime 权限 | 明确正式执行入口 (PR #6) |
 | 2026-12-03 | 0.2.2 | Codex | 补充导入与跨模型移交流程 | 支持跨模型交付和资料导入 |
 | 2026-12-03 | 0.2.3 | Codex | 按一级功能回链对应设计 | 与功能树编号及名称一致 |
+| 2026-12-09 | 0.2.4 | DeepSeek Harness | §1 边界、§3.2/§4 表、§9 映射 | 补充两 Extension 无 DSH 运行时依赖、Procedure 不由 Extension 生成；Skill Python 行改为 Python DSL 语言服务 / Python Preview / Schema 原始内容导入 / 首期 Dependency Service；F07 行删除 Procedure 作者职责并改 Bundle/依赖生命周期表述；Schema→Python DEFERRED | PR #24 第二轮架构整改 R08 |
