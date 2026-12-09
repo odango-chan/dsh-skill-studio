@@ -26,7 +26,7 @@
 | P3-03 PR #21 描述刷新 | **PASS** | 按本轮真实 Head、CI、GUI、VSIX SHA 重写 PR 正文，删除第一轮旧 Head/旧统计 |
 
 - 自动化：**124/124**（appearance 101 + transport 13 + tool-evidence 10）；`test:web` 10 passing；`test:desktop` 8 passing；build/check PASS；VSIX 32 files / 114.74 KB。
-- 真实 GUI：本轮复跑 **54/54** 断言 PASS（16 个步骤，VS Code 1.149.0 + DSH 0.2.2-rc.5，全新隔离 profile，VSIX SHA-256 `C0E1C2D0E815DFED8F4B6A9B05A8D887EB0F29C7F824467A3AD5090DFE43626D`）；未重跑的 4 个步骤保留 8/8 证据。
+- 真实 GUI：本轮复跑 **54/54** 断言 PASS（16 个步骤，VS Code 1.149.0 + DSH 0.2.2-rc.5，全新隔离 profile，VSIX SHA-256 `C0E1C2D0E815DFED8F4B6A9B05A8D887EB0F29C7F824467A3AD5090DFE43626D`）；未重跑的 4 个步骤保留 8/8 证据。`nonce` 步骤断言规模为 3（第一轮）→ 6（第二轮）→ 13（本轮 P3-02 追加 7 条）。
 - **独立复核状态**：实现者不自行宣布复核通过；本轮由独立上下文复核者对新 Head 做代码复核与整合复核，结论记录在 PR #21 Conversation。不提交 GitHub APPROVE，PR #21 保持 OPEN / Draft。
 - **继承阻塞**：PR #18 的 Extension Host Reload 恢复问题仍未解决，整个 stacked PR 链不因 PR #21 改动而具备合入条件。
 
@@ -279,10 +279,10 @@ PASS；sentinel 属于兄弟 read 行 → FAIL；ok read 行含 sentinel 但另�
 
 **真实 GUI（`gui/nonce.json` + `rerun-nonce.json`，13/13）**：`location.ancestorOrigins[0]` 为
 `vscode-webview://13st3151…`，与 shell `location.origin` 一致、且不等于 DSH frame 自身 origin；
-apply 缺失/空/错误 `parentOrigin` 与自洽伪造 event origin 均 `refused="origin"`，无 nonce
-`refused="nonce"`；clear 同理；拒绝期间 revision=28、applied=88、strategy、brand、presenter
-属性全部不变；正确 nonce + 浏览器祖先 origin 的 clear 才 `strategy="none"`、`applied=0`；
-随后真实 shell push 恢复 `ok=true, applied=88`。
+apply 缺失/空/错误 `parentOrigin`、clear 错误/伪造 origin 与无 nonce 均 `refused`；clear 缺失/空
+`parentOrigin` 由单测共享 gate 覆盖（GUI 未单独构造这两个 clear 变体）；拒绝期间 revision=28、
+applied=88、strategy、brand、presenter 属性全部不变；正确 nonce + 浏览器祖先 origin 的 clear 才
+`strategy="none"`、`applied=0`；随后真实 shell push 恢复 `ok=true, applied=88`。
 
 ## 4. 本轮修改文件
 
@@ -334,8 +334,8 @@ node test/unit/all.cjs
 npm run build          # node / web bundles
 npm run check          # 生成物 parity + manifest checks passed
 npm run test:web       # 10 passing
-npm run test:desktop   # 8 passing（Electron extension host, VS Code 1.149.0）
-npm run package:vsix   # 32 files, 114.74 KB
+npm run test:desktop   # 8 passing（CI 下载 VS Code 1.149.1 Electron extension host；本地 GUI 为 1.149.0）
+npm run package:vsix   # 32 files；本地验收构建 114.74 KB，CI 同提交 114.6 KB（同为 32 files）
 ```
 
 断言只增不减：appearance 从 62 → 85 → 93 → 101 条；新增工具卡片判定套件 10 条；新增测试全部是行为

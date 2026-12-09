@@ -148,7 +148,7 @@ vscode-extension/dsh-companion/contract.cjs        ← 唯一可编辑的主题�
 - shell 是 VS Code Webview 文档，URL 为 `vscode-webview://<webview-id>`（Desktop）；DSH 是被 shell 用 `<iframe>` 嵌入的 **loopback** 页面 `http://127.0.0.1:<port>/`，两者跨 origin。
 - `event.source`、`event.origin` 由浏览器赋值：前者是真正发送消息的 WindowProxy，后者是该窗口当前文档的 origin；页面脚本无法让 `event.source === window.parent` 与一个不同的 `event.origin` 同时成立（除非在 DSH 文档内派发合成事件，而该文档内的脚本本来就能直接读 nonce / 调用同文档诊断入口）。
 - extension host 不知道 Webview 随机生成的 origin：`webview.cspSource` 只是 CSP source，不是文档 origin，也没有 API 能预先取得它。
-- 浏览器提供唯一可预先确定的预期值：`location.ancestorOrigins[0]`。它由浏览器在页面加载时根据祖先浏览上下文确定，消息发送方无法覆盖。
+- 浏览器提供唯一可预先确定的预期值：`location.ancestorOrigins[0]`。它由浏览器根据当前祖先浏览上下文维护，消息发送方无法覆盖，也不是 extension host 预置常量。
 
 | 值 | 来源 | 信任结论与用途 |
 |---|---|---|

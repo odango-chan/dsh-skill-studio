@@ -17,7 +17,7 @@ P3-01 文档边界），第三轮 P3 收尾（P3-02 parent origin 信任边界�
 | VS Code Desktop | `1.149.0`（`fd90a6deb021003d28f232fd2199a70348aa3d28`，Electron 43.8.13，Chromium 150） |
 | DSH | `0.2.2-rc.5`（`9c2670d3bce5275e0d1610272958121af87787bb`） |
 | 扩展 | `odango-chan.skill-studio 0.4.0`，由本轮 VSIX 安装到隔离 `--user-data-dir` / `--extensions-dir`（本轮使用全新 profile） |
-| VSIX | 32 files / 114.74 KB；SHA-256 `C0E1C2D0E815DFED8F4B6A9B05A8D887EB0F29C7F824467A3AD5090DFE43626D` |
+| VSIX | 32 files / 114.74 KB（本地验收构建；同一提交 CI 打包 32 files / 114.6 KB）；SHA-256 `C0E1C2D0E815DFED8F4B6A9B05A8D887EB0F29C7F824467A3AD5090DFE43626D` |
 | 用户自己的 DSH Desktop | 验收期间保持运行、未被触碰 |
 
 > Windows 路径长度说明：本分支位于深层 worktree，受管实例的 DSH profile staging
@@ -31,8 +31,9 @@ P3-01 文档边界），第三轮 P3 收尾（P3-02 parent origin 信任边界�
 
 - `vscode-extension/test/gui/acceptance.cjs`（工具卡片验收、`fontToggle`、`nonce` 步骤；
   第二轮把 nonce 负向/正向探针改为派发真实 `message` 事件，并新增 clear 的四条断言；
-  本轮 `nonce` 步骤扩展到 **13 条**：真实读取 `location.ancestorOrigins[0]` 并与 shell origin
-  对比，覆盖 apply/clear 的缺失/空/错误 `parentOrigin`、自洽伪造 origin、无 nonce 与正确组合）
+  本轮 `nonce` 步骤扩展到 **13 条**（历史 3 → 6 → 13）：真实读取 `location.ancestorOrigins[0]` 并与
+  shell origin 对比，覆盖 apply 的缺失/空/错误 `parentOrigin`、clear 的错误/伪造 origin、无 nonce
+  与正确组合；clear 的缺失/空 `parentOrigin` 由单测共享 gate 覆盖）
 - `vscode-extension/test/gui/tool-evidence.cjs`（纯判定模块：只有同一条
   `[data-tool=read][data-state=ok]` 行且该行结果文本含 sentinel 才算 PASS；`error`/`stopped`、
   输入路径、label、其他工具行都不算）
@@ -153,9 +154,10 @@ node test/gui/acceptance.cjs stop
 - **P3-02（本轮新增）**：真实 Chromium 环境中，DSH frame 的 `location.ancestorOrigins[0]` 为
   `vscode-webview://13st3151…`，与 shell 文档 `location.origin` 完全一致、且不等于 DSH frame
   自身的 `http://127.0.0.1:…` origin；`nonce` 步骤的 13 条断言证明 apply/clear 共用浏览器祖先
-  origin + nonce 门：缺失/空/错误 `parentOrigin` 与自洽伪造 event origin 均 `refused="origin"`，
-  无 nonce 均 `refused="nonce"`，拒绝时 revision/applied/strategy/brand/presenter 全部不变，
-  正确 nonce + 正确祖先 origin 才撤层；随后真实 shell push 恢复 `ok=true, applied=88`。
+  origin + nonce 门：apply 缺失/空/错误 `parentOrigin`、clear 错误/伪造 origin 与无 nonce 均被
+  拒绝（clear 缺失/空 `parentOrigin` 由单测共享 gate 覆盖），拒绝时
+  revision/applied/strategy/brand/presenter 全部不变，正确 nonce + 正确祖先 origin 才撤层；
+  随后真实 shell push 恢复 `ok=true, applied=88`。
 - **P2-01/02**：`fontToggle` 关闭后 text/code 回到 DSH presenter 的 `14px/11px`，terminal 恒
   `13px`；再次开启回到 `13px/16px`；第二次关闭结果与第一次完全一致（幂等）。
 - **P2-03**：Default High Contrast 下 `brandPrimary=#000000`、`focus=#f38518`；bridge 事件
