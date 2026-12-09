@@ -28,7 +28,7 @@ The extension may be developed by DSH or another coding agent after design appro
 | Native Files | Keep the built-in Files Explorer intact; both views show the same Workspace files |
 | Read-only boundary | Package Explorer itself performs no filesystem or Dependency lifecycle mutations |
 | Editor | Opens real files in the central native VS Code editor; editor content remains normally editable/savable |
-| Dependencies | Display only through the neutral read-only Dependency view/provider contract |
+| Dependencies | Read the neutral declarations/Lock/Snapshot contract and display only |
 | Business import | Owned by a separate feature extension; Python-specific Importers live in **Skill Python** |
 | Python features | Python DSL support, Python Preview, Schema import and Procedure generation live in Skill Python |
 | Extension API | Versioned public API for package context, resource providers, dependency providers and navigation |
@@ -56,7 +56,8 @@ The product is composed of two independently packaged Extensions and one optiona
 - Own extension manifest, TypeScript source, tests, build, version and VSIX.
 - No hard dependency on Skill Python.
 - Can be installed and used alone in read-only mode.
-- Provides Skills and Dependency navigation, package context and read-only metadata.
+- Reads the language-neutral project Dependency declarations, Lock and immutable snapshots, and displays them read-only.
+- Provides Skills / Dependencies navigation, package context and read-only metadata.
 - Does not contain Python grammar, Schema parsing, Importer logic or Dependency write operations.
 
 ### 3.2 Skill Python
@@ -64,7 +65,8 @@ The product is composed of two independently packaged Extensions and one optiona
 - A separate VS Code Extension with its own manifest, source, tests, build, version and VSIX.
 - Declares Package Explorer as an extension dependency so its public API and view are present when Skill Python is installed.
 - Implements Python-native authoring and language-specific business operations.
-- Registers its Dependency/resource providers with Package Explorer and contributes its own commands/menu items through normal VS Code contribution points.
+- Implements Dependency write/lifecycle operations behind the language-neutral Dependency contract; Package Explorer reads the resulting declarations/Lock/Snapshots directly.
+- May register supplemental resource providers with Package Explorer and contributes its own commands/menu items through normal VS Code contribution points.
 - Owns the first implementation of the Dependency Service because the first concrete Importer and generated artifacts are Python-oriented. The Dependency Service contract itself remains language-neutral and must not encode Python-only assumptions.
 
 ### 3.3 SKILL Studio Pack
@@ -174,8 +176,10 @@ Rules:
 - Do not create empty folders to fill the tree.
 - Keep incomplete packages visible and show diagnostics rather than hiding them.
 - The Skill root is explicitly configurable in the Demo. Do not recursively scan the entire Workspace or assume DSH's `.agents/skills` root.
-- The Dependencies view is a read-only projection. When no DependencyProvider is installed, Package Explorer may show that no provider is registered; it must not invent a dependency inventory or parse language-specific lock formats itself.
-- Dependency snapshot paths and metadata come from the registered provider / existing Dependency contract, not hard-coded guesses in Package Explorer.
+- The Dependencies view is a read-only projection of the accepted language-neutral Dependency declarations, project Lock and immutable snapshot metadata. It works even when Skill Python is not installed.
+- Package Explorer must not resolve, fetch, install, refresh, update, remove or mutate Dependencies. It only reads the existing contract and reports missing/mismatched/corrupt locked snapshots.
+- The exact declaration/Lock schema and snapshot layout must be recovered from the legacy Skill Studio source/tests before implementation; Package Explorer must not invent a parallel format.
+- Feature Extensions may register supplemental read-only resources beneath a Dependency (for example generated Python consumption resources), but cannot replace the authoritative dependency identity/Lock data.
 
 ### 5.1 Read-only commands
 
@@ -200,16 +204,15 @@ Proposed API surface:
       readonly apiVersion: 1;
 
       getActivePackage(): SkillPackageContext | undefined;
+      getDependencies(packageUri: vscode.Uri): Promise<readonly DependencyInfo[]>;
 
       readonly onDidChangeActivePackage:
         vscode.Event<SkillPackageContext | undefined>;
+      readonly onDidChangeDependencies:
+        vscode.Event<vscode.Uri>;
 
       registerResourceProvider(
         provider: PackageResourceProvider
-      ): vscode.Disposable;
-
-      registerDependencyProvider(
-        provider: DependencyProvider
       ): vscode.Disposable;
 
       revealResource(uri: vscode.Uri): Promise<void>;
@@ -219,7 +222,9 @@ The public context and provider contracts are read-only:
 
 - `SkillPackageContext`: canonical package URI, package name, configured root, and detected/declared format when known.
 - `PackageResourceProvider`: supplies additional logical/read-only resource nodes for a selected package. It cannot ask Package Explorer to write files.
-- `DependencyProvider`: supplies dependency declarations, locked snapshot metadata, source/digest/status and read-only resource URIs. It cannot mutate the lock or snapshots through Package Explorer.
+- `getDependencies`: reads authoritative dependency declarations, Lock and immutable Snapshot metadata using the shared language-neutral contract. It is read-only and never resolves or changes dependency state.
+- `onDidChangeDependencies`: notifies consumers when the project declaration/Lock files change.
+- `PackageResourceProvider`: supplies supplemental logical/read-only resource nodes, including generated language-specific resources beneath an existing package or Dependency. It cannot ask Package Explorer to write files.
 - `onDidChangeActivePackage`: informs a feature Extension when the selected package changes.
 - `revealResource`: navigates to an already existing resource; it does not create it.
 
@@ -246,7 +251,7 @@ Do not create a second custom menu registry just to duplicate VS Code's native m
 
 ## 7. Dependency model and ownership
 
-Package Explorer displays Dependencies but does not manage them.
+Package Explorer reads and displays Dependencies directly from the shared language-neutral declarations/Lock/Snapshot contract, but never manages or mutates them.
 
 The Dependency model should reuse the previously established Skill Studio concepts rather than invent a new Package Manager:
 - dependency declarations and the project lock are authoritative project configuration;
@@ -265,15 +270,15 @@ Do not invent a new lock filename, manifest schema or snapshot layout in this de
 
 | Responsibility | Package Explorer | Skill Python |
 |---|---|---|
-| Show dependency tree and metadata | Yes, read-only | Supplies provider data |
-| Inspect dependency snapshot | Generic read-only view | Supplies domain-specific details/actions |
+| Show dependency tree and metadata | Yes, read-only from shared declarations/Lock/Snapshots | Changes state through Dependency Service |
+| Inspect dependency snapshot | Generic read-only view | Supplies optional language-specific detail/actions |
 | Add/import dependency | No | Yes |
 | Parse OpenAPI / JSON Schema | No | Yes, via Importer |
 | Create immutable snapshot | No | Initial Dependency Service implementation |
 | Refresh exact locked snapshot | No | Yes; lock unchanged |
 | Update project lock | No | Explicit Update Lock command |
 | Remove dependency | No | Dependency Service operation |
-| Digest / integrity validation | Display status | Service verifies |
+| Digest / integrity validation | Read-only verification/status | Service verifies before state changes |
 | Generate Python consumption resources | No | Yes |
 
 The Dependency Service API and snapshot contract remain language-neutral. Skill Python hosts the first implementation because the first Importer/generation workflow is Python-oriented. If a separate YAML feature later needs the same service, reuse/extract the service behind the same contract; do not move those operations into Package Explorer.
@@ -339,14 +344,14 @@ The deterministic Procedure is distinct from Python Preview and generated depend
 2. Dedicated Activity Bar View Container with read-only Skills and Dependencies views.
 3. Coexistence with native Files Explorer over the same Workspace files.
 4. Read-only file/resource navigation, metadata inspection and Reveal in Files.
-5. Public API v1 with active package context, resource provider, dependency provider and navigation.
-6. Provider failure / missing feature extension does not break base browsing.
+5. Public API v1 with active package context, read-only dependency access, supplemental resource provider and navigation.
+6. Reads the shared Dependency declaration/Lock/Snapshot contract even when Skill Python is not installed.
 7. No file writes, importer, Dependency mutation, Python generation or DSH dependency.
 
 ### 9.2 Skill Python Demo
 
 1. Independent TypeScript VS Code Extension declaring Package Explorer as an extension dependency.
-2. Register a DependencyProvider and contribute a Python-specific resource view.
+2. Read the common Dependency model and register supplemental generated-Python resource nodes.
 3. Contribute Add Dependency / Import Schema actions to Package Explorer title and Skill context menus.
 4. Import OpenAPI / JSON Schema into an immutable Dependency snapshot, preserving supported local references.
 5. Show source and generated Python consumption resources as read-only Dependency content.
@@ -373,9 +378,9 @@ The deterministic Procedure is distinct from Python Preview and generated depend
 - Package Explorer installs and works alone with read-only behavior.
 - Native Files remains available; both views resolve the same real Workspace files.
 - No write/import/generate/update/remove operation is implemented in Package Explorer.
-- Skill Python can register providers and contribute its own menus without modifying Package Explorer source.
+- Skill Python can register supplemental resource nodes and contribute its own menus without modifying Package Explorer source.
 - Package Explorer remains functional when Skill Python is disabled or absent.
-- Dependency snapshots are immutable and digest-verified; lock changes are explicit.
+- Dependency snapshots are immutable and digest-verified; lock changes are explicit and owned by Skill Python's Dependency Service.
 - Python Preview is virtual/read-only and does not create a package file.
 - Schema source and generated Python consumption resources remain inside the immutable Dependency snapshot; no copying into Skill-owned `schemas/`.
 - Procedure generation targets the proposed `scripts/procedure.py` and requires explicit confirmation before replacing existing content.
@@ -385,8 +390,9 @@ The deterministic Procedure is distinct from Python Preview and generated depend
 ## 10. Formal product landing after Demo
 
 1. Port the proven old Package Explorer read-only resource/dependency views and navigation behavior to the new TypeScript base Extension.
-2. Recover the old Skill Studio Dependency Service contract and tests before implementing it. Preserve declarations + lock, immutable snapshots under `.skill-studio/dependencies/`, digest verification, separate rebuildable cache, explicit Update Lock, and fail-closed behavior for missing/corrupt locked snapshots.
-3. Implement the first Dependency Service and Schema Importer in Skill Python, behind language-neutral contracts.
+2. Recover the old Skill Studio Dependency declarations/Lock/Snapshot read contract and tests so Package Explorer can display it read-only.
+3. Recover the old Skill Studio Dependency Service write/lifecycle contract and tests. Preserve immutable snapshots under `.skill-studio/dependencies/`, digest verification, separate rebuildable cache, explicit Update Lock, and fail-closed behavior for missing/corrupt locked snapshots.
+4. Implement the first Dependency Service and Schema Importer in Skill Python, behind language-neutral contracts.
 4. Add Python DSL semantic language support, virtual Python Preview and Procedure generation in Skill Python.
 5. Publish SKILL Studio Pack as an installation convenience.
 6. Keep Package Explorer read-only and independent. Future YAML support may be another Extension using the same API; do not create a second Explorer.
