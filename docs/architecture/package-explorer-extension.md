@@ -1,47 +1,89 @@
-# Package Explorer — Standalone TypeScript VS Code Extension Design
+# Package Explorer — Read-only Base Extension Design
 
-> Status: Design revision for user review. No implementation is included.
+> Status: DRAFT · Revised: 2026-12-09
 > Tracking: [Issue #23](https://github.com/odango-chan/dsh-skill-studio/issues/23)
-> Product: SKILL Studio extension set
-> Related Python authoring contract: [ca-runtime-next PR #16](https://github.com/odango-chan/ca-runtime-next/pull/16)
+> Parent product: SKILL Studio Extension Pack
 
 ## 1. Purpose and boundary
 
-Package Explorer is an independent **Visual Studio Code Extension**, authored in TypeScript. It is a semantic project/resource view for Skill Packages, Schema inputs, reusable Library resources and (when authoritative services exist) dependency/build outputs.
+Package Explorer is the small, stable, independently installable **read-only base VS Code Extension** for the SKILL Studio extension family. It provides the primary Activity Bar entry, a semantic read-only view of Skill Packages and Dependencies, navigation to real Workspace resources, and a versioned public API for other extensions.
+
+Package Explorer is deliberately not the place where language-specific or business-specific behavior is implemented. It does not import packages, write files, generate Python, parse OpenAPI, manage Dependency snapshots, update locks, run validators or execute Skills.
 
 It is not:
-- a DSH Client Plugin;
-- a DSH Core feature or a DSH Workspace integration;
-- a Python package manager such as pip/uv;
-- a second filesystem or a replacement for VS Code's Files Explorer;
-- a Skill Runtime, Compiler, generic resolver or registry.
+- a DSH Client Plugin, DSH Core feature or DSH Workspace integration;
+- a Python language extension, Python generator or Importer;
+- a generic package manager or Python environment manager;
+- a replacement for VS Code's built-in Files Explorer;
+- a second filesystem or a mirror of Workspace contents.
 
-The extension may be developed by DSH or another coding agent after this design is approved. That is a development workflow only: the installed extension has **no DSH runtime dependency**, no DSH-specific API, configuration, session, authentication or file bridge.
-
-The extension has its own VS Code extension manifest, TypeScript source, activation, commands, tests, build, version and VSIX lifecycle. It can live in a monorepo or an Extension Pack, but its runtime and release boundaries remain independent.
+The extension may be developed by DSH or another coding agent after design approval. That is only a development workflow: the installed extension has **no DSH runtime dependency**, DSH-specific API, configuration, session, authentication or file bridge.
 
 ## 2. Confirmed product decisions
 
 | Decision | Accepted direction |
 |---|---|
-| VS Code entry | A separate Activity Bar View Container named **Package Explorer** |
-| Native Files | Keep the built-in Explorer / Files view intact and available |
-| Relationship between views | Two views over the same Workspace and physical files; no mirror or second file store |
-| Initial experience | Package Explorer is the product's primary entry and its contributed view is initially visible; do not steal focus on every startup |
-| File tree operations | Read-only in the first release: no arbitrary file create/delete/rename/move |
-| Editor | Open real files in the central native VS Code editor; normal editor save/edit remains available |
-| Library import | Both the Package Explorer title menu and a Skill Package context menu |
-| Language | TypeScript-authored extension source and tests; JavaScript in dist/ is generated build output only |
-| Formats | One Explorer; Python-native first for the new authoring workflow; YAML behavior is ported later through an internal adapter |
-| Development sequence | Runnable Demo → review UX/data model → port proven YAML Explorer behavior to TypeScript → add Python-native adapter and Schema-to-Python generation |
+| Package Explorer ownership | Independent TypeScript VS Code Extension; small read-only base UI |
+| VS Code entry | Its own Activity Bar View Container named **Package Explorer** |
+| Native Files | Keep the built-in Files Explorer intact; both views show the same Workspace files |
+| Read-only boundary | Package Explorer itself performs no filesystem or Dependency lifecycle mutations |
+| Editor | Opens real files in the central native VS Code editor; editor content remains normally editable/savable |
+| Dependencies | Display only through the neutral read-only Dependency view/provider contract |
+| Business import | Owned by a separate feature extension; Python-specific Importers live in **Skill Python** |
+| Python features | Python DSL support, Python Preview, Schema import and Procedure generation live in Skill Python |
+| Extension API | Versioned public API for package context, resource providers, dependency providers and navigation |
+| Menu integration | Other extensions contribute their own Commands and VS Code menu entries; Package Explorer does not own their business commands |
+| Installation | Package Explorer can be installed alone; Skill Python depends on it; SKILL Studio Pack groups both |
+| Source language | TypeScript for maintained extension source and tests; generated JavaScript in dist/ only |
+| Demo | Validate both independent installation and combined Extension Pack experience before formal landing |
 
-## 3. VS Code workbench integration
+## 3. Extension topology and installation
 
-### 3.1 Separate Activity Bar container
+The product is composed of two independently packaged Extensions and one optional installation bundle:
 
-Contribute a custom Activity Bar View Container, not a view under the built-in explorer container.
+    SKILL Studio Pack (VS Code Extension Pack; install grouping only)
+    ├── Package Explorer
+    │   └── read-only base UI + public API
+    └── Skill Python
+        ├── depends on Package Explorer
+        ├── Python DSL language features
+        ├── Python Preview and Procedure authoring
+        ├── Schema / OpenAPI Importers
+        └── initial Dependency Service implementation
 
-Proposed extension manifest shape:
+### 3.1 Package Explorer
+
+- Own extension manifest, TypeScript source, tests, build, version and VSIX.
+- No hard dependency on Skill Python.
+- Can be installed and used alone in read-only mode.
+- Provides Skills and Dependency navigation, package context and read-only metadata.
+- Does not contain Python grammar, Schema parsing, Importer logic or Dependency write operations.
+
+### 3.2 Skill Python
+
+- A separate VS Code Extension with its own manifest, source, tests, build, version and VSIX.
+- Declares Package Explorer as an extension dependency so its public API and view are present when Skill Python is installed.
+- Implements Python-native authoring and language-specific business operations.
+- Registers its Dependency/resource providers with Package Explorer and contributes its own commands/menu items through normal VS Code contribution points.
+- Owns the first implementation of the Dependency Service because the first concrete Importer and generated artifacts are Python-oriented. The Dependency Service contract itself remains language-neutral and must not encode Python-only assumptions.
+
+### 3.3 SKILL Studio Pack
+
+- A VS Code Extension Pack listing Package Explorer and Skill Python.
+- It is only an installation convenience; it does not contain runtime code or become a third service layer.
+- Installing Package Explorer alone gives read-only browsing.
+- Installing Skill Python brings in Package Explorer through the extension dependency.
+- Installing SKILL Studio Pack installs the complete first Python authoring experience.
+
+Future YAML or other language extensions may contribute their own language/import features through the same public API. Do not create a second Package Explorer. Extract Dependency Service into a separate shared extension only if multiple independent language extensions genuinely need a common implementation; do not create that extra extension pre-emptively.
+
+## 4. VS Code workbench integration
+
+### 4.1 Separate Activity Bar container
+
+Contribute a custom Activity Bar View Container, not a view under the built-in Explorer container.
+
+Proposed manifest shape:
 
     {
       "contributes": {
@@ -60,319 +102,305 @@ Proposed extension manifest shape:
               "id": "skillStudio.packageExplorer.skills",
               "name": "Skills",
               "visibility": "visible"
+            },
+            {
+              "id": "skillStudio.packageExplorer.dependencies",
+              "name": "Dependencies",
+              "visibility": "visible"
             }
           ]
         }
       }
     }
 
-This is an API-shape example, not an implementation commitment to the exact final IDs.
+This is an API-shape example, not a final commitment to exact extension IDs.
 
-- The Package Explorer icon appears as a distinct Activity Bar item.
-- Selecting it opens the Package Explorer view in the Primary Sidebar.
+- Package Explorer has a distinct Activity Bar item.
 - The built-in Explorer icon continues to open the normal Files, Outline and Timeline views.
-- Users may switch between the two Activity Bar entries at any time.
-- VS Code allows contributed containers/views to be moved by the user to other supported workbench locations. The extension must respect the user's saved layout.
-- visibility: "visible" establishes the initial visibility of the contributed view for a first-time workspace; it does not guarantee that the custom container becomes the active sidebar. The Activity Bar item is the default product entry. If first-run auto-open is later desired, it must be a one-time onboarding action and must never override a user's saved layout or steal focus on every startup. VS Code persists later user choices.
-- Do not add a Webview or custom editor for the tree. Use the VS Code Tree View API and a TypeScript TreeDataProvider.
+- The Activity Bar item is the Package Explorer entry; the extension must not force focus on every startup or override a user's saved layout.
+- Users can move the contributed views/container using native VS Code workbench controls.
+- Use VS Code Tree View APIs and TypeScript TreeDataProviders; do not create a custom Webview tree.
 
 Official references:
-- [VS Code Tree View API — View Containers](https://code.visualstudio.com/api/extension-guides/tree-view)
+- [VS Code Tree View API](https://code.visualstudio.com/api/extension-guides/tree-view)
 - [VS Code Activity Bar UX Guidelines](https://code.visualstudio.com/api/ux-guidelines/activity-bar)
 - [VS Code Views UX Guidelines](https://code.visualstudio.com/api/ux-guidelines/views)
 - [VS Code contribution points](https://code.visualstudio.com/api/references/contribution-points)
 
-### 3.2 Cooperation with native Files Explorer
+### 4.2 Cooperation with native Files Explorer
 
 Package Explorer and Files Explorer are two projections of the **same Workspace files**.
 
 | Package Explorer | Native Files Explorer |
 |---|---|
-| Understands Skill Package identity and resource roles | Shows actual folders and files |
-| Groups files into Skills / Schemas / Scripts / References / Tests | Preserves the physical directory tree |
-| Offers package-level actions such as Import Schema and Generate Procedure | Offers the standard filesystem actions provided by VS Code |
-| Shows source/dependency/build relationships only when their metadata exists | Does not interpret those relationships |
-| Opens the selected real file in the native editor | Opens the selected real file in the native editor |
+| Shows Skills and registered Dependency/resource metadata | Shows the physical directory tree |
+| Groups real package resources by semantic role | Preserves physical folder structure |
+| Opens real files in the central editor | Provides native file-system commands |
+| Shows registered read-only Dependency snapshots | Does not need to interpret Skill dependency semantics |
+| Offers Reveal in Files / Copy Relative Path | Offers standard filesystem actions |
 
 Rules:
 - Never create a shadow copy, virtual duplicate tree or separate source of truth.
-- A Package Explorer item resolves to a real URI under the selected Workspace.
-- Opening a file uses the normal central editor (for example, vscode.open); do not create a custom editor or force a second editor column.
-- Provide **Reveal in Files Explorer** for a selected package/file where the URI can be resolved.
-- Changes made in the native editor are reflected in Package Explorer after the relevant file-system event or refresh.
-- The Package Explorer tree itself is read-only in v1. This does not make the underlying files read-only: users may edit and save file contents in the normal editor.
+- A file/resource item resolves to a real URI where one exists.
+- Open files with the normal VS Code editor; do not create a custom editor or force a second editor column.
+- Provide Reveal in Files Explorer for resources with a real Workspace URI.
+- Native editor changes are reflected after file-system events or refresh.
+- Package Explorer itself does not create, delete, rename, move, import or rewrite files.
+- Read-only describes Package Explorer's own tree and commands. It does not make files opened in the normal editor read-only.
 - No DSH Workspace Bridge, DSH Profile root or DSH Session identity is involved.
 
-### 3.3 Public IDE references
+## 5. Read-only information architecture
 
-The interaction pattern is not unique to VS Code:
-
-- **PyCharm / JetBrains Project tool window:** Project and Packages are alternative logical views of one project, with context actions and navigation. Reference: [Project tool window](https://www.jetbrains.com/help/idea/project-tool-window.html).
-- **VS Code:** custom Activity Bar containers and Tree Views are first-class extension points. Reference: [Tree View API](https://code.visualstudio.com/api/extension-guides/tree-view).
-- **Eclipse:** Project Explorer is a semantic workbench view over project resources. Reference: [Project Explorer](https://help.eclipse.org/latest/topic/org.eclipse.platform.doc.user/concepts/concepts-3.htm).
-
-Package Explorer follows the JetBrains-style separation of project view and physical file view, implemented using VS Code's native Activity Bar and Tree View APIs.
-
-## 4. Package Explorer information architecture
-
-The initial view contains one **Skills** tree. Future sections are added only when backed by real source data/services.
+The base view contains:
 
     Package Explorer
-    └── Skills
-        ├── establish-pdu-session-mas
-        │   ├── SKILL.md
-        │   ├── Schemas
-        │   │   └── establishment-request.schema.yaml
-        │   ├── References
-        │   │   ├── owner-mas-1.6.0-binding.md
-        │   │   └── source-semantic-mapping.md
-        │   ├── Scripts
-        │   │   └── procedure.py
-        │   └── Tests
-        └── another-skill
-            └── ...
+    ├── Skills
+    │   └── <skill-name>
+    │       ├── SKILL.md
+    │       ├── schemas/              (Skill-owned files, if present)
+    │       ├── references/
+    │       ├── scripts/
+    │       │   └── procedure.py      (if present)
+    │       ├── tests/
+    │       └── Other
+    └── Dependencies
+        └── <dependency-alias>
+            └── <locked-snapshot>
+                ├── Source
+                └── Generated Resources (if a provider exposes them)
 
-The tree is a semantic grouping, not a second filesystem schema:
-- Group only files that actually exist.
-- Missing optional folders are not created just to fill out the tree.
-- Unknown files remain visible under **Other**.
-- An incomplete package remains visible with diagnostics; do not hide it.
-- The package root and discovery roots are explicit workspace configuration / project metadata. Do not recursively scan the entire Workspace looking for arbitrary SKILL.md files.
-- The sample path examples/skills/<name> in ca-runtime-next is a repository fixture location, not automatically the universal root for every user's Workspace. The Demo must allow the Skill root to be selected/configured. The eventual default root belongs to the central Skill Package contract.
+Rules:
+- Show only resources that exist or are supplied by a registered provider.
+- Do not create empty folders to fill the tree.
+- Keep incomplete packages visible and show diagnostics rather than hiding them.
+- The Skill root is explicitly configurable in the Demo. Do not recursively scan the entire Workspace or assume DSH's `.agents/skills` root.
+- The Dependencies view is a read-only projection. When no DependencyProvider is installed, Package Explorer may show that no provider is registered; it must not invent a dependency inventory or parse language-specific lock formats itself.
+- Dependency snapshot paths and metadata come from the registered provider / existing Dependency contract, not hard-coded guesses in Package Explorer.
 
-Potential future logical sections:
-- **Dependencies** — read-only projection of an authoritative dependency snapshot/service. Do not invent version, lock or resolver state.
-- **Build Artifacts** — read-only projection of actual Compiler/Runtime BuildResult data. Do not synthesize artifacts from local files or claim execution readiness.
+### 5.1 Read-only commands
 
-## 5. Read-only tree and commands
+Package Explorer itself contributes only navigation and inspection commands:
 
-### 5.1 Meaning of read-only
-
-The first release does not expose generic per-file or per-folder mutations from Package Explorer:
-- no New File / New Folder;
-- no Delete;
-- no Rename;
-- no Move / drag-and-drop reparenting.
-
-This is deliberate. Package structure has semantic meaning, and arbitrary tree mutations could silently break Skill discovery, relative Schema references or Procedure structure.
-
-Read-only applies to the resource tree, **not** to editor content. Users can open and edit source files in the native VS Code editor and save them normally.
-
-Package-level commands may create or update a complete, validated resource set as one domain operation:
-- New Skill from Template;
-- Import from Library;
-- Import Schema;
-- Generate / Regenerate Procedure candidate;
-- Refresh / Validate.
-
-These operations must preview their destination and conflicts, stage changes, and avoid partial writes. They do not expose arbitrary file CRUD.
-
-### 5.2 Package Explorer title menu
-
-The title menu is available without requiring a particular file selection:
-
-1. **New Skill from Template** — creates a complete minimal Skill scaffold at the configured Skill root.
-2. **Import from Library** — opens the Library picker; if no Skill is selected, asks for the target Skill.
-3. **Import Schema** — enabled when a target Skill is selected; otherwise asks the user to choose one.
-4. **Refresh** — refreshes package discovery and file metadata.
-5. **Configure Skill Roots** — selects or updates explicit Skill discovery roots for this Workspace.
-
-### 5.3 Skill Package context menu
-
-Right-clicking a Skill Package root offers:
-
-1. Open SKILL.md.
-2. Import from Library.
-3. Import Schema.
-4. Generate / Regenerate Procedure.
-5. Validate Package.
-6. Reveal Package in Files Explorer.
-7. Copy Package Path.
-
-The Library action targets the selected Skill directly and skips the target-selection step.
-
-### 5.4 File and folder context menus
-
-For a file:
-- Open;
+- Open Resource;
+- Reveal in Files Explorer;
 - Copy Relative Path;
-- Reveal in Files Explorer.
+- Refresh View (re-read only; no dependency refresh or network operation);
+- Inspect Package Metadata;
+- Inspect Dependency Snapshot Metadata (when a provider is registered).
 
-For a logical folder:
-- Reveal corresponding physical folder in Files Explorer;
-- Copy Relative Path.
+No New Skill, Import, Update, Remove, Generate, Validate, Build or arbitrary file CRUD command is owned by Package Explorer.
 
-No per-file Create/Delete/Rename/Move actions are shown in v1.
+## 6. Public extension API and contribution model
 
-## 6. Library model and import
+Package Explorer exposes a versioned public API from its VS Code Extension activation exports. Other Extensions discover the installed Package Explorer extension, activate it, check the API version, and use the returned API. The exact extension identifier is to be finalized with repository/package naming.
 
-### 6.1 Library is a reusable source catalogue
+Proposed API surface:
 
-Library is not the same thing as the lib/ directory inside a Skill, and it is not automatically a remote registry.
+    export interface PackageExplorerApiV1 {
+      readonly apiVersion: 1;
 
-The Demo may read from explicitly configured local Library roots. The model should be able to represent reusable assets such as:
-- Schema bundles and OpenAPI source packages;
-- published Capability / Callable contract packages;
-- References and domain knowledge documents;
-- Skill templates and examples.
+      getActivePackage(): SkillPackageContext | undefined;
 
-A Library item has a source identity, source path/URI, content digest when available, and resource kind. The importer must preserve provenance. It must not treat a copied Capability contract as a Runtime grant or trust decision.
+      readonly onDidChangeActivePackage:
+        vscode.Event<SkillPackageContext | undefined>;
 
-### 6.2 Two entry points, one import workflow
+      registerResourceProvider(
+        provider: PackageResourceProvider
+      ): vscode.Disposable;
 
-Both entry points invoke the same importer:
-- Package Explorer title menu → **Import from Library** → choose target Skill.
-- Skill Package context menu → **Import from Library** → target is preselected.
+      registerDependencyProvider(
+        provider: DependencyProvider
+      ): vscode.Disposable;
 
-The workflow:
-1. Select one or more Library resources.
-2. Inspect kind, source, version/digest and included files.
-3. Select target location within the Skill (for example schemas/ or references/); allowed destinations are resource-kind-specific.
-4. Preview the complete file list, relative references and conflicts.
-5. Choose an explicit conflict action: cancel, skip identical content, or replace the complete selected resource set after confirmation. No silent overwrite.
-6. Stage and validate the complete import before publishing it to the Workspace.
-7. Refresh Package Explorer and retain source/provenance metadata where the upstream resource format supports it.
+      revealResource(uri: vscode.Uri): Promise<void>;
+    }
 
-The importer never executes Python, installs Python dependencies, runs tests or calls a Runtime.
+The public context and provider contracts are read-only:
 
-### 6.3 Dependency boundary
+- `SkillPackageContext`: canonical package URI, package name, configured root, and detected/declared format when known.
+- `PackageResourceProvider`: supplies additional logical/read-only resource nodes for a selected package. It cannot ask Package Explorer to write files.
+- `DependencyProvider`: supplies dependency declarations, locked snapshot metadata, source/digest/status and read-only resource URIs. It cannot mutate the lock or snapshots through Package Explorer.
+- `onDidChangeActivePackage`: informs a feature Extension when the selected package changes.
+- `revealResource`: navigates to an already existing resource; it does not create it.
 
-A copied Schema/reference is an in-package resource. It is not automatically an external dependency.
+### 6.1 Commands and context menus
 
-A formal external Dependency Package / Snapshot remains owned by its publisher and authoritative dependency service. Package Explorer may display its identity and status, but it does not:
-- create a parallel lock format;
-- resolve arbitrary dependencies;
-- modify immutable published package bytes;
-- turn a source snapshot into a Capability Grant or Runtime Admission.
+Use native VS Code Extension Contribution Points for feature actions:
 
-## 7. Schema import and Python generation
+- Feature extensions contribute their own Commands.
+- Feature extensions contribute entries to `menus.view/title` and `menus.view/item/context`.
+- Package Explorer exposes stable View IDs and stable TreeItem `contextValue` values such as `skillPackage`, `dependency`, `dependencySnapshot` and `packageResource`.
+- Feature commands obtain the selected package through the public API.
+- A feature Extension may dispose its providers on deactivation; its menu contributions disappear when the Extension is disabled/uninstalled.
 
-### 7.1 Import supported source formats
+Do not create a second custom menu registry just to duplicate VS Code's native menu contribution system. The public API is for read-only context/data/navigation; business actions remain owned and contributed by the feature Extension.
 
-Demo scope:
-- OpenAPI 3.x YAML/JSON;
-- JSON Schema YAML/JSON;
-- relative/local $ref closure.
+### 6.2 API compatibility
 
-Import must:
-- preserve original source files and relative reference structure under the Skill's schemas/ directory;
-- inspect OpenAPI operations, operationId, request/response schemas and reusable components;
-- preview the selected source, closure, target paths and file conflicts;
-- reject unresolved, unsupported, ambiguous or path-escaping references;
-- avoid network fetching of remote references in the first Demo;
-- stage all changes and publish them atomically at the package-operation level; no partial import on failure.
+- Version the API explicitly.
+- Additive optional fields are preferred within a major API version.
+- Breaking changes require a new API version and a migration window.
+- Package Explorer must remain functional when no feature provider is installed or when a provider fails; show a clear diagnostic and keep base browsing available.
+- Provider output is data, not trusted executable instructions.
+- Providers must not mutate the package tree's underlying files through this API.
 
-Schema parsing is not Capability discovery. An OpenAPI operation is not automatically a canonical Capability or Callable.
+## 7. Dependency model and ownership
 
-### 7.2 Three independent inputs to generation
+Package Explorer displays Dependencies but does not manage them.
 
-The generator must keep three sources distinct:
+The Dependency model should reuse the previously established Skill Studio concepts rather than invent a new Package Manager:
+- dependency declarations and the project lock are authoritative project configuration;
+- each installed dependency is represented by an immutable, content-addressed / digest-verified snapshot;
+- snapshots live under the established `.skill-studio/dependencies/` storage area;
+- rebuildable extension caches remain separate from immutable snapshots;
+- dependency identity, version/revision, source and digest are visible for inspection;
+- a missing, mismatched or corrupt locked snapshot is an error; never silently substitute the latest remote version;
+- Refresh does not silently update the project lock;
+- changing the locked version/snapshot requires an explicit Update Lock operation;
+- Remove is a Dependency Service operation that updates declarations/lock and only reclaims snapshots when no longer referenced. It is not direct folder deletion by the user.
 
-| Input | What it establishes | What it cannot establish alone |
+Do not invent a new lock filename, manifest schema or snapshot layout in this design. Recover and port the exact legacy Skill Studio contract and its tests before implementation. Do not automatically convert the retired CA-SL `skillc.lock/v0.1` format into the trusted immutable Dependency snapshot model.
+
+### 7.1 Ownership split
+
+| Responsibility | Package Explorer | Skill Python |
 |---|---|---|
-| OpenAPI / JSON Schema | Request/response fields, types, required values, operation structure and references | Business ordering, authorization, Runtime Capability identity or success |
-| Authoritative Capability / Callable / Predicate catalog | Canonical IDs, argument names/types, effects, outputs and guarantees | The business workflow that should be composed |
-| SKILL.md and References | Business intent, applicability, workflow order, branches, completion and failure/UNKNOWN policy | A missing or unpublished callable contract |
+| Show dependency tree and metadata | Yes, read-only | Supplies provider data |
+| Inspect dependency snapshot | Generic read-only view | Supplies domain-specific details/actions |
+| Add/import dependency | No | Yes |
+| Parse OpenAPI / JSON Schema | No | Yes, via Importer |
+| Create immutable snapshot | No | Initial Dependency Service implementation |
+| Refresh exact locked snapshot | No | Yes; lock unchanged |
+| Update project lock | No | Explicit Update Lock command |
+| Remove dependency | No | Dependency Service operation |
+| Digest / integrity validation | Display status | Service verifies |
+| Generate Python consumption resources | No | Yes |
 
-No Capability ID, callable, argument mapping or business transition may be invented from a Schema name or HTTP operation alone.
+The Dependency Service API and snapshot contract remain language-neutral. Skill Python hosts the first implementation because the first Importer/generation workflow is Python-oriented. If a separate YAML feature later needs the same service, reuse/extract the service behind the same contract; do not move those operations into Package Explorer.
 
-### 7.3 Target authoring syntax
+## 8. Skill Python Extension responsibilities
 
-The current normative candidate is [ca-runtime-next PR #16](https://github.com/odango-chan/ca-runtime-next/pull/16), not the earlier implementation syntax in PR #15.
+Skill Python is the first feature Extension built on Package Explorer. It owns all Python-specific and Schema-import business logic.
 
-The generator should target the PR #16 candidate surface, subject to its acceptance:
-- top-level @node functions;
-- unique entry inferred by validated control-flow analysis (no @node(entry=True));
-- ctx.input under the canonical request Schema;
-- result = ctx.use(C.CAPABILITY, ...) with AST assignment capture (no explicit bind=);
-- canonical ctx.precondition(P.PREDICATE, ...) / ctx.postcondition(P.PREDICATE, ...);
-- ordinary Python if / elif / else;
-- immediate ctx.next(node_name);
-- terminal ctx.succeed(), ctx.fail(reason), ctx.unknown(reason), ctx.stop();
-- cross-Node references such as create_context.context.session_keys;
-- the restricted AST grammar and dominance rules in PR #16, including immediate control-transfer semantics and a proven successful-call path before reading output fields.
+### 8.1 Python DSL language support
 
-The v0.1 candidate does not expose @procedure, @check, explicit bind=, a separate Graph DSL, goto(), author-written return, handwritten Evidence maps or dynamic Node registration. Constructs such as try/finally, except, with and async are outside the accepted candidate grammar and must not be generated.
+- Reuse VS Code's normal Python language mode and highlighting.
+- Add Skill DSL semantic highlighting for constructs such as `@node`, `ctx.input`, `ctx.use`, `ctx.next`, `ctx.precondition`, `ctx.postcondition`, terminal outcomes, canonical Capability/Predicate references and cross-Node data references.
+- Add completion, Hover, definition navigation and diagnostics only where backed by the accepted ca-runtime-next authoring contract and authoritative catalogs.
+- Do not implement a second generic Python grammar.
+- Use semantic tokens / language providers first; adopt a dedicated Language Server only when implementation complexity justifies it.
 
-Do not generate PR #15 prototype-only @node(entry=True), explicit bind= or node_name.bind_name.field syntax as if it were the v0.1 contract.
+### 8.2 Skill → Python Preview
 
-### 7.4 Fixed Procedure path: proposed and evidence-based
+- Provide a **Preview as Python** command for the selected Skill.
+- Generate a read-only virtual Python document using VS Code's virtual document/content provider APIs.
+- Give the document Python language identity so native Python highlighting is reused.
+- Do not write this preview into the Skill Package or Dependency snapshot.
+- Clearly label it as a generated view, not executable source and not the persisted Procedure.
+- Refresh/regenerate the virtual document when its source Skill or relevant dependencies change.
+- Keep preview output read-only; user edits must go to the actual Skill source or Procedure.
 
-There is a real prior package example in [ca-runtime-next PR #9](https://github.com/odango-chan/ca-runtime-next/pull/9):
-examples/skills/establish-pdu-session-mas/scripts/procedure.py.
+### 8.3 Schema / OpenAPI Importer
 
-That example also contains SKILL.md, schemas/, references/, scripts/contract.py, scripts/when.py and tests. PR #9 was closed without merge and uses an earlier @procedure / @check authoring API. It is evidence for a useful package path, **not** the current v0.1 authoring contract.
+- Provide an **Add Dependency from Library** / **Import Schema** action from both the Package Explorer title menu and Skill Package context menu.
+- These menu items are contributed by Skill Python; Package Explorer-only installation remains strictly read-only and shows no import action.
+- Both menu entries invoke the same Skill Python importer and Dependency Service.
+- Support OpenAPI 3.x YAML/JSON and JSON Schema YAML/JSON in the Demo.
+- Preserve original source bytes/paths and the complete supported local `$ref` closure in the immutable Dependency snapshot.
+- Reject unresolved, unsupported, ambiguous, remote (in the first Demo), path-escaping or cyclic references that the importer cannot safely resolve.
+- Do not copy imported external schemas into the Skill's own `schemas/` directory. Skill-authored schemas remain distinct from external Dependency resources.
 
-For the Package Explorer Demo, use **scripts/procedure.py as the proposed fixed deterministic Procedure path**. Do not scan arbitrary Python files or guess a root-level procedure.py. Record this path for acceptance in the central Skill/Runtime package contract before calling it frozen. Do not require scripts/contract.py, scripts/when.py or procedure.pyi for the new v0.1 package: PR #16 does not define those files, and PR #15 explicitly does not generate .pyi.
+### 8.4 Generated Python dependency resources
 
-### 7.5 Generation behavior
+- The Importer may generate Python consumption resources from a locked Schema Dependency.
+- Generated resources are stored under that immutable snapshot's `generated/python/` area and are read-only, tied to the exact source digest and generator version.
+- The exact generated filenames and whether a given Schema produces runtime modules, type stubs or only metadata are importer-specific; do not require `procedure.pyi` or invent a universal output set.
+- Generated resources are not user-authored Skill source and are not written into `scripts/`.
+- Re-generation creates a new snapshot or a new content-addressed generation result; it never edits an existing immutable snapshot in place.
 
-From Schema alone:
-- generate an operation/type inventory and typed authoring hints;
-- create a clearly marked Procedure candidate/template only if the user chooses the relevant operation(s);
-- leave unresolved Capability and Predicate bindings as visible TODO diagnostics;
-- do not fabricate executable calls or business branches.
+### 8.5 Procedure generation
 
-When authoritative contracts and business references are supplied:
-- map selected operations to canonical Capability/Callable IDs;
-- map parameters only where names/types/semantics are demonstrably compatible;
-- create candidate Nodes and data references;
-- preserve user-confirmed ordering and branches;
-- run the v0.1 static validation when an accepted validator is available.
+The deterministic Procedure is distinct from Python Preview and generated dependency resources.
 
-The generator must not claim a successful Runtime run. It must never execute generated Python during import or generation.
+- Proposed fixed user-authored Procedure path: `scripts/procedure.py`.
+- The path has a historical precedent in [ca-runtime-next PR #9](https://github.com/odango-chan/ca-runtime-next/pull/9), which is closed without merge and uses an earlier `@procedure` / `@check` API. It is a Demo path candidate, not a frozen v0.1 package contract.
+- Generate from three independent inputs: Schema, authoritative Capability/Callable/Predicate catalog, and SKILL.md/References business semantics.
+- Schema alone cannot determine a business workflow or canonical Capability identity. Unresolved bindings remain explicit TODO diagnostics; never fabricate calls, arguments, guarantees or business branches.
+- Target the current Draft authoring candidate in [ca-runtime-next PR #16](https://github.com/odango-chan/ca-runtime-next/pull/16), including top-level `@node`, inferred unique entry, AST assignment capture for `ctx.use()`, canonical Predicate references, ordinary Python branches, immediate `ctx.next()`, terminal outcomes and cross-Node references.
+- Do not mix PR #15 prototype-only `@node(entry=True)` / explicit `bind=` syntax with PR #16.
+- Show a diff/overwrite confirmation before writing the real `scripts/procedure.py`; never silently overwrite user edits.
+- Never execute generated Python automatically.
 
-## 8. Demo plan and acceptance
+## 9. Demo plan and acceptance
 
-### 8.1 Demo vertical slice
+### 9.1 Package Explorer base Demo
 
-1. A TypeScript-only, independently packaged VS Code Extension with a custom Activity Bar container.
-2. A read-only Skills TreeView that coexists with native Files Explorer.
-3. Explicit Skill-root selection/configuration and a small sample workspace fixture.
-4. New Skill from Template at package level.
-5. Library import available from both title menu and Skill context menu.
-6. OpenAPI / JSON Schema import with local-reference validation and safe staging.
-7. Schema-to-Python candidate generation at the proposed scripts/procedure.py path, using PR #16 syntax candidate.
-8. A MAS Create generation fixture based on the 16-Node / 15-call behavior sample.
+1. Independent TypeScript VS Code Extension and VSIX.
+2. Dedicated Activity Bar View Container with read-only Skills and Dependencies views.
+3. Coexistence with native Files Explorer over the same Workspace files.
+4. Read-only file/resource navigation, metadata inspection and Reveal in Files.
+5. Public API v1 with active package context, resource provider, dependency provider and navigation.
+6. Provider failure / missing feature extension does not break base browsing.
+7. No file writes, importer, Dependency mutation, Python generation or DSH dependency.
 
-### 8.2 Source fixtures and evidence
+### 9.2 Skill Python Demo
 
-- **Latest runtime implementation prototype:** [ca-runtime-next PR #15](https://github.com/odango-chan/ca-runtime-next/pull/15), branch feat/node-runtime-slice-20261209, head 11d94f3d12560a104a5e063bc50e547bddac30f5. Its tests/test_mas_create_node_flow.py contains the 16-Node MAS Create / 15 Capability-call Fake Host fixture. It is a test fixture, not a standalone Skill Package and not real Owner/Provider E2E evidence.
-- **Current authoring design candidate:** [ca-runtime-next PR #16](https://github.com/odango-chan/ca-runtime-next/pull/16), documentation-only Draft. It deliberately differs from PR #15's implementation syntax.
-- **Historical package layout precedent:** [ca-runtime-next PR #9](https://github.com/odango-chan/ca-runtime-next/pull/9), closed without merge. Its scripts/procedure.py location is adopted as the Demo's proposed path, pending central contract acceptance.
-- **YAML source of truth:** [ca-skills PR #105](https://github.com/odango-chan/ca-skills/pull/105), an active CA-SL 1.6.0 YAML-only migration. It uses assurance/procedure.yaml and explicitly does not contain a Python Procedure.
+1. Independent TypeScript VS Code Extension declaring Package Explorer as an extension dependency.
+2. Register a DependencyProvider and contribute a Python-specific resource view.
+3. Contribute Add Dependency / Import Schema actions to Package Explorer title and Skill context menus.
+4. Import OpenAPI / JSON Schema into an immutable Dependency snapshot, preserving supported local references.
+5. Show source and generated Python consumption resources as read-only Dependency content.
+6. Provide Preview as Python as a read-only virtual document with Python highlighting.
+7. Generate a reviewable `scripts/procedure.py` candidate using the PR #16 grammar candidate and MAS Create fixture.
+8. No automatic Python execution, fabricated Capability mapping or claimed live Owner/Provider E2E.
 
-### 8.3 Acceptance criteria
+### 9.3 Extension Pack Demo
 
-- TypeScript source and tests; typecheck, lint and unit tests pass.
-- Independent VSIX can be installed in Windows VS Code Desktop.
-- Package Explorer has its own Activity Bar icon/container; native Files remains available and independently usable.
-- The Package Explorer TreeView is read-only; native editor edits and saves still work.
-- Package/file rows open in the central editor; Reveal in Files resolves the same physical URI.
-- Title menu and Skill context menu both open the same Library importer.
-- Library import and Schema import preview targets/conflicts and never leave partial output.
-- OpenAPI/JSON Schema import preserves local references and rejects unsafe/unresolved paths.
-- Generated procedure.py follows the PR #16 candidate grammar, with explicit unresolved binding diagnostics.
-- MAS fixture checks Node order, Capability identities, argument mapping, branch/transfer behavior and cross-Node dataflow. The fixture is not represented as a live Owner/Provider test.
-- No generated Python is executed automatically.
-- No DSH dependency, Core bridge, remote session, package manager, dependency resolver, invented lock, fake BuildResult or Runtime readiness claim.
+- Install Package Explorer alone and verify it remains read-only and useful.
+- Install Skill Python and verify Package Explorer is installed as its declared dependency.
+- Install SKILL Studio Pack and verify both Extensions appear as separate installed Extensions.
+- Disable/uninstall Skill Python and verify Package Explorer returns to the standalone read-only experience without errors.
 
-## 9. Formal product landing after Demo
+### 9.4 Source fixtures and evidence
 
-After the Demo is reviewed and its UX/data model are accepted:
+- [ca-runtime-next PR #15](https://github.com/odango-chan/ca-runtime-next/pull/15): implementation prototype and 16-Node / 15-call MAS Create Fake Host fixture. It is not a standalone Skill Package or real Owner/Provider E2E.
+- [ca-runtime-next PR #16](https://github.com/odango-chan/ca-runtime-next/pull/16): current Draft authoring design candidate; differs from PR #15 prototype syntax.
+- [ca-runtime-next PR #9](https://github.com/odango-chan/ca-runtime-next/pull/9): closed, unmerged historical package layout precedent for `scripts/procedure.py`.
+- [ca-skills PR #105](https://github.com/odango-chan/ca-skills/pull/105): active CA-SL 1.6.0 YAML-only package source; not the Python package source.
 
-1. Port the proven old YAML Package Explorer behavior into the new TypeScript extension: package inventory/grouping, dependency projection, Build Artifact projection, navigation and tests. Port behavior and tests, not old JavaScript source or obsolete CA-SL lock/compiler semantics.
-2. Add the Python-native package adapter and Schema-to-Python authoring workflow based on the accepted ca-runtime-next contract.
-3. Keep one Package Explorer and one workspace source of truth. YAML and Python may have internal format adapters; do not create two Explorers or silently convert between formats.
+### 9.5 Acceptance criteria
 
-## 10. Explicit non-goals
+- Package Explorer installs and works alone with read-only behavior.
+- Native Files remains available; both views resolve the same real Workspace files.
+- No write/import/generate/update/remove operation is implemented in Package Explorer.
+- Skill Python can register providers and contribute its own menus without modifying Package Explorer source.
+- Package Explorer remains functional when Skill Python is disabled or absent.
+- Dependency snapshots are immutable and digest-verified; lock changes are explicit.
+- Python Preview is virtual/read-only and does not create a package file.
+- Schema source and generated Python consumption resources remain inside the immutable Dependency snapshot; no copying into Skill-owned `schemas/`.
+- Procedure generation targets the proposed `scripts/procedure.py` and requires explicit confirmation before replacing existing content.
+- All maintained extension source and tests are TypeScript.
+- No DSH dependency, generic Python package manager, fabricated lock, automatic Python execution or fake Runtime readiness claim.
+
+## 10. Formal product landing after Demo
+
+1. Port the proven old Package Explorer read-only resource/dependency views and navigation behavior to the new TypeScript base Extension.
+2. Recover the old Skill Studio Dependency Service contract and tests before implementing it. Preserve declarations + lock, immutable snapshots under `.skill-studio/dependencies/`, digest verification, separate rebuildable cache, explicit Update Lock, and fail-closed behavior for missing/corrupt locked snapshots.
+3. Implement the first Dependency Service and Schema Importer in Skill Python, behind language-neutral contracts.
+4. Add Python DSL semantic language support, virtual Python Preview and Procedure generation in Skill Python.
+5. Publish SKILL Studio Pack as an installation convenience.
+6. Keep Package Explorer read-only and independent. Future YAML support may be another Extension using the same API; do not create a second Explorer.
+
+## 11. Explicit non-goals
 
 - DSH Client Plugin, DSH Core, DSH Session/Profile, DSH Workspace Bridge or DSH-specific configuration.
-- Replacing or hiding native Files Explorer.
-- Arbitrary per-file/folder CRUD in the Package Explorer tree for v1.
-- Generic Python package/environment management (pip/uv).
-- Remote registry / Marketplace / generic dependency resolver.
-- Invented Capability or Predicate identities, business workflow or runtime evidence.
-- Automatically executing generated Python.
+- Business-specific Importers or Dependency mutations inside Package Explorer.
+- Arbitrary file/folder CRUD in Package Explorer.
+- Python environment/package management such as pip/uv.
+- A new generic remote registry or resolver without separate design approval.
+- Invented Dependency storage paths, lock schema or automatic conversion from retired `skillc.lock/v0.1`.
+- Automatic execution of generated Python.
 - Treating PR #15 prototype syntax as the PR #16 authoring contract.
 - Treating the closed PR #9 package example as a frozen v0.1 package contract.
+- Separate YAML and Python Package Explorer views.
+
