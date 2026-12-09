@@ -78,7 +78,7 @@ final6 在隔离 profile 首次启动时，DSH 的“Select Workspace Directory�
 | `npm run test:windows` | **6/6** 真实 Windows 进程树测试 | `windows-process-tests.txt` |
 | `npm run test:unit` | `run.cjs 14/14` + `appearance.cjs 107/107` + `tool-evidence.cjs 10/10` = **3/3 suites** | `unit-tests.txt` |
 | `npm run build` / `npm run check` | PASS（theme artifacts up to date；manifest checks passed） | 见 CI / 本轮命令输出 |
-| GitHub Actions run `48237829066`（commit `bac5d49`） | **verify PASS**（Ubuntu：build+check+unit+web+desktop+VSIX） / **windows-process PASS**（真实 Windows 进程树） | https://github.com/odango-chan/dsh-skill-studio/actions/runs/48237829066 |
+| GitHub Actions run `48240982285`（commit `1b65718`） | **verify PASS**（Ubuntu：build+check+unit+web+desktop+VSIX） / **windows-process PASS**（真实 Windows 进程树） | https://github.com/odango-chan/dsh-skill-studio/actions/runs/48240982285 |
 
 Windows 测试不是 mock PID：
 
