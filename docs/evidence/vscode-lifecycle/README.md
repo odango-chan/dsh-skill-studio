@@ -100,7 +100,7 @@ Windows 测试不是 mock PID：
 | `rerun-stopRestored.json` | 主动 Stop + 重开（final4），2/2 |
 | `final7-killRestart.json` | final7：服务死亡 → 新实例，1/1 |
 | `final7-stopRestored.json` | final7：Stop → 清理 → 重开，2/2 |
-| `final7-11-restarted.png` / `final7-15-stop-and-restart.png` | final7 对应 GUI 截图 |
+| `final7-11-restarted.png` | final7 `killRestart` 后的 GUI 截图（Stop 步骤的信证据是 `final7-stopRestored.json` 与日志；截图与重启图相同，已删除重复文件） |
 | `SKILL-Studio-final7-killstop.log` | final7 kill/stop 步骤所在的 Extension Host 日志 |
 | `final7-root-check.json` | final7：wrapper 消失 + Restart Extension Host，同一实例/PID，restored/adopted 事件 |
 | `process-tree-after-lifecycle.json` | 修复后真实 wrapper→service 树、listener owner |
