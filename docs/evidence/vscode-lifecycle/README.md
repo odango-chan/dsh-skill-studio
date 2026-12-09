@@ -2,7 +2,7 @@
 
 采集日期：2026-12-09
 环境：Windows 11 x64；VS Code Desktop `1.149.0`（commit `fd90a6deb0`）；DSH Desktop `0.2.2-rc.5`；Node `24.18.0` / DSH 内置 Node `24.21.0`；不使用 WSL。
-扩展：`odango-chan.skill-studio 0.4.0`。完整 Session/wrapper 生命周期证据来自 `skill-studio-0.4.0-lifecycle-final4.vsix`（独立代码复核前的候选构建）；复核修复后的最终构建 `skill-studio-0.4.0-lifecycle-final5.vsix` 重新跑了身份恢复与全部自动化测试（`final5-root-check.json`、`unit-tests.txt`、`windows-process-tests.txt`）。两个构建共享同一生命周期实现；final5 的差异只在复核后新增的 fail-closed 分支（token 传输失败/明确拒绝、外部 listener、adoption 串行化）。
+扩展：`odango-chan.skill-studio 0.4.0`。完整 Session/wrapper 生命周期证据来自 `skill-studio-0.4.0-lifecycle-final4.vsix`（独立复核前的候选构建）；两轮复核修复后的最终构建 `skill-studio-0.4.0-lifecycle-final6.vsix` 重新跑了身份恢复、dead-service 恢复、Stop 清理与全部自动化测试（`final6-root-check.json`、`unit-tests.txt`、`windows-process-tests.txt`）。final4 与 final6 共享同一生命周期实现；final6 增加的是复核后修正的 fail-closed 分支（token 传输失败/明确拒绝、dead service、foreign authority、adoption 串行化）。
 驱动：[`vscode-extension/test/gui/acceptance.cjs`](../../../vscode-extension/test/gui/acceptance.cjs) 的 `chatOpen` / `agent` / `restartLifecycle` / `reloadHost` / `stopRestored` 步骤；所有命令通过真实 Command Palette 执行。
 
 ## 1. 根因（真实进程树）
@@ -59,24 +59,26 @@ Extension Host (node)
 
 `rerun-agent.json`：`BLUE_42`，`completed=true`；`08-real-agent-reply.png`、`conversation.txt`。
 
-### 3.5 独立复核修复后的最终构建（final5）
+### 3.5 独立复核修复后的最终构建（final6）
 
-`final5-root-check.json` 是在 `skill-studio-0.4.0-lifecycle-final5.vsix` 上重新执行的真实 GUI 检查：
+`final6-root-check.json` 是在 `skill-studio-0.4.0-lifecycle-final6.vsix`（含第二轮复核的 B3/M1/M3 修复）上重新执行的真实 GUI 检查：
 
-- 记录/真实 listener：`instanceId=26625d1e8bd20829908d6b89`，service PID `35696`（`DeepSeek Harness.exe`），launcher PID `23900`（`cmd.exe`）；
+- 记录/真实 listener：`instanceId=cbec7a942c9e3cc632ae5710`，service PID `29468`（`DeepSeek Harness.exe`），launcher PID `31884`（`cmd.exe`）；
 - 只杀 wrapper：`wrapperGone=true`，`serviceAlive=true`；
-- 真实 `Developer: Restart Extension Host` 后：同一 `instanceId`、同一 service PID `35696`，`sameInstance=true`；
-- 新的 Extension Host 输出目录 `output_logging_20261209T133440` 与 `dshChat.instance.restored` / `activation-adopted` 同时存在，证明是真实重启而不是记录未变。
+- 真实 `Developer: Restart Extension Host` 后：同一 `instanceId`、同一 service PID `29468`、`state=running`，`sameInstance=true`；
+- 新的 Extension Host 输出目录 `output_logging_20261209T140254`，且该目录的日志同时包含 `dshChat.instance.restored`（reason `verified`）、`dshChat.instance.activation-adopted`、`dshChat.connect.ok`，证明是真实重启后的恢复，而不是记录未变；
+- final6 还重新通过了真实 GUI `killRestart`（服务死亡→新实例）与 `stopRestored`（Stop→清理→新实例）。
 
-final5 在隔离 profile 首次启动时，DSH 的“Select Workspace Directory”原生目录选择器返回 HTTP 502，导致无法在该全新 profile 上自动完成 DSH onboarding（与扩展无关）。因此完整 Session/对话连续性的 GUI 证据继续采用 final4 候选构建；final5 的 fail-closed 改动由 106 个 appearance 单测、14 个 transport 单测和 6 个 Windows 真实进程树测试覆盖。
+final6 在隔离 profile 首次启动时，DSH 的“Select Workspace Directory”原生目录选择器返回 HTTP 502，导致无法在该全新 profile 上自动完成 DSH onboarding（与扩展无关）。因此完整 Session/对话连续性的 GUI 证据继续采用 final4 候选构建；final6 的 fail-closed 改动（dead service→gone、foreign authority 清理、adoption 串行化、hostInfo 清理）由 107 个 appearance 单测、14 个 transport 单测、6 个 Windows 真实进程树测试以及上述 final6 GUI 检查覆盖。
 
 ## 4. 自动化测试
 
 | 命令 | 结果 | 文件 |
 |---|---|---|
 | `npm run test:windows` | **6/6** 真实 Windows 进程树测试 | `windows-process-tests.txt` |
-| `npm run test:unit` | `run.cjs 14/14` + `appearance.cjs 106/106` + `tool-evidence.cjs 10/10` = **3/3 suites** | `unit-tests.txt` |
+| `npm run test:unit` | `run.cjs 14/14` + `appearance.cjs 107/107` + `tool-evidence.cjs 10/10` = **3/3 suites** | `unit-tests.txt` |
 | `npm run build` / `npm run check` | PASS（theme artifacts up to date；manifest checks passed） | 见 CI / 本轮命令输出 |
+| GitHub Actions run `48237829066`（commit `bac5d49`） | **verify PASS**（Ubuntu：build+check+unit+web+desktop+VSIX） / **windows-process PASS**（真实 Windows 进程树） | https://github.com/odango-chan/dsh-skill-studio/actions/runs/48237829066 |
 
 Windows 测试不是 mock PID：
 
@@ -106,7 +108,15 @@ Windows 测试不是 mock PID：
 | `15-stop-and-restart.png` | 主动 Stop 后重开 |
 | `17-wrapper-gone-two-restarts.png` | wrapper 消失 + 两次 restart 后 |
 
-## 6. 已知边界
+## 6. 交付物
+
+- 最终 VSIX：`skill-studio-0.4.0-lifecycle-final6.vsix`（32 files，119.28 KB）
+- SHA-256：`D4317A1B47A4B702C3281998350CCD0C211C5B459E8B57F7D37853F934B16273`
+- 源 Commit：本轮 B3/M1/M3 修复提交（`feat/vscode-ui-round`，见 PR #18 head / Actions run）
+- 安装：`code --install-extension skill-studio-0.4.0-lifecycle-final5.vsix`
+- CI：Actions run `48237829066`（`verify` PASS / `windows-process` PASS）
+
+## 7. 已知边界
 
 - 本实现与验证以 Windows 为产品目标；reaper 与 CIM/TCP 探测是 Windows 专用，其他平台不会误判为可用（启动记录路径不同）。
 - 稳定 Session 依赖适配器 origin 稳定（`adapterPort` 记忆 + EADDRINUSE 重试）。如果端口被外部进程长期占用而回退到新端口，DSH 会在新 origin 下看不到旧 `localStorage` 指针；此时旧 Session 仍在磁盘，用户可在 DSH 侧栏选择，但不会自动选中。

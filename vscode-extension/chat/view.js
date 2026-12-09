@@ -1057,22 +1057,39 @@ class DshChatView {
       extensionVersion: this.version(),
       dshVersion: this.dshVersion,
     };
-    await this.storeLaunchUrl(instanceId, launched.url);
-    // Redeem the launch URL for the browser-session cookie. This is DSH's own
-    // local-client handshake, so no credential document is read on this path.
-    const hostInfo = await this.host.authenticateWithLaunchUrl(launched.url);
-    record.authority = hostInfo.authority;
-    record.port = hostInfo.port;
-    if (record.service) {
-      record.service.authority = hostInfo.authority;
-      record.service.port = hostInfo.port;
+    try {
+      await this.storeLaunchUrl(instanceId, launched.url);
+      // Redeem the launch URL for the browser-session cookie. This is DSH's own
+      // local-client handshake, so no credential document is read on this path.
+      const hostInfo = await this.host.authenticateWithLaunchUrl(launched.url);
+      record.authority = hostInfo.authority;
+      record.port = hostInfo.port;
+      if (record.service) {
+        record.service.authority = hostInfo.authority;
+        record.service.port = hostInfo.port;
+      }
+      this.registry.save(record);
+      this.record = record;
+      this.ownsHost = true;
+      this.startHeartbeat();
+      this.watchChildExit();
+      return hostInfo;
+    } catch (error) {
+      // A service that was spawned but whose token/record could not be persisted
+      // must not be left running without an identity. Stop the tree and drop the
+      // partial record before reporting the failure.
+      await this.launchedHost.stop().catch(() => {});
+      try {
+        this.registry.remove(instanceId);
+        await this.forgetLaunchUrl(instanceId);
+      } catch {
+        // best effort; the record is still safer than an unrecorded live host
+      }
+      this.record = null;
+      this.ownsHost = false;
+      this.instance = null;
+      throw error;
     }
-    this.registry.save(record);
-    this.record = record;
-    this.ownsHost = true;
-    this.startHeartbeat();
-    this.watchChildExit();
-    return hostInfo;
   }
 
   /**
@@ -1144,8 +1161,16 @@ class DshChatView {
     const launchUrl = await this.readLaunchUrl(chosen.instanceId);
     if (!launchUrl) {
       this.log("dshChat.instance.restore.no-secret", { instanceId: chosen.instanceId });
-      await this.stopRecord(restoreRecord, "no-launch-token");
-      return null;
+      const stop = await this.stopRecord(restoreRecord, "no-launch-token");
+      if (stop.cleaned) return null;
+      // The secret is gone and the live process could not be proven gone. Starting
+      // a fresh host here would duplicate a still-running instance.
+      const blocked = new Error(
+        `The managed DSH instance has no launch token and could not be stopped (${stop.reason}); ` +
+          "refusing to start a second instance.",
+      );
+      blocked.code = "INSTANCE_UNVERIFIED";
+      throw blocked;
     }
     const verified = await verifyInstance(restoreRecord, {
       probeProcess: probeWindowsProcess,
@@ -1179,8 +1204,16 @@ class DshChatView {
         // authenticate; killing it would delete the session this PR protects, and
         // cleaning its record would orphan it. Fail closed instead.
         const authority = await inspectAuthority(restoreRecord, { probeListener: probeWindowsListener });
-        if (authority.status === "none") {
-          await this.stopRecord(restoreRecord, verified.reason);
+        if (authority.status === "none" || authority.status === "foreign") {
+          // The recorded service is provably gone. A foreign listener on the old
+          // port is unrelated (never adopt/kill it); the record and its token are
+          // meaningless now, and a new instance must use a new port anyway.
+          this.registry.remove(restoreRecord.instanceId);
+          await this.forgetLaunchUrl(restoreRecord.instanceId);
+          this.log("dshChat.instance.restore.gone", {
+            instanceId: restoreRecord.instanceId,
+            authority: authority.status,
+          });
           return null;
         }
         const blocked = new Error(
@@ -1389,6 +1422,10 @@ class DshChatView {
         }
       }
       this.log("dshChat.instance.exited", { code, signal });
+      // Clear the cached upstream as well: otherwise a later non-forced connect
+      // would reuse a hostInfo whose service is already gone.
+      this.hostInfo = null;
+      this.ownsHost = false;
       if (this.record) {
         this.registry.touch(this.record.instanceId, { state: "exited", exitCode: code, exitSignal: signal ?? null });
       }
@@ -1477,7 +1514,10 @@ class DshChatView {
 
     // Reuse the verified host activation already adopted instead of verifying and
     // redeeming the same launch token a second time.
-    let hostInfo = this.record && this.hostInfo ? this.hostInfo : null;
+    // Only reuse the host activation adopted for a non-forced connect. A forced
+    // reconnect/restart must re-verify: the service may have exited since (and a
+    // restored instance has no ChildProcess handle to observe that).
+    let hostInfo = !force && this.record && this.hostInfo ? this.hostInfo : null;
     // Always attempt to restore before starting anything new: restore covers the
     // Chat-reopen and extension-host-reload paths, and it re-verifies ownership
     // before adopting. `force` only bypasses the in-memory reuse shortcut above
@@ -1602,6 +1642,7 @@ class DshChatView {
   /** Stop the DSH host this extension started, if any. */
   async stopOwnHost() {
     this.stopping = true;
+    try {
     const liveChildStop = await this.launchedHost.stop();
     // The ChildProcess handle is the launcher wrapper, so stopping it is not proof
     // that the service is gone (and a restored instance has no handle at all).
@@ -1641,9 +1682,12 @@ class DshChatView {
       this.record = null;
     }
     this.patch({ dshChatHostPid: null, dshInstanceId: null });
+    this.hostInfo = null;
     this.ownsHost = false;
-    this.stopping = false;
     return result;
+    } finally {
+      this.stopping = false;
+    }
   }
 
   /** Restart the DSH host this extension manages. */

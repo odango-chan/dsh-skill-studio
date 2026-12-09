@@ -1,0 +1,36 @@
+{
+  "before": {
+    "instanceId": "cbec7a942c9e3cc632ae5710",
+    "pid": 29468,
+    "launcherPid": 31884,
+    "executablePath": "C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe",
+    "serviceName": "DeepSeek Harness.exe"
+  },
+  "wrapperGone": true,
+  "serviceAlive": true,
+  "after": {
+    "instanceId": "cbec7a942c9e3cc632ae5710",
+    "pid": 29468,
+    "state": "running"
+  },
+  "sameInstance": true,
+  "newExthostLog": true,
+  "adoptionEvents": [
+    {
+      "event": "dshChat.instance.restored",
+      "reason": "verified",
+      "instanceId": "cbec7a942c9e3cc632ae5710"
+    },
+    {
+      "event": "dshChat.instance.activation-adopted",
+      "reason": "verified",
+      "instanceId": "cbec7a942c9e3cc632ae5710"
+    },
+    {
+      "event": "dshChat.connect.ok",
+      "reason": "resolve",
+      "instanceId": "cbec7a942c9e3cc632ae5710"
+    }
+  ],
+  "latestExthostLog": "C:\\dsh-final2\\user-data\\logs\\20261209T135547\\window1\\exthost\\output_logging_20261209T140254"
+}

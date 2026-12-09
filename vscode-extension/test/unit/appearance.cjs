@@ -897,6 +897,68 @@ test("a stop target is refused for a foreign authority and resolved for our list
   assert.equal(unknown.blocked, "listener-unknown");
 });
 
+test("a dead service with a closed/foreign authority is gone, not a blocked recovery", async () => {
+  const record = {
+    schema: 2,
+    instanceId: "dead",
+    owner: instances.OWNER_ID,
+    pid: 4242,
+    processCreationTime: "2026-01-01T00:00:00.0000000Z",
+    executablePath: "C:\\DeepSeek Harness.exe",
+    authority: "127.0.0.1:5555",
+    port: 5555,
+    instanceDirectory: "c:\\instances\\dead",
+    service: {
+      pid: 4242,
+      creationTime: "2026-01-01T00:00:00.0000000Z",
+      executablePath: "C:\\DeepSeek Harness.exe",
+      port: 5555,
+      authority: "127.0.0.1:5555",
+    },
+  };
+  const transportFailure = async () => {
+    throw Object.assign(new Error("connect ECONNREFUSED"), { code: "DSH_AUTH_TRANSPORT" });
+  };
+  const gone = await instances.verifyInstance(record, {
+    probeProcess: async () => null,
+    probeListener: async () => null,
+    redeem: transportFailure,
+    platform: "win32",
+  });
+  assert.equal(gone.ok, false);
+  assert.equal(gone.state, "gone", "a provably dead service must be recoverable, not a fail-closed dead end");
+
+  const foreignGone = await instances.verifyInstance(record, {
+    probeProcess: async () => null,
+    probeListener: async () => ({
+      pid: 777,
+      creationTime: "2026-01-01T00:00:00.0000000Z",
+      executablePath: "C:\\other.exe",
+      commandLine: "other.exe --port 5555",
+    }),
+    redeem: async () => null,
+    platform: "win32",
+  });
+  assert.equal(foreignGone.state, "gone", "a foreign port owner after our service died is unrelated, not our live instance");
+
+  const aliveUnreachable = await instances.verifyInstance(record, {
+    probeProcess: async () => ({
+      pid: 4242,
+      creationTime: record.processCreationTime,
+      executablePath: record.executablePath,
+    }),
+    probeListener: async () => ({
+      pid: 4242,
+      creationTime: record.processCreationTime,
+      executablePath: record.executablePath,
+      commandLine: "DeepSeek Harness.exe --patch c:\\instances\\dead\\companion\\cordis.patch.yml",
+    }),
+    redeem: transportFailure,
+    platform: "win32",
+  });
+  assert.equal(aliveUnreachable.state, "unverified", "a live-but-unreachable service must not be treated as gone");
+});
+
 test("verified stops kill only a proven identity; a recycled PID or failed probe never kills", async () => {
   const record = {
     instanceId: "abc123",

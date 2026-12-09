@@ -763,6 +763,10 @@ async function verifyInstance(record, options = {}) {
     return { ok: false, state: "unverified", reason: "process-mismatch", process: identity.process };
   }
 
+  const canInspectAuthority = typeof options.probeListener === "function" && (options.platform ?? process.platform) === "win32";
+  const authority = canInspectAuthority ? await inspectAuthority(record, options) : null;
+  const authorityDead = authority !== null && (authority.status === "none" || authority.status === "foreign");
+
   let host = null;
   let redeemError = null;
   try {
@@ -771,6 +775,13 @@ async function verifyInstance(record, options = {}) {
     redeemError = error;
   }
   if (redeemError) {
+    // A transport failure on a provably gone process/listener is the ordinary
+    // "the service died" case: the caller may clean the record and start a new
+    // instance. If the listener is still ours (or its state is unknown), the
+    // failure says nothing and must stay fail-closed.
+    if ((identity.status === PROCESS_IDENTITY.GONE || identity.status === PROCESS_IDENTITY.MISMATCH) && authorityDead) {
+      return { ok: false, state: "gone", reason: "process-gone", process: identity.process };
+    }
     return {
       ok: false,
       state: "unverified",
@@ -782,9 +793,10 @@ async function verifyInstance(record, options = {}) {
     // An explicit token rejection. It is not, by itself, evidence that the
     // instance is dead: a transient HTTP/protocol problem is the caller's to
     // distinguish, and even a real rejection means "cannot authenticate", not
-    // "kill the live session". Only a provably gone process may be cleaned up;
-    // everything else is fail-closed and left for the user's explicit Stop.
-    if (identity.status === PROCESS_IDENTITY.GONE) {
+    // "kill the live session". Only a proven-gone process with no live listener
+    // may be cleaned up; everything else is fail-closed and left for the user's
+    // explicit Stop.
+    if ((identity.status === PROCESS_IDENTITY.GONE || identity.status === PROCESS_IDENTITY.MISMATCH) && authorityDead) {
       return { ok: false, state: "gone", reason: "process-gone", process: identity.process };
     }
     return { ok: false, state: "unverified", reason: "launch-token-rejected", process: identity.process };
@@ -797,10 +809,9 @@ async function verifyInstance(record, options = {}) {
   // actually owns the socket so the record can be repaired/upgraded and so a later
   // stop has a verified target. Tests that do not inject a listener probe keep the
   // historical behaviour; a non-Windows host has no `cmd.exe` wrapper to resolve.
-  if (typeof options.probeListener !== "function" || (options.platform ?? process.platform) !== "win32") {
+  if (!canInspectAuthority || !authority) {
     return { ok: true, state: "alive", reason: "verified", process: identity.process, host };
   }
-  const authority = await inspectAuthority(record, options);
   if (authority.status === "unknown") {
     return { ok: false, state: "unverified", reason: "listener-unknown", process: identity.process };
   }

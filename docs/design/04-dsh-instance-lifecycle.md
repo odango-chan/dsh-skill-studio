@@ -143,7 +143,7 @@ v2 记录增加 `service`、`launcherPid`、`serviceCommandLine`、`instanceDire
 | 场景 | 行为 |
 |---|---|
 | PID 被其他进程复用 | `probeRecordIdentity` 报 MISMATCH；无 token 证明 → `unverified`，不采用、不杀 |
-| 原服务端口被其他进程占用 | `inspectAuthority` 报 `foreign`；停止被 `blocked`；新建使用 `--port 0`，不会与外部进程冲突 |
+| 原服务端口被其他进程占用 | `inspectAuthority` 报 `foreign`；若记录进程已证明 gone，清理记录与 token 后新建（`--port 0`，不杀外部进程）；若记录进程仍 VERIFIED 而端口归属不明，Stop 被 `blocked`，不以 PID 猜测 |
 | 服务无响应 / token 请求传输失败 | `unverified`，拒绝新建，记录保留供下次重试；不杀活实例 |
 | token 被明确拒绝（无 cookie） | `unverified`，拒绝新建；活实例不被杀，需用户显式 Stop |
 | 状态文件损坏 | registry 忽略该记录（无身份可证明），不会据此杀进程 |
