@@ -3014,6 +3014,15 @@ test("the Extension Host holds the same claim the reaper uses", () => {
   ]) {
     assert.ok(view.includes(marker), `the view must implement the shared-claim semantics (missing ${marker})`);
   }
+  // The Node bundle runs from `dist/node`, so the helper must be resolved from
+  // the installed extension root. If the view kept the module's `__dirname`
+  // default, the packaged VSIX would look for `dist/resources/claim-instance.ps1`,
+  // never find it, and refuse every restore/adopt/stop as `claim-unavailable`
+  // (the claim helper would not even be spawned).
+  assert.ok(
+    /helperScript:\s*this\.extensionResourcePath\("claim-instance\.ps1"\)/u.test(view),
+    "the claim helper must be resolved through extensionResourcePath, not __dirname",
+  );
   // Adoption must persist running under the claim before reporting success.
   const claimAt = view.indexOf("const acquired = await this.acquireInstanceClaim(chosen.instanceId");
   const persistAt = view.indexOf("state: INSTANCE_STATE.RUNNING", claimAt);

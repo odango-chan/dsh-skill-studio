@@ -1177,6 +1177,12 @@ class DshChatView {
       instanceId,
       kind: options.kind ?? CLAIM_KINDS.EXTENSION_HOST,
       waitMs: Number.isFinite(options.waitMs) ? options.waitMs : ADOPT_CLAIM_WAIT_MS,
+      // The Node bundle is built into `dist/node`, so the helper script must be
+      // resolved through the installed extension root. Resolving it from
+      // `__dirname` (the module's own default) points at `dist/resources/…` in
+      // the packaged VSIX, the helper is never found, the claim fails closed as
+      // `claim-unavailable`, and every restore/adopt/stop is refused.
+      helperScript: this.extensionResourcePath("claim-instance.ps1"),
       log: (event, data) => this.log(`dshChat.${event}`, data),
     });
   }
