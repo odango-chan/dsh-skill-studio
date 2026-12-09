@@ -20,7 +20,7 @@ CA 模式的功能级详细设计以 [F04 CA Mode Authoring System](../FD/F04%20
 
 **独立 Package Explorer 边界：** Package Explorer 是 SKILL Studio 产品家族中的独立 TypeScript VS Code Extension，使用自己的 Activity Bar View Container，与 DSH Client 的 Workspace / Skill Navigator 分离。它没有 DSH Client、DSH Core、Session/Profile 或 Workspace Bridge 运行依赖。DSH 的导航侧栏不能再被称为 Package Explorer。
 
-**两个 Extension 的边界：** Package Explorer 与 Skill Python 都没有 DSH 运行时依赖；Skill Python 只通过 `extensionDependencies` 功能依赖 Package Explorer，两者均以 VS Code 原生 API / Workspace API 工作。Procedure 由用户直接编辑工作区，或未来由 DSH 右侧 Chat 的 CA 模式生成/修改，**不由 Extension 生成**；Schema → Python 生成（含 `generated/python/`）DEFERRED。
+**两个 Extension 的边界：** Package Explorer 与 Skill Python 都没有 DSH 运行时依赖；Skill Python 只通过 `extensionDependencies` 功能依赖 Package Explorer，两者均以 VS Code 原生 API / Workspace API 工作。Procedure 由用户直接编辑工作区，或未来由 B 产品线的 DSH Chat（DSH Web 右侧 Studio/Chat 或 SKILL Studio VS Code 扩展 0.4.0 的 Secondary Side Bar DSH Chat）的 CA 模式生成/修改，**不由 Extension 生成**；Schema → Python 生成（含 `generated/python/`）DEFERRED。
 
 ## 2. 目标用户工作流
 

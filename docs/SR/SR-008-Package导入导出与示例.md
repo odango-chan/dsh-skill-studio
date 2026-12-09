@@ -14,7 +14,7 @@
 - **Skill Python**（`odango-chan.skill-python`）：独立功能 VS Code Extension，`extensionDependencies` 依赖 Package Explorer。承载 Schema Importer（原始内容层）、首期 Dependency Service、Python DSL 语言服务与 Python Preview。
 - **SKILL Studio Pack**（`odango-chan.skill-studio-pack`）：VS Code Extension Pack，仅组合安装 Package Explorer 与 Skill Python，无业务逻辑。
 
-两个 Extension 的维护源码与测试均为 TypeScript；**都没有 DSH 运行时依赖**（不依赖 DSH Client / Core / Session / Profile / Workspace Bridge）。Procedure 由用户或未来 DSH 右侧 Chat 的 CA 模式维护，不由这两个 Extension 生成。
+两个 Extension 的维护源码与测试均为 TypeScript；**都没有 DSH 运行时依赖**（不依赖 DSH Client / Core / Session / Profile / Workspace Bridge）。Procedure 由用户或未来 B 产品线的 DSH Chat 的 CA 模式维护，不由这两个 Extension 生成。
 
 ## 2. 单元责任边界
 

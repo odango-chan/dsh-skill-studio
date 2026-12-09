@@ -46,7 +46,7 @@ DSH Workspace/Session、DSH Host 文件后端及 filesystem Skill provider；Pyt
 
 Package Explorer 直接使用 VS Code Workspace API，并自己按 [Studio Dependency 契约](../architecture/dependency-contract.md) 读取 Project / Workspace Folder 级 Dependency 声明、Lock 与不可变 Snapshot（`skillc.project/v0.1`、`skillc.lock/v0.1`、`skillc/snapshot/v1`），不依赖 DSH Client、DSH Core、DSH Session、Workspace Bridge 或本 SR 的 `.agents/skills` Profile 发现约定。Dependency 是 Project 级，不是 Skill 私有依赖；multi-root 时必须显式选择 Project root。
 
-DSH Client 的 `StudioHome`、Source/Preview 继续由 DSH Client 自己负责；它不是 Package Explorer 的组成部分，也不需要与 Package Explorer 建立 IDE Bridge。Procedure 由用户直接编辑工作区，或未来由 DSH 右侧 Chat 的 CA 模式生成/修改；两个 Extension 都不生成 Procedure。
+DSH Client 的 `StudioHome`、Source/Preview 继续由 DSH Client 自己负责；它不是 Package Explorer 的组成部分，也不需要与 Package Explorer 建立 IDE Bridge。Procedure 由用户直接编辑工作区，或未来由 B 产品线的 DSH Chat（DSH Web 右侧 Studio/Chat 或 SKILL Studio VS Code 扩展 0.4.0 的 Secondary Side Bar DSH Chat）的 CA 模式生成/修改；两个 Extension 都不生成 Procedure。
 
 ## POC 证据（只读范围通过）
 

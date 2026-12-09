@@ -27,7 +27,7 @@
 
 ## 当前新仓边界
 
-**术语澄清：** 本文所说的 DSH Workspace / Skill 浏览是 DSH Client 自己的 Session 文件导航。Package Explorer 是独立只读基础 VS Code Extension，拥有自己的 Activity Bar 入口和公开 API；Skill Python 是另一个独立功能 Extension。二者均与 DSH Client / Core 无运行时依赖，Package Explorer 不承载 Importer、Dependency 写操作或 Python 作者功能。Procedure 由用户直接编辑工作区，或未来由 DSH 右侧 Chat 的 CA 模式生成/修改，**不由这两个 Extension 生成**；Schema → Python 生成（含 `generated/python/`）DEFERRED。
+**术语澄清：** 本文所说的 DSH Workspace / Skill 浏览是 DSH Client 自己的 Session 文件导航。Package Explorer 是独立只读基础 VS Code Extension，拥有自己的 Activity Bar 入口和公开 API；Skill Python 是另一个独立功能 Extension。二者均与 DSH Client / Core 无运行时依赖，Package Explorer 不承载 Importer、Dependency 写操作或 Python 作者功能。Procedure 由用户直接编辑工作区，或未来由 B 产品线的 DSH Chat（DSH Web 右侧 Studio/Chat 或 SKILL Studio VS Code 扩展 0.4.0 的 Secondary Side Bar DSH Chat）的 CA 模式生成/修改，**不由这两个 Extension 生成**；Schema → Python 生成（含 `generated/python/`）DEFERRED。
 
 - DSH Host / Client / Bundle、CA 模式 Agent Preset 已进入 main。
 - Workspace Skill 发现与只读浏览已进入 main。
