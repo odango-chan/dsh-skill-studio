@@ -269,7 +269,7 @@ The common Package Explorer layer understands:
 
 It does **not** parse Python AST, infer Node graphs, derive Capability bindings, validate Predicates, compile Procedures or execute Skills.
 
-The first Demo is **Python-first in its target authoring workflow**, but the common Explorer inventory remains format-neutral. It can discover, browse, import and export a Skill Package without knowing the Procedure entrypoint. Until an authoritative format discriminator and source layout are accepted, it must not label a package as Python-native based on a `.py` suffix, create a Python-specific template, or infer a Procedure path. The initial template may contain only the accepted minimal SKILL.md. Python-specific labels and checks are enabled only after the accepted Runtime/Skill contract provides their exact metadata.
+The first Demo is for the **Python-native product phase**, but the common Explorer inventory remains format-neutral. It can discover, browse, import and export a Skill Package without knowing the Procedure entrypoint. This does not mean that every imported Skill is automatically classified as Python-native. Until an authoritative format discriminator and source layout are accepted, it must not label a package as Python-native based on a `.py` suffix, create a Python-specific template, or infer a Procedure path. The initial template may contain only the accepted minimal SKILL.md. Python-specific labels and checks are enabled only after the accepted Runtime/Skill contract provides their exact metadata.
 
 For Python-native:
 - use the accepted ca-runtime-next authoring contract and its official parser/metadata interface when one exists;
@@ -285,7 +285,7 @@ For future YAML:
 
 A package is exactly one accepted authoring/execution format. Mixed Python/YAML Procedure semantics inside one package are not supported.
 
-The first Demo is Python-native only. Format detection must rely on an authoritative marker/contract when one is defined. Until then, do not guess format from the presence of `.py` or `.yaml` files. A package can be displayed as a Skill with format state UNKNOWN/NOT_DECLARED without inventing a parser.
+The first Demo prioritizes Python-native Skills but does not claim format-specific validation before the upstream contract exists. Format detection must rely on an authoritative marker/contract when one is defined. Until then, do not guess format from the presence of `.py` or `.yaml` files. A package can be displayed as a Skill with format state UNKNOWN/NOT_DECLARED without inventing a parser.
 
 ---
 
