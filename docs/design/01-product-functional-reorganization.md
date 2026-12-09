@@ -111,6 +111,7 @@ CA 作者流程按 F04.01～F04.05 展开，各项行为及验收见 [F04 CA Mod
 | DSH Workspace / Skill Navigator（非 Package Explorer） | DSH Session Workspace、Skill 发现、文件选择和导航 | DSH 原生导航/插件扩展区；不占用主编辑区两栏 |
 | Package Explorer | 独立 Activity Bar、只读 Skills / Dependencies、资源导航、公开 API | 独立基础 VS Code Extension；可单独安装，不负责导入或写操作 |
 | Skill Python | Python DSL、Importer、Dependency Service、Python Preview / Procedure 生成 | 独立功能 VS Code Extension；依赖 Package Explorer |
+| SKILL Studio Pack | 统一安装 Package Explorer 与 Skill Python | VS Code Extension Pack；仅负责安装分组 |
 | 主编辑区左栏 | 当前文件 Source Editor；唯一可编辑真源 | SKILL Studio |
 | 主编辑区右栏 | 跟随当前 Source 的 Preview / Inspector；只读派生视图 | SKILL Studio |
 | DSH 原生 Chat 侧栏 | CA 模式 Agent 会话、工具调用、权限审批和结果 | DSH |
