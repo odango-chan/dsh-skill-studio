@@ -2852,18 +2852,26 @@ STEPS.diagnostics = async () => {
 };
 
 /**
- * P2-06 / P2-07 real-runtime proof.
+ * P2-06 / P2-07 / P3-02 real-runtime proof.
  *
  * The positive path is the live shell traffic above: every applied payload is
- * accepted only because it carries the configured nonce. The negative path
- * dispatches REAL `message` events with `source = window.parent`, so it goes
- * through the companion's actual listener → origin → envelope gates — not
+ * accepted only because it carries the configured nonce AND declares the origin
+ * the browser actually records for the shell. The negative path dispatches REAL
+ * `message` events with `source = window.parent`, so it goes through the
+ * companion's actual listener → browser-anchored origin → envelope gates — not
  * through the same-document diagnostic helpers. It proves:
  *
+ *  - the browser records the managed shell as this frame's ancestor origin
+ *    (`location.ancestorOrigins[0]`), and it is not the DSH frame's own origin;
  *  - an apply without the nonce is refused and cannot advance the revision;
+ *  - an apply with the nonce but a missing/empty/wrong declared parentOrigin is
+ *    refused fail-closed;
+ *  - a synthetic event whose browser origin AND declaration agree with each
+ *    other but not with the ancestor origin is still refused (the declaration
+ *    is not the trust source);
  *  - a clear without the nonce is refused and cannot retract the theme layer;
  *  - a clear with the correct nonce but a foreign declared origin is refused;
- *  - a clear with the correct nonce and origin retracts the layer.
+ *  - a clear with the correct nonce and browser-anchored origin retracts it.
  *
  * The expected nonce is read only inside the evaluated frame expression and is
  * never returned, logged or written to evidence.
@@ -2873,6 +2881,7 @@ STEPS.nonce = async () => {
   await waitForChat({ bridge: false });
   const state = await frameState();
   const bridgeState = state.bridgeState || {};
+  const shellOrigin = await cdp.evaluateInShell(`(() => location.origin)()`);
   record(
     "the live DSH frame reports a configured nonce delivered through index injection",
     "nonceConfigured true, nonceSource index-inject",
@@ -2882,13 +2891,30 @@ STEPS.nonce = async () => {
   const probe = await cdp.evaluateInFrame(`(() => {
     const api = window.__dshTheme;
     if (!api) return null;
-    const origin = location.origin;
+    const ancestorOrigin = (() => {
+      try { return String((location.ancestorOrigins && location.ancestorOrigins[0]) || ""); } catch { return ""; }
+    })();
+    const hasAncestorOrigins = (() => {
+      try { return typeof location.ancestorOrigins !== "undefined"; } catch { return false; }
+    })();
     const readBrand = () => getComputedStyle(document.body).getPropertyValue("--dsw-alias-brand-primary").trim();
+    const readPresenter = () => ({
+      dark: document.body.hasAttribute("data-ds-dark-theme"),
+      source: document.documentElement.getAttribute("data-ds-theme-source"),
+    });
     const dispatch = (data, eventOrigin) => window.dispatchEvent(new MessageEvent("message", {
       data: data,
-      origin: eventOrigin || origin,
+      origin: eventOrigin || ancestorOrigin,
       source: window.parent,
     }));
+    const readState = () => ({
+      revision: api.state.revision,
+      applied: api.state.applied,
+      strategy: api.state.strategy,
+      refused: api.state.refused,
+      brand: readBrand(),
+      presenter: readPresenter(),
+    });
     const payload = {
       schemaVersion: "1.0",
       source: "vscode",
@@ -2900,109 +2926,165 @@ STEPS.nonce = async () => {
       tokens: {},
       fonts: null,
     };
-    const before = {
-      revision: api.state.revision,
-      applied: api.state.applied,
-      strategy: api.state.strategy,
-      brand: readBrand(),
-    };
-    // 1. Apply WITHOUT the envelope nonce: refused, revision frozen.
-    dispatch({ type: "skill-studio/theme", parentOrigin: origin, payload: payload });
-    const applyRefused = {
-      refused: api.state.refused,
-      revision: api.state.revision,
-      applied: api.state.applied,
-      strategy: api.state.strategy,
-    };
-    // 2. Clear WITHOUT the nonce: refused, the applied layer must survive.
-    dispatch({ type: "skill-studio/theme-clear", parentOrigin: origin });
-    const clearRefusedMissing = {
-      refused: api.state.refused,
-      applied: api.state.applied,
-      strategy: api.state.strategy,
-      brand: readBrand(),
-    };
-    // 3. Clear with the CORRECT nonce but a foreign declared origin: refused.
+    const before = readState();
     const nonce = window.dshSkillStudioThemeBridgeNonce;
-    dispatch({ type: "skill-studio/theme-clear", nonce: nonce, parentOrigin: "http://evil.example" }, origin);
-    const clearRefusedOrigin = {
-      refused: api.state.refused,
-      applied: api.state.applied,
-      strategy: api.state.strategy,
-    };
-    // 4. Clear with the correct nonce and origin: the only accepted variant.
-    dispatch({ type: "skill-studio/theme-clear", nonce: nonce, parentOrigin: origin }, origin);
-    const clearAccepted = {
-      strategy: api.state.strategy,
-      applied: api.state.applied,
-      ok: api.state.ok,
-      brand: readBrand(),
-    };
+    // 1. Apply WITHOUT the envelope nonce: refused, revision frozen.
+    dispatch({ type: "skill-studio/theme", parentOrigin: ancestorOrigin, payload: payload });
+    const applyRefusedNonce = readState();
+    // 2. Apply with the nonce but NO declared parentOrigin: refused.
+    dispatch({ type: "skill-studio/theme", nonce: nonce, payload: payload });
+    const applyRefusedMissingOrigin = readState();
+    // 3. Apply with the nonce and an EMPTY declared parentOrigin: refused.
+    dispatch({ type: "skill-studio/theme", nonce: nonce, parentOrigin: "", payload: payload });
+    const applyRefusedEmptyOrigin = readState();
+    // 4. Apply with the nonce and a WRONG declared parentOrigin: refused.
+    dispatch({ type: "skill-studio/theme", nonce: nonce, parentOrigin: "http://evil.example", payload: payload }, ancestorOrigin);
+    const applyRefusedWrongOrigin = readState();
+    // 5. Apply whose synthetic event origin AND declaration agree with each
+    //    other but disagree with the browser ancestor origin: refused.
+    dispatch({ type: "skill-studio/theme", nonce: nonce, parentOrigin: "http://evil.example", payload: payload }, "http://evil.example");
+    const applyRefusedSpoofedOrigin = readState();
+    // 6. Clear WITHOUT the nonce: refused, the applied layer must survive.
+    dispatch({ type: "skill-studio/theme-clear", parentOrigin: ancestorOrigin });
+    const clearRefusedMissingNonce = readState();
+    // 7. Clear with the CORRECT nonce but a foreign declared origin: refused.
+    dispatch({ type: "skill-studio/theme-clear", nonce: nonce, parentOrigin: "http://evil.example" }, ancestorOrigin);
+    const clearRefusedWrongOrigin = readState();
+    // 8. Clear with the CORRECT nonce and declaration but a spoofed browser
+    //    origin: refused by the ancestor-origin anchor.
+    dispatch({ type: "skill-studio/theme-clear", nonce: nonce, parentOrigin: "http://evil.example" }, "http://evil.example");
+    const clearRefusedSpoofedOrigin = readState();
+    const afterNegatives = readState();
+    // 9. Clear with the correct nonce, declaration and browser origin: accepted.
+    dispatch({ type: "skill-studio/theme-clear", nonce: nonce, parentOrigin: ancestorOrigin }, ancestorOrigin);
+    const clearAccepted = readState();
     return {
+      ancestorOrigin: ancestorOrigin,
+      dshFrameOrigin: location.origin,
+      hasAncestorOrigins: hasAncestorOrigins,
       before: before,
-      applyRefused: applyRefused,
-      clearRefusedMissing: clearRefusedMissing,
-      clearRefusedOrigin: clearRefusedOrigin,
+      applyRefusedNonce: applyRefusedNonce,
+      applyRefusedMissingOrigin: applyRefusedMissingOrigin,
+      applyRefusedEmptyOrigin: applyRefusedEmptyOrigin,
+      applyRefusedWrongOrigin: applyRefusedWrongOrigin,
+      applyRefusedSpoofedOrigin: applyRefusedSpoofedOrigin,
+      clearRefusedMissingNonce: clearRefusedMissingNonce,
+      clearRefusedWrongOrigin: clearRefusedWrongOrigin,
+      clearRefusedSpoofedOrigin: clearRefusedSpoofedOrigin,
+      afterNegatives: afterNegatives,
       clearAccepted: clearAccepted,
       nonceConfigured: api.state.nonceConfigured,
       nonceSource: api.state.nonceSource,
     };
   })()`);
-  record(
-    "a theme message WITHOUT the nonce is refused at runtime",
-    "refused=nonce and neither the revision nor the applied layer changes",
-    JSON.stringify(probe && { refused: probe.applyRefused.refused, revision: [probe.before.revision, probe.applyRefused.revision] }),
+  const unchanged = (entry) =>
     Boolean(
       probe &&
-        probe.applyRefused.refused === "nonce" &&
-        probe.applyRefused.revision === probe.before.revision &&
-        probe.applyRefused.applied === probe.before.applied,
+        entry &&
+        entry.revision === probe.before.revision &&
+        entry.applied === probe.before.applied &&
+        entry.strategy === probe.before.strategy &&
+        entry.brand === probe.before.brand &&
+        entry.presenter.dark === probe.before.presenter.dark &&
+        entry.presenter.source === probe.before.presenter.source,
+    );
+  record(
+    "the browser records the managed shell as the DSH frame's ancestor origin",
+    "location.ancestorOrigins[0] present, equal to the shell document's origin, and not the DSH frame origin",
+    JSON.stringify(probe && {
+      hasAncestorOrigins: probe.hasAncestorOrigins,
+      ancestorOriginMatchesShell: probe.ancestorOrigin === shellOrigin,
+      ancestorDiffersFromFrame: probe.ancestorOrigin !== probe.dshFrameOrigin,
+      ancestorOrigin: probe.ancestorOrigin,
+      shellOrigin: shellOrigin,
+    }),
+    Boolean(
+      probe &&
+        probe.hasAncestorOrigins === true &&
+        probe.ancestorOrigin !== "" &&
+        probe.ancestorOrigin === shellOrigin &&
+        probe.ancestorOrigin !== probe.dshFrameOrigin,
     ),
   );
   record(
+    "a theme message WITHOUT the nonce is refused at runtime",
+    "refused=nonce and neither the revision nor the applied layer changes",
+    JSON.stringify(probe && { refused: probe.applyRefusedNonce.refused, revision: [probe.before.revision, probe.applyRefusedNonce.revision] }),
+    Boolean(probe && probe.applyRefusedNonce.refused === "nonce" && unchanged(probe.applyRefusedNonce)),
+  );
+  record(
+    "an apply with the nonce but a MISSING declared parentOrigin is refused fail-closed",
+    "refused=origin and no revision/layer/presenter change",
+    JSON.stringify(probe && { refused: probe.applyRefusedMissingOrigin.refused, revision: [probe.before.revision, probe.applyRefusedMissingOrigin.revision] }),
+    Boolean(probe && probe.applyRefusedMissingOrigin.refused === "origin" && unchanged(probe.applyRefusedMissingOrigin)),
+  );
+  record(
+    "an apply with the nonce but an EMPTY declared parentOrigin is refused fail-closed",
+    "refused=origin and no revision/layer/presenter change",
+    JSON.stringify(probe && { refused: probe.applyRefusedEmptyOrigin.refused, revision: [probe.before.revision, probe.applyRefusedEmptyOrigin.revision] }),
+    Boolean(probe && probe.applyRefusedEmptyOrigin.refused === "origin" && unchanged(probe.applyRefusedEmptyOrigin)),
+  );
+  record(
+    "an apply with a WRONG declared parentOrigin is refused fail-closed",
+    "refused=origin and no revision/layer/presenter change",
+    JSON.stringify(probe && { refused: probe.applyRefusedWrongOrigin.refused, applied: [probe.before.applied, probe.applyRefusedWrongOrigin.applied] }),
+    Boolean(probe && probe.applyRefusedWrongOrigin.refused === "origin" && unchanged(probe.applyRefusedWrongOrigin)),
+  );
+  record(
+    "a self-consistent forged origin is refused because the browser ancestor origin disagrees",
+    "refused=origin even though the declaration equals the synthetic event origin",
+    JSON.stringify(probe && { refused: probe.applyRefusedSpoofedOrigin.refused, revision: [probe.before.revision, probe.applyRefusedSpoofedOrigin.revision] }),
+    Boolean(probe && probe.applyRefusedSpoofedOrigin.refused === "origin" && unchanged(probe.applyRefusedSpoofedOrigin)),
+  );
+  record(
     "a theme-clear message WITHOUT the nonce is refused and the applied theme survives",
-    "refused=nonce, same applied token count and strategy, brand still applied",
+    "refused=nonce, same applied token count, strategy, brand and presenter attributes",
     JSON.stringify(
       probe && {
-        refused: probe.clearRefusedMissing.refused,
-        applied: [probe.before.applied, probe.clearRefusedMissing.applied],
-        strategy: [probe.before.strategy, probe.clearRefusedMissing.strategy],
+        refused: probe.clearRefusedMissingNonce.refused,
+        applied: [probe.before.applied, probe.clearRefusedMissingNonce.applied],
+        strategy: [probe.before.strategy, probe.clearRefusedMissingNonce.strategy],
       },
     ),
-    Boolean(
-      probe &&
-        probe.clearRefusedMissing.refused === "nonce" &&
-        probe.clearRefusedMissing.applied === probe.before.applied &&
-        probe.clearRefusedMissing.strategy === probe.before.strategy &&
-        probe.clearRefusedMissing.brand === probe.before.brand,
-    ),
+    Boolean(probe && probe.clearRefusedMissingNonce.refused === "nonce" && unchanged(probe.clearRefusedMissingNonce)),
   );
   record(
     "a theme-clear message with the correct nonce but a foreign origin is refused",
     "refused=origin and the applied layer is untouched",
     JSON.stringify(
       probe && {
-        refused: probe.clearRefusedOrigin.refused,
-        applied: [probe.before.applied, probe.clearRefusedOrigin.applied],
-        strategy: [probe.before.strategy, probe.clearRefusedOrigin.strategy],
+        refused: probe.clearRefusedWrongOrigin.refused,
+        applied: [probe.before.applied, probe.clearRefusedWrongOrigin.applied],
       },
     ),
-    Boolean(
-      probe &&
-        probe.clearRefusedOrigin.refused === "origin" &&
-        probe.clearRefusedOrigin.applied === probe.before.applied &&
-        probe.clearRefusedOrigin.strategy === probe.before.strategy,
-    ),
+    Boolean(probe && probe.clearRefusedWrongOrigin.refused === "origin" && unchanged(probe.clearRefusedWrongOrigin)),
   );
   record(
-    "a theme-clear message with the correct nonce and origin retracts the override layer",
+    "a theme-clear message with a spoofed browser origin is refused even when the declaration matches it",
+    "refused=origin and the applied layer is untouched",
+    JSON.stringify(
+      probe && {
+        refused: probe.clearRefusedSpoofedOrigin.refused,
+        brand: [probe.before.brand, probe.clearRefusedSpoofedOrigin.brand],
+      },
+    ),
+    Boolean(probe && probe.clearRefusedSpoofedOrigin.refused === "origin" && unchanged(probe.clearRefusedSpoofedOrigin)),
+  );
+  record(
+    "the refused messages left the presenter attributes and subject state untouched",
+    "revision/applied/strategy/brand/presenter identical before and after the negative probes",
+    JSON.stringify(probe && { before: probe.before, afterNegatives: probe.afterNegatives }),
+    Boolean(probe && unchanged(probe.afterNegatives)),
+  );
+  record(
+    "a theme-clear message with the correct nonce and browser-anchored origin retracts the override layer",
     "strategy none, applied 0, and the brand token no longer equals the applied brand",
     JSON.stringify(probe && { accepted: probe.clearAccepted, appliedBefore: probe.before.applied, brandBefore: probe.before.brand }),
     Boolean(
       probe &&
         probe.clearAccepted.strategy === "none" &&
         probe.clearAccepted.applied === 0 &&
-        probe.clearAccepted.ok === true &&
+        probe.clearAccepted.refused === undefined &&
         probe.clearAccepted.brand !== probe.before.brand,
     ),
   );
@@ -3020,7 +3102,10 @@ STEPS.nonce = async () => {
     JSON.stringify({ ok: recoveredState.ok, applied: recoveredState.applied, refused: recoveredState.refused ?? null }),
     recoveredState.ok === true && recoveredState.applied >= 40 && recoveredState.refused === undefined,
   );
-  fs.writeFileSync(path.join(OUT, "nonce.json"), JSON.stringify({ bridgeState, probe, recoveredState }, null, 2));
+  fs.writeFileSync(
+    path.join(OUT, "nonce.json"),
+    JSON.stringify({ bridgeState, shellOrigin, probe, recoveredState }, null, 2),
+  );
 };
 
 // ------------------------------------------------------------------ driver
@@ -3029,6 +3114,27 @@ async function launch() {
   prepareWorkspaces();
   fs.mkdirSync(USER_DATA, { recursive: true });
   fs.mkdirSync(EXT_DIR, { recursive: true });
+  // A forced stop (taskkill) leaves Electron's single-instance lock behind. On
+  // the next launch VS Code then believes another instance owns this isolated
+  // profile and exits before CDP comes up, so drop the lock only when the PID it
+  // records is provably gone (never while an acceptance window is still alive).
+  const lockFile = path.join(USER_DATA, "code.lock");
+  if (fs.existsSync(lockFile)) {
+    const recorded = Number.parseInt(fs.readFileSync(lockFile, "utf8").trim(), 10);
+    let alive = false;
+    if (Number.isInteger(recorded) && recorded > 0) {
+      try {
+        process.kill(recorded, 0);
+        alive = true;
+      } catch {
+        alive = false;
+      }
+    }
+    if (!alive) {
+      fs.rmSync(lockFile, { force: true });
+      fs.rmSync(path.join(USER_DATA, "DevToolsActivePort"), { force: true });
+    }
+  }
   const args = [
     `--user-data-dir=${USER_DATA}`,
     `--extensions-dir=${EXT_DIR}`,

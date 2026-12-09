@@ -1610,6 +1610,15 @@ function createStyleStore(initial = {}) {
 const TEST_NONCE = "T".repeat(32);
 
 /**
+ * The origin the fake browser records for the embedding shell.
+ *
+ * This stands in for VS Code's generated `vscode-webview://<id>` origin: it is
+ * the value `location.ancestorOrigins[0]` reports inside the DSH frame, NOT the
+ * DSH frame's own origin.
+ */
+const FRAME_ORIGIN = "vscode-webview://frame";
+
+/**
  * Execute the shipped companion bundle in a fake DSH client frame.
  *
  * The bundle is the only artifact that actually runs inside DSH, so its
@@ -1622,9 +1631,10 @@ const TEST_NONCE = "T".repeat(32);
  *   config?: Record<string, unknown>,
  *   bodyStyle?: Record<string, string | { value: string, priority?: string }>,
  *   injectedNonce?: string,
+ *   ancestorOrigins?: string[] | null,
  * }} options
  */
-function loadCompanion({ standalone, config = standalone ? {} : { nonce: TEST_NONCE }, bodyStyle = {}, injectedNonce = "" }) {
+function loadCompanion({ standalone, config = standalone ? {} : { nonce: TEST_NONCE }, bodyStyle = {}, injectedNonce = "", ancestorOrigins = [FRAME_ORIGIN] }) {
   const source = fs.readFileSync(path.join(root, "dsh-companion", "client.js"), "utf8");
   const overrides = [];
   let disposeCount = 0;
@@ -1679,6 +1689,12 @@ function loadCompanion({ standalone, config = standalone ? {} : { nonce: TEST_NO
     postMessage() {},
   };
   window.parent = standalone ? window : parent;
+  // `location.ancestorOrigins` is the browser's record of who embedded this
+  // frame. `null` means the host has no such API, which must fail closed.
+  window.location =
+    ancestorOrigins === null
+      ? {}
+      : { ancestorOrigins: [...ancestorOrigins] };
   if (injectedNonce !== "") window.dshSkillStudioThemeBridgeNonce = injectedNonce;
   window.__ModuleLoader__ = {
     load({ factory }) {
@@ -1709,10 +1725,12 @@ function loadCompanion({ standalone, config = standalone ? {} : { nonce: TEST_NO
     },
     disposeCount: () => disposeCount,
     /**
-     * Deliver one frame message the way the browser would. `source` defaults to
-     * the real parent; pass another object to simulate a foreign sender.
+     * Deliver one frame message the way the browser would. `origin` is the
+     * browser-supplied event origin (defaults to the fake shell's origin);
+     * `source` defaults to the real parent — pass another object to simulate a
+     * foreign sender.
      */
-    dispatch(data, { origin = "vscode-webview://frame", source } = {}) {
+    dispatch(data, { origin = FRAME_ORIGIN, source } = {}) {
       const event = { data, origin, source: source === undefined ? window.parent : source };
       for (const handler of [...messageListeners]) handler(event);
     },
@@ -1720,7 +1738,7 @@ function loadCompanion({ standalone, config = standalone ? {} : { nonce: TEST_NO
 }
 
 /** A valid managed theme payload envelope for the nonce/source/origin tests. */
-function managedEnvelope({ revision = 1, nonce = TEST_NONCE, parentOrigin = "vscode-webview://frame", dark = false } = {}) {
+function managedEnvelope({ revision = 1, nonce = TEST_NONCE, parentOrigin = FRAME_ORIGIN, dark = false } = {}) {
   const envelope = {
     type: "skill-studio/theme",
     parentOrigin,
@@ -1743,7 +1761,7 @@ function managedEnvelope({ revision = 1, nonce = TEST_NONCE, parentOrigin = "vsc
 }
 
 /** A clear envelope shaped exactly like the shell's clear message. */
-function clearEnvelope({ nonce = TEST_NONCE, parentOrigin = "vscode-webview://frame" } = {}) {
+function clearEnvelope({ nonce = TEST_NONCE, parentOrigin = FRAME_ORIGIN } = {}) {
   const envelope = { type: "skill-studio/theme-clear", parentOrigin };
   if (nonce !== null) envelope.nonce = nonce;
   return envelope;
@@ -2070,6 +2088,132 @@ test("a clear from a mismatched origin is refused and cannot change the current 
   assert.equal(loaded.disposeCount(), 0);
   assert.equal(loaded.attributeCalls().length, attributesBefore);
 });
+
+// --------------------- P3-02: browser-anchored parent origin trust boundary
+
+/** The theme/revision/presenter facts a refused message must not change. */
+function refusalSnapshot(loaded) {
+  return {
+    revision: loaded.api.state.revision,
+    strategy: loaded.api.state.strategy,
+    applied: loaded.api.state.applied,
+    overrides: loaded.overrides.length,
+    disposeCount: loaded.disposeCount(),
+    presenterCalls: loaded.attributeCalls().length,
+    payload: loaded.api.payload,
+  };
+}
+
+/**
+ * A refused message must fail closed: no revision advance, no override-layer
+ * change, no presenter-attribute write, no disposer call and no payload replace.
+ * The diagnostic refusal reply is the only permitted effect.
+ */
+function assertRefusedWithoutSideEffects(loaded, before, reason) {
+  assert.equal(loaded.api.state.refused, reason, `refusal reason must be "${reason}"`);
+  assert.equal(loaded.api.state.ok, false);
+  assert.equal(loaded.api.state.revision, before.revision, "a refused message must not advance the revision");
+  assert.equal(loaded.api.state.strategy, before.strategy, "a refused message must not change the theme strategy");
+  assert.equal(loaded.api.state.applied, before.applied, "a refused message must not change the applied token count");
+  assert.equal(loaded.overrides.length, before.overrides, "a refused message must not install an override layer");
+  assert.equal(loaded.disposeCount(), before.disposeCount, "a refused message must not dispose the override layer");
+  assert.equal(loaded.attributeCalls().length, before.presenterCalls, "a refused message must not touch presenter attributes");
+  assert.equal(loaded.api.payload, before.payload, "a refused message must not replace the last payload");
+}
+
+test("a declared parent origin that matches the browser ancestor origin is accepted", () => {
+  const loaded = loadCompanion({ standalone: false });
+  loaded.dispatch(managedEnvelope({ revision: 1 }));
+  assert.equal(loaded.api.state.ok, true);
+  assert.equal(loaded.api.state.revision, 1);
+  assert.equal(loaded.overrides.length, 1, "the matching declaration still applies the layer");
+});
+
+test("a wrong declared parent origin is refused fail-closed", () => {
+  const loaded = loadCompanion({ standalone: false });
+  loaded.dispatch(managedEnvelope({ revision: 1 }));
+  const before = refusalSnapshot(loaded);
+  loaded.dispatch(managedEnvelope({ revision: 2, parentOrigin: "http://evil.example" }));
+  assertRefusedWithoutSideEffects(loaded, before, "origin");
+});
+
+test("a missing declared parent origin is refused fail-closed", () => {
+  const loaded = loadCompanion({ standalone: false });
+  loaded.dispatch(managedEnvelope({ revision: 1 }));
+  const before = refusalSnapshot(loaded);
+  const missing = managedEnvelope({ revision: 2 });
+  delete missing.parentOrigin;
+  loaded.dispatch(missing);
+  assertRefusedWithoutSideEffects(loaded, before, "origin");
+});
+
+test("an empty declared parent origin is refused fail-closed", () => {
+  const loaded = loadCompanion({ standalone: false });
+  loaded.dispatch(managedEnvelope({ revision: 1 }));
+  const before = refusalSnapshot(loaded);
+  loaded.dispatch(managedEnvelope({ revision: 2, parentOrigin: "" }));
+  assertRefusedWithoutSideEffects(loaded, before, "origin");
+});
+
+test("a self-declared origin is not trusted when the browser ancestor origin disagrees", () => {
+  const loaded = loadCompanion({ standalone: false });
+  loaded.dispatch(managedEnvelope({ revision: 1 }));
+  const before = refusalSnapshot(loaded);
+  // The synthetic event says http://evil.example AND the payload declares the
+  // same value. The browser's ancestor record still says vscode-webview://frame,
+  // so the self-consistent forgery is refused.
+  loaded.dispatch(managedEnvelope({ revision: 2, parentOrigin: "http://evil.example" }), {
+    origin: "http://evil.example",
+  });
+  assertRefusedWithoutSideEffects(loaded, before, "origin");
+});
+
+test("a browser without an ancestor-origin API fails closed instead of trusting the declaration", () => {
+  const loaded = loadCompanion({ standalone: false, ancestorOrigins: null });
+  const before = refusalSnapshot(loaded);
+  assert.equal(loaded.api.state.nonceConfigured, true, "the nonce alone is configured");
+  loaded.dispatch(managedEnvelope({ revision: 1 }), { origin: FRAME_ORIGIN });
+  assertRefusedWithoutSideEffects(loaded, before, "origin-unverifiable");
+});
+
+test("an opaque ancestor origin is not accepted as a trusted parent origin", () => {
+  const loaded = loadCompanion({ standalone: false, ancestorOrigins: ["null"] });
+  const before = refusalSnapshot(loaded);
+  loaded.dispatch(managedEnvelope({ revision: 1 }), { origin: "null" });
+  assertRefusedWithoutSideEffects(loaded, before, "origin-unverifiable");
+});
+
+test("apply and clear share the browser-anchored parent-origin gate", () => {
+  const loaded = loadCompanion({ standalone: false });
+  loaded.dispatch(managedEnvelope({ revision: 1 }));
+  assert.equal(loaded.api.state.applied, 1);
+  const applied = refusalSnapshot(loaded);
+
+  // Missing declaration.
+  const missing = clearEnvelope();
+  delete missing.parentOrigin;
+  loaded.dispatch(missing);
+  assertRefusedWithoutSideEffects(loaded, applied, "origin");
+
+  // Empty declaration.
+  loaded.dispatch(clearEnvelope({ parentOrigin: "" }));
+  assertRefusedWithoutSideEffects(loaded, applied, "origin");
+
+  // Wrong declaration.
+  loaded.dispatch(clearEnvelope({ parentOrigin: "http://evil.example" }));
+  assertRefusedWithoutSideEffects(loaded, applied, "origin");
+
+  // Spoofed browser origin with a matching declaration is still refused.
+  loaded.dispatch(clearEnvelope({ parentOrigin: "http://evil.example" }), { origin: "http://evil.example" });
+  assertRefusedWithoutSideEffects(loaded, applied, "origin");
+
+  // The real parent origin clears through the same shared path.
+  loaded.dispatch(clearEnvelope());
+  assert.equal(loaded.api.state.strategy, "none");
+  assert.equal(loaded.api.state.applied, 0);
+  assert.equal(loaded.disposeCount(), 1, "the accepted clear disposes the layer exactly once");
+});
+
 
 test("a managed instance without a configured nonce refuses both apply and clear", () => {
   // Fail closed: if the host failed to deliver the nonce, the bridge is inert
