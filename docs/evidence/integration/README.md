@@ -130,10 +130,19 @@ CI PASS 不等于语义验收：见 §5、§6 的真实 GUI 复核与 PARTIAL �
 
 ## 6. 最终 VSIX 与 SHA-256
 
-- 源码：`d98bdc1`（文档提交不改 `vscode-extension/**`，见 §7 的 tree 校验）
-- 文件：`skill-studio-0.4.0.vsix`，**133884** bytes，33 files
-- SHA-256：`F93F7D874D76D88C395279EB9F5338CB8385AA6403C3607DFBE479D9CEB878F9`
-- GUI 验收使用的就是该构建；`artifacts/` 在 `.gitignore` 中，仓库内不保存二进制。
+- 源码：`4379d6e`（docs-only 提交；`git diff --stat d98bdc1 HEAD -- vscode-extension` 为空，
+  即扩展代码与 `d98bdc1` 完全相同）
+- 最终重建产物：`skill-studio-0.4.0.vsix`，**133884** bytes，33 files
+  - SHA-256：`B717AF36AAE05374FFCB11E8864874B93BE55440146F71AEBBE81E6F854D73C2`
+- GUI 验收使用的构建（在同一代码基线 `d98bdc1` 上更早打包）：同样 **133884** bytes
+  - SHA-256：`F93F7D874D76D88C395279EB9F5338CB8385AA6403C3607DFBE479D9CEB878F9`
+  - 该构建安装在验收 profile `C:\dsh-reg3\extensions\odango-chan.skill-studio-0.4.0`，其
+    `dist/node/extension.js` = `07b6173a…`、`dist/web/extension.js` = `879a53f0…`，
+    与最终重建产物的两个 bundle **逐字节一致**。
+- 说明：`vsce package` 的 ZIP 元数据（时间戳等）不是确定性的，因此同一代码两次打包的**文件哈希不同**；
+  代码来源以 git 提交 `4379d6e`/`d98bdc1` 和 bundle 哈希为准，而不是 ZIP 哈希。
+  两个产物都保存在 `.gitignore` 的 `artifacts/` 下（`skill-studio-0.4.0-4379d6e.vsix` 为最终重建）。
+
 
 ## 7. main 整合方式与结果
 
