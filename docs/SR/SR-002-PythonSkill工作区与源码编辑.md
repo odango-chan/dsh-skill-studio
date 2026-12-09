@@ -10,9 +10,9 @@
 为 Python-native Skill 提供真实文件 Workspace 和 Source-first 编辑体验，`SKILL.md` 与 `scripts/*.py` 是权威源码。
 
 ## 范围
-- Package Explorer：Skills、资源目录和文件。
-- 编辑 `SKILL.md`、`scripts/when.py`、`scripts/contract.py`、`scripts/procedure.py`。
-- 可选目录按需显示：`schemas/`、`references/`、`assets/`、`scripts/tools/`、`scripts/lib/`、`tests/`、`evals/`。
+- Package Explorer：由独立 VS Code Extension 提供 Skills、资源目录和文件的原生 Explorer 视图；完整边界见[Package Explorer 设计](../architecture/package-explorer-extension.md)。
+- 编辑 `SKILL.md` 和由 ca-runtime-next / 中央 Skill 契约最终确定的 Python 源文件；本 SR 不冻结 `when.py`、`contract.py`、`procedure.py` 的具体路径。
+- 可选目录按需显示：`references/`、`assets/`、`tests/`、`evals/`；其他目录由实际 Package 文件清单显示，不创建无意义空目录。
 - 文件创建、重命名、删除、保存、外部变更检测、冲突保护。
 - 保留双栏 Source / Preview，Agent 使用侧边栏/原生会话。
 
@@ -20,9 +20,9 @@
 
 首期只绑定同一 DSH Host 执行环境中的一个持久化本地 Workspace。Host 以 Workspace ID 查得并规范化目录，将其作为新建 Studio Agent Session 的 cwd，并核对 DSH 解析的 Session workspace root 与 cwd 都指向该目录。Profile 的工作区绑定与技能发现根一起固定。打开其他 Workspace 使用单独配置的 Profile 和新 Session，避免会话目录变化后继续使用旧的技能发现根。根目录不一致、无法验证或 Session 无权访问时，拒绝操作。文件请求只接收根内相对路径，由 Host 校验包含关系。Studio 发起的编辑、Skill 上下文读取和执行任务都使用这一个根。DSH Agent 的原生权限边界见 SR-005。
 
-DSH `workspace-files` 提供读取与变更观察。Studio Host 校验根内路径。编辑器的手工保存、重命名与删除调用 Host 的 DSH 文件服务 `ctx.fs`，使用同一检查后的 Workspace 身份与原生版本 guard。浏览器需要写入口时，通过 Studio Host 提供仅供授权用户调用的薄接口，将操作转交 DSH 文件后端。Agent 编辑由 SR-005 的 DSH 原生工具处理。编辑器观察文件变更；缓冲区干净时刷新，有未保存修改时保留本地内容并提示磁盘版本变化。
+当前 DSH Client Plugin 继续通过 DSH `workspace-files` 读取 Session Workspace；Studio Host 校验根内路径。目标 Package Explorer 是 VS Code Extension：本地模式使用 VS Code Workspace API，DSH 模式通过 SKILL Studio Core 的版本化 Workspace Bridge 访问同一 DSH Workspace。Core Bridge 必须提供 Workspace ID、Session/root 身份、权威 Skill roots、版本保护、变更通知和文件操作能力；不支持安全事务的后端必须禁用包替换。编辑器观察文件变更；缓冲区干净时刷新，有未保存修改时保留本地内容并提示磁盘版本变化。Agent 编辑由 SR-005 的 DSH 原生工具处理。
 
-Studio 管理的包统一位于 `<workspace>/.agents/skills/<name>/SKILL.md`，`name` 为唯一 kebab-case 标识并与目录名一致，`description` 为必填说明。用于 DSH 发现时，受控 Profile 的 filesystem provider 以这个 Workspace 的 `.agents/skills` 作为 `customSkillDirs` 根，关闭默认根，避免最近 `.git` 祖先或用户技能覆盖本 Workspace。直接子目录中的有效 `SKILL.md` 进入 DSH 指令目录。Studio 只接受目录包。DSH 读取 frontmatter 和 Markdown 指令，CA Runtime 使用同一包目录及其 Python 入口独立装载。导入 ZIP 或目录遵循 SR-008，Python 执行信任遵循 SR-006。
+Studio 管理的 Skill Package 是目录，统一安装于 `<workspace>/.agents/skills/<name>/SKILL.md`；ZIP 只是导入/导出的传输格式。frontmatter 的 `name` 为唯一 kebab-case 标识并与目录名一致，`description` 为必填说明。用于 DSH 发现时，受控 Profile 的 filesystem provider 以这个 Workspace 的 `.agents/skills` 作为权威 `customSkillDirs` 根，关闭默认根，避免最近 `.git` 祖先或用户技能覆盖本 Workspace。直接子目录中的有效 `SKILL.md` 进入 DSH 指令目录。Package Explorer 在 DSH 模式下必须通过 Core Workspace Bridge 读取与 Profile 相同的 Skill roots；不能自行扫描整个 Workspace、创建本地镜像或写入用户 Profile。DSH 读取 frontmatter 和 Markdown 指令，CA Runtime 使用同一包目录及其最终确定的 Python 入口独立装载。导入 ZIP 或目录遵循 SR-008，Python 执行信任遵循 SR-006。
 
 ## 非目标
 不创建空的固定目录；不把 Python Procedure 转换成 YAML；不以 Preview 作为可写真源；不负责 ZIP/目录导入导出（由 SR-008 负责）；不恢复第三栏或 Workbench/Console 模式切换。
@@ -38,12 +38,18 @@ Studio 管理的包统一位于 `<workspace>/.agents/skills/<name>/SKILL.md`，`
 - AC-002-07：编辑后可见未保存状态；缓冲区撤销/重做可验证。Agent 修改后一并验证干净缓冲区刷新、有未保存内容时拒绝静默覆盖。
 
 ## 依赖
-DSH Workspace/Session 与只读 workspace-files API、DSH Host 文件后端及 filesystem Skill provider；Python-native Skill 包结构以 ca-runtime-next 固定设计为准，后续版本变化须显式评估。
+DSH Workspace/Session、Core Workspace Bridge、DSH Host 文件后端及 filesystem Skill provider；Python-native Skill 包结构以 ca-runtime-next 接受的设计为准，后续版本变化须显式评估。
+
+## Package Explorer 归属与 DSH 快捷入口
+
+Package Explorer 是独立 VS Code Extension，拥有完整 Skills TreeView、Package 文件清单及 Skill Package 新建/导入/导出操作。它使用 VS Code 原生 Explorer 容器，不增加 Activity Bar，不创建第二个文件系统或编辑器。
+
+当前 DSH Client 的 `StudioHome` 保留为 Session 级快捷入口：列出当前会话可发现的 Skill，并打开 DSH 原生 Source/Preview。它不是完整 Package Explorer，不负责 Dependencies、Build Artifacts 或包导入/导出。DSH 面板请求在 VS Code 中打开/定位文件时，使用父级 IDE Bridge；两个界面始终指向同一 Workspace 文件。
 
 ## POC 证据（只读范围通过）
 
 - PR [#5](https://github.com/odango-chan/dsh-skill-studio/pull/5) 已合入 Workspace Skill 发现和只读浏览。
-- 当前 Client 使用 DSH 原生 workspaceFiles.list 递归遍历 Workspace、使用分页 workspaceFiles.read 读取文本；展示 Skill 列表、选中 Skill 的关联文件和 Source 文本。
+- 当前 Client 使用 DSH 原生 workspaceFiles.list 从 Session Workspace 根递归遍历、使用分页 workspaceFiles.read 读取文本；这是当前 POC 行为，不是目标 Skill Root 边界。目标 Package Explorer / DSH Profile 应统一限制到明确配置的 `.agents/skills` 根。
 - 已覆盖隐藏目录、.gitignore 忽略目录、大小写变体 skill.md、分页、路径穿越拒绝、跨 Skill 读取隔离、文件版本变化、目录截断和错误传播。
 - PR 最终 Head workflow [#47063200785](https://github.com/odango-chan/dsh-skill-studio/actions/runs/47063200785) SUCCESS；main 静态 Pages 预览 [#47064108788](https://github.com/odango-chan/dsh-skill-studio/actions/runs/47064108788) SUCCESS。
 - 当前 POC 仍只读：没有编辑缓冲区、保存、重命名、删除、dirty state、Undo/Redo 或 Agent 写入同步。因此 AC-002-02、03、04、07 NOT_RUN；AC-002-01、05、06 只有发现/浏览子集证据，不能标记完成。
