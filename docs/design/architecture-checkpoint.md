@@ -213,28 +213,31 @@ VS Code 与 DSH 操作同一个真实项目目录。文件系统是唯一事实�
 
 ### 8.1 当前顺序（2026-12-09 刷新）
 
-1. **PR #21 的主题整改范围已完成**：第一轮六条 P2、第二轮 P2-07/08/09 + P3-01、本轮 P3-02/P3-03 均有 PASS 记录。PR 仍保持 OPEN / Draft；未合并、未 APPROVE、未 Resolve 旧 Review Thread、未打 Tag。不要把“整改范围完成”误写成“整条分支链已具备合入条件”。
-2. **当前主要阻塞是 PR #18 的 Extension Host Reload 恢复问题**。必须独立设计和修复，不能绕过、不能把旧的假 PASS 当成通过，也不能因 GitHub 显示 mergeable 就认定功能验收完成。
-3. PR #18 修复后，对 PR #18 → PR #21 及其上游 stacked base 重新检查分支祖先、base/head、CI、真实 GUI 和集成策略；不得默认自动合并或自动转 Ready。
-4. 整条链的实际整合条件明确后，重新检查最新 main、真实源码结构和 DSH 上游 API。
-5. 对照本文和实际实现，更新总体架构、TypeScript 基线、协议设计及 ADR。
-6. 再冻结详细架构、创建少量实施 Issues，并启动有行为等价测试保护的增量 TypeScript 迁移。
-7. 随后推进 IDE Bridge 和 CA 模式能力；Remote / Web / WSL 放在后续阶段。
+1. **PR #21 已合入 PR #18 的功能分支**：三轮整改的 P2/P3 项全部完成，PR #21 于 2026-12-09 从 Draft 转 Ready 后合并到 `feat/vscode-ui-round`，没有合入 main。合并提交为 `c14634dbff54535b82ab3ba5e7ece44fdaa3f6a6`。
+2. **已生成可安装的 0.4.0 测试 VSIX**：来自 Actions run `48215928686`，构建源 Head 为 `93e31b796c57d6634bc6cf42153e4d2d3df500c5`；该源提交与合并提交的 Git tree SHA 相同，因此包内容与合并后的 #18 分支一致。它是供用户试用的测试构建，不是正式发布。
+3. **当前主要阻塞仍是 PR #18 的 Extension Host Reload 恢复问题**。必须独立设计和修复，不能绕过、不能把旧的假 PASS 当成通过，也不能因 GitHub 显示 mergeable 就认定功能验收完成。
+4. PR #18 修复后，对 #18 及其上游 stacked base 重新检查分支祖先、base/head、CI、真实 GUI 和整合策略；不得默认自动合并或自动转 Ready。
+5. 整条链的实际整合条件明确后，重新检查最新 main、真实源码结构和 DSH 上游 API。
+6. 对照本文和实际实现，更新总体架构、TypeScript 基线、协议设计及 ADR。
+7. 再冻结详细架构、创建少量实施 Issues，并启动有行为等价测试保护的增量 TypeScript 迁移。
+8. 随后推进 IDE Bridge 和 CA 模式能力；Remote / Web / WSL 放在后续阶段。
 
 ### 8.2 PR #21 整改收尾记录（2026-12-09，已核验）
 
-**范围结论：所有已列 P2 / P3 整改项均完成；PR 仍 OPEN / Draft。**
+**范围结论：所有已列 P2 / P3 整改项均完成；PR #21 已合并到 PR #18 的功能分支，未合并到 main。**
 
 | 项目 | 最终状态 |
 |---|---|
 | PR | [#21](https://github.com/odango-chan/dsh-skill-studio/pull/21) |
 | 最终 Head | `93e31b796c57d6634bc6cf42153e4d2d3df500c5` |
 | Base | `feat/vscode-ui-round` @ `ce41386c127ee5a307c9767b01764247dfed4ecd` |
-| GitHub 状态 | OPEN / Draft / mergeable=true / mergedAt=null |
+| GitHub 状态 | CLOSED / MERGED；merge commit `c14634dbff54535b82ab3ba5e7ece44fdaa3f6a6`；目标为 #18 功能分支 |
 | 自动化 | [verify run 48215928686](https://github.com/odango-chan/dsh-skill-studio/actions/runs/48215928686) completed / success，headSha 与最终 Head 一致 |
 | 行为测试 | 124/124 unit；Web 10 passing；Desktop 8 passing；VSIX 32 files |
 | GUI 证据 | 本轮 54/54 + 保留证据 8/8 = 62/62；P3-02 nonce 步骤 13/13 |
-| GitHub 治理 | 复核以普通 Conversation comment 留痕，不是 APPROVE；未合并、未转 Ready、未 Resolve 旧 Thread、未打 Tag |
+| 合并结果 | [PR #21 merged](https://github.com/odango-chan/dsh-skill-studio/pull/21)；merge commit `c14634dbff54535b82ab3ba5e7ece44fdaa3f6a6`；合并后 #18 head 已更新为该提交 |
+| 测试包 | [Actions run 48215928686](https://github.com/odango-chan/dsh-skill-studio/actions/runs/48215928686) artifact `skill-studio-vscode-vsix`（artifact ID `16243312122`）；内部 VSIX `skill-studio-0.4.0.vsix`，117,354 bytes，SHA-256 `5ba9cbb108d6739ceabd42891e4b396b21b12b93cbe26c5b22b941985e6e453b`；外层 artifact ZIP SHA-256 `020ac191a515d7551069f3877d269a8d9fe8a88e6ac9ef6129081b8266517ea1` |
+| GitHub 治理 | 转 Ready 后以 merge commit 合入 #18 功能分支；未提交 APPROVE、未 Resolve 旧 Thread、未打 Tag、未合入 main |
 
 #### P3-02：parent origin 信任边界
 
@@ -259,7 +262,7 @@ VS Code 与 DSH 操作同一个真实项目目录。文件系统是唯一事实�
 
 ### 8.3 PR #18 当前阻塞（仍未解决）
 
-[PR #18](https://github.com/odango-chan/dsh-skill-studio/pull/18) 当前仍为 OPEN / Draft，Head `feat/vscode-ui-round` @ `ce41386c127ee5a307c9767b01764247dfed4ecd`，Base `feat-unified-studio-suite` @ `66508db3fb66593b434ced0b548d8d4f9da83123`。
+[PR #18](https://github.com/odango-chan/dsh-skill-studio/pull/18) 当前仍为 OPEN / Draft，Head `feat/vscode-ui-round` @ `c14634dbff54535b82ab3ba5e7ece44fdaa3f6a6`（已包含 PR #21 的合并提交），Base `feat-unified-studio-suite` @ `66508db3fb66593b434ced0b548d8d4f9da83123`。
 
 已知 Extension Host Reload 恢复问题：
 - 之前的“PASS”测试使用了 VS Code 1.149 中不存在的 `Developer: Reload Extension Host` 命令，实际上没有重启 Extension Host。
@@ -273,10 +276,10 @@ VS Code 与 DSH 操作同一个真实项目目录。文件系统是唯一事实�
 | 对象 | 状态 | 分支 / Head | Base |
 |---|---|---|---|
 | main | 当前默认分支 | `b352080c44defda1576108cd7a5a3fcf7dc0571f` | — |
-| PR #18 | OPEN / Draft；Reload blocker 未解决 | `feat/vscode-ui-round` @ `ce41386c127ee5a307c9767b01764247dfed4ecd` | `feat-unified-studio-suite` @ `66508db3fb66593b434ced0b548d8d4f9da83123` |
-| PR #21 | OPEN / Draft；P2/P3 整改范围完成 | `feat/theme-remediation` @ `93e31b796c57d6634bc6cf42153e4d2d3df500c5` | `feat/vscode-ui-round` @ `ce41386c127ee5a307c9767b01764247dfed4ecd` |
+| PR #18 | OPEN / Draft；Reload blocker 未解决，已包含 #21 | `feat/vscode-ui-round` @ `c14634dbff54535b82ab3ba5e7ece44fdaa3f6a6` | `feat-unified-studio-suite` @ `66508db3fb66593b434ced0b548d8d4f9da83123` |
+| PR #21 | CLOSED / MERGED；P2/P3 整改已进入 #18 分支 | `feat/theme-remediation` @ `93e31b796c57d6634bc6cf42153e4d2d3df500c5` | `feat/vscode-ui-round` @ `ce41386c127ee5a307c9767b01764247dfed4ecd` |
 
-**注意：** PR #21 的整改任务已经完成，但 PR #21 仍基于 PR #18 的分支。PR #18 的 Reload blocker 解决前，不把 PR #21 的局部 PASS 扩大解释为整个 stacked PR 链可发布或可合入。
+**注意：** PR #21 已合入 #18 的功能分支，但 #18 仍未合入 main。该合并只完成 stacked 分支内部整合，不代表 Reload blocker 已解决，也不代表 0.4.0 已正式发布。
 
 ## 9. 本文的更新规则
 
@@ -291,7 +294,7 @@ VS Code 与 DSH 操作同一个真实项目目录。文件系统是唯一事实�
 
 实现状态必须引用准确的 PR、Commit、CI 或 GUI 证据。设计完成不等于实现完成，单元测试通过不等于真实 GUI 验收。
 
-**下一次强制复核触发点：PR #18 Extension Host Reload 恢复问题修复并完成独立复核之后。** 届时重新检查 PR #18 → PR #21 及其上游 stacked base、最新 main 和 DSH 上游，不直接把本草案当成最终冻结版本。
+**下一次强制复核触发点：PR #18 Extension Host Reload 恢复问题修复并完成独立代码复核与整合复核之后。** 届时重新检查 #18 当前 head、上游 stacked base、最新 main 和 DSH 上游，不直接把本草案当成最终冻结版本。
 
 ## 10. 修订记录
 
@@ -299,3 +302,4 @@ VS Code 与 DSH 操作同一个真实项目目录。文件系统是唯一事实�
 |---|---|---|
 | 2026-12-09 | 0.1.0 | 建立跨会话架构决策检查点；统一 SKILL Studio、DSH、CA 模式、TypeScript、Workspace、IDE Bridge 与 ca-agent-next 的职责和后续顺序。 |
 | 2026-12-09 | 0.1.1 | 刷新 PR #21 整改状态：P2/P3 范围全部完成，记录 P3-02 浏览器祖先 origin 信任边界、独立复核的准确范围、最终 Head 与 CI；将 PR #18 Reload 恢复列为当前主要阻塞。 |
+| 2026-12-09 | 0.1.2 | 记录 PR #21 已合并到 PR #18 功能分支（merge commit `c14634d`）、#18 head 更新、CI VSIX 测试包的来源与 SHA-256；确认 PR #18 Reload 仍未解决且 main 未变。 |
