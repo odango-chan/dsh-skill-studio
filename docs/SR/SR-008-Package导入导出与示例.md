@@ -12,7 +12,7 @@
 - **Skill Python**：独立功能 VS Code Extension，依赖 Package Explorer。首期承载 Python 相关 Importer、Schema 导入、Dependency Service 实现、Python 消费资源生成、Python Preview 和 Procedure 生成。
 - **SKILL Studio Pack**：Extension Pack，仅组合安装 Package Explorer 与 Skill Python。
 
-Package Explorer 单独安装时只有只读能力。Skill Python 安装后通过 Package Explorer API 注册只读资源/Dependency Provider，并使用 VS Code 原生 Commands / Menus contribution points 将自己的业务操作加入 Package Explorer 标题菜单和 Skill 右键菜单。
+Package Explorer 单独安装时只有只读能力。Skill Python 安装后通过 Package Explorer API 注册补充只读资源 Provider，并使用 VS Code 原生 Commands / Menus contribution points 将自己的业务操作加入 Package Explorer 标题菜单和 Skill 右键菜单。Package Explorer 自己读取语言无关的 Dependency declarations / Lock / Snapshots。
 
 ## Skill Package 形态
 
