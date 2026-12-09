@@ -1,1 +1,1 @@
-sha256=41e5811a5c0f0babc52929dfe20376624985e131e817c7a1825728aaf26a8d7b  size=133261
+file=skill-studio-0.4.0.vsix size=133952 sha256=d9aba4baf36f6cc69bacd4ee918e8f7beade088424de005adff56cbaed4a7505

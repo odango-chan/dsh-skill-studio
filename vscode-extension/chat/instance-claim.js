@@ -169,6 +169,20 @@ async function acquireWindowsClaim(options) {
   const child = spawnMutexHelper({ instanceId, releaseFile, waitMs, scriptPath: options.helperScript });
   if (!child) return { ok: false, reason: "claim-unavailable" };
   const answer = await readFirstLine(child, waitMs + 30_000);
+  const acquiredLine = answer.line === "ACQUIRED" || answer.line === "ACQUIRED-ABANDONED";
+  if (!acquiredLine) {
+    if (child.exitCode === null) {
+      try {
+        child.kill();
+      } catch {
+        // already gone
+      }
+    }
+    return {
+      ok: false,
+      reason: answer.line === "TIMEOUT" ? "claim-busy" : "claim-unavailable",
+    };
+  }
   const claim = {
     backend: "win32-mutex",
     instanceId,
@@ -181,23 +195,13 @@ async function acquireWindowsClaim(options) {
     held: true,
     acquiredAfterMs: Date.now() - startedAt,
   };
-  if (!answer.line || answer.line.startsWith("TIMEOUT")) {
-    claim.held = false;
-    if (child.exitCode === null) {
-      try {
-        child.kill();
-      } catch {
-        // already gone
-      }
-    }
-    return { ok: false, reason: answer.line && answer.line.startsWith("TIMEOUT") ? "claim-busy" : "claim-unavailable" };
-  }
-  return { ok: true, claim, reentrant: false, abandoned: answer.line.startsWith("ACQUIRED-ABANDONED") };
+  return { ok: true, claim, reentrant: false, abandoned: answer.line === "ACQUIRED-ABANDONED" };
 }
 
 /** Whether the helper owning a Windows claim is still alive. */
 function windowsClaimHeld(claim) {
   if (!claim || claim.held !== true) return false;
+  if (claim.child.killed === true) return false;
   if (claim.child.exitCode !== null || claim.child.signalCode !== null) return false;
   return true;
 }

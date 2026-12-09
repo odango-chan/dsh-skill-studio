@@ -525,6 +525,9 @@ for (const marker of [
   "postclaim",
   "cleanup-pending",
   "process-missing-or-recycled",
+  // Records are Node-written BOM-less UTF-8; the reaper must not decode them with
+  // the ANSI code page (non-ASCII instance paths would corrupt the identity).
+  "System.Text.Encoding]::UTF8",
 ]) {
   if (!reaperSource.includes(marker)) fail(`The instance reaper is missing its "${marker}" claim/stop contract.`);
 }

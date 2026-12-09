@@ -124,6 +124,15 @@ function instanceUnverifiedError(message) {
   return error;
 }
 
+/** Resolve after at most `timeoutMs`, swallowing rejection (shutdown best effort). */
+function promiseWithTimeout(promise, timeoutMs) {
+  if (!promise || typeof promise.then !== "function") return Promise.resolve();
+  return Promise.race([
+    Promise.resolve(promise).catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, timeoutMs)),
+  ]);
+}
+
 /** Safe JSON read, returning null instead of throwing. */
 function readJson(file) {
   try {
@@ -1178,25 +1187,6 @@ class DshChatView {
   }
 
   /**
-   * Run `fn` while holding one instance's claim.
-   *
-   * @template T
-   * @param {string} instanceId
-   * @param {{ kind?: string, waitMs?: number }} options
-   * @param {(claim: object) => Promise<T>} fn
-   * @returns {Promise<{ ok: true, value: T } | { ok: false, reason: string }>}
-   */
-  async withInstanceClaim(instanceId, options, fn) {
-    const acquired = await this.acquireInstanceClaim(instanceId, options);
-    if (!acquired.ok) return acquired;
-    try {
-      return { ok: true, value: await fn(acquired.claim) };
-    } finally {
-      await this.releaseInstanceClaim(instanceId, acquired.claim);
-    }
-  }
-
-  /**
    * Delete `stopped` tombstones (and their launch tokens) left by the detached
    * reaper, once the tombstoned service is re-proven gone. Runs under the claim,
    * so it can never race a still-running reaper for the same instance.
@@ -1410,12 +1400,10 @@ class DshChatView {
       // Persist `running` BEFORE releasing the claim: this is the adoption commit
       // point. The reaper's post-claim read must observe `running`, so an
       // already-adopted instance is never killed from a historical `dormant`.
-      if (!isClaimHeld(acquired.claim)) {
-        throw instanceUnverifiedError(
-          "The per-instance coordination claim was lost before adoption could be persisted; refusing to report adoption.",
-        );
-      }
-      this.record = this.registry.touch(fresh.instanceId, {
+      // The claim is re-checked AFTER the write: a lost claim (helper crash) must
+      // never be reported as a successful adoption, and a failed write is not a
+      // successful commitment either.
+      const persisted = this.registry.touch(fresh.instanceId, {
         ...(verified.recordPatch ?? {}),
         state: INSTANCE_STATE.RUNNING,
         windowId: this.windowId,
@@ -1423,7 +1411,13 @@ class DshChatView {
         authority: verified.host.authority,
         port: verified.host.port,
         dshVersion: this.dshVersion,
-      }) ?? fresh;
+      });
+      if (!persisted || !isClaimHeld(acquired.claim)) {
+        throw instanceUnverifiedError(
+          "The per-instance coordination claim was lost (or the adoption record could not be persisted); refusing to report adoption.",
+        );
+      }
+      this.record = persisted;
       this.ownsHost = true;
     } finally {
       await this.releaseInstanceClaim(chosen.instanceId, acquired.claim);
@@ -1588,6 +1582,9 @@ class DshChatView {
               reason: decision.reason,
             },
           }),
+        // Fencing: a stop may only proceed while this host still owns the claim
+        // (a lost helper/reaper claim must never authorise a kill).
+        assertClaim: () => isClaimHeld(acquired.claim),
         log: (event, data) => this.log(event, data),
       });
       this.log("dshChat.instance.reap", {
@@ -1617,9 +1614,14 @@ class DshChatView {
    */
   async resolveStopTarget(record) {
     if (!record) return { blocked: "no-record" };
-    const withDirectory = record.instanceDirectory
-      ? record
-      : { ...record, instanceDirectory: this.instanceDirectory(record.instanceId) };
+    // A schema-v1 legacy record predates `instanceDirectory`; derive it so the
+    // listener command line can be matched. A schema-v2 record with a missing field
+    // is UNKNOWN and must stay fail-closed: deriving it here would silently repair
+    // an incomplete v2 identity.
+    const withDirectory =
+      record.instanceDirectory || Number(record.schema) >= 2
+        ? record
+        : { ...record, instanceDirectory: this.instanceDirectory(record.instanceId) };
     return resolveStopTarget(withDirectory, {
       probeProcess: probeWindowsProcess,
       probeListener: probeWindowsListener,
@@ -2138,56 +2140,54 @@ class DshChatView {
     this.disposeListeners();
     this.stopHeartbeat();
     this.disposeAdapter();
-    // Do not let an in-flight adoption write `running` after this method marks the
-    // record dormant; that would cancel the reaper and strand a live service.
-    if (this.activationAdoption) {
-      try {
-        await this.activationAdoption;
-      } catch {
-        // already logged by adoptOnActivation
-      }
-      this.activationAdoption = null;
-    }
-    // A Chat-triggered restore/connect may still be in flight even when activation
-    // adoption already finished. Serialize with it too, otherwise it could persist
-    // `running` after the mark-dormant below.
-    if (this.connecting) {
-      try {
-        await this.connecting;
-      } catch {
-        // the connect path already reported its own failure
-      }
-      this.connecting = null;
-    }
     const stopOnExit = vscode.workspace.getConfiguration("skillStudio.dshChat").get("stopOnExit", true) !== false;
-    if (this.record) {
-      // Marking dormant under the cross-process claim keeps a concurrently waiting
-      // reaper from deciding on a half-written state transition. The claim is best
-      // effort here (extension shutdown must not block for long); even without it
-      // the reaper's post-claim fresh read + heartbeat-age check still prevents a
-      // kill of a live host.
-      const acquired = await this.acquireInstanceClaim(this.record.instanceId, { waitMs: JANITOR_CLAIM_WAIT_MS });
-      try {
-        this.registry.touch(this.record.instanceId, { state: INSTANCE_STATE.DORMANT });
-        if (!acquired.ok) {
-          this.log("dshChat.instance.dormant.claim-blocked", {
-            instanceId: this.record.instanceId,
-            reason: acquired.reason,
-          });
-        }
-      } finally {
-        if (acquired.ok) await this.releaseInstanceClaim(this.record.instanceId, acquired.claim);
-      }
-      if (stopOnExit) this.spawnReaper(this.record);
-      else {
-        this.registry.remove(this.record.instanceId);
-        await this.forgetLaunchUrl(this.record.instanceId);
-        this.log("dshChat.instance.left-running", { instanceId: this.record.instanceId, pid: this.record.pid });
-      }
-      this.record = null;
-    }
+    // Fast path: an instance this host already owns is marked dormant and gets its
+    // reaper before awaiting anything. Extension shutdown is not awaited by VS Code
+    // (core.js subscripts `void chat.dispose()`), so awaiting slow in-flight work
+    // first could let the host be torn down with the record still `running` and no
+    // reaper at all.
+    await this.#disposeRecord(stopOnExit);
+    // Bounded wait for an in-flight adoption/connect; it may still persist `running`.
+    await promiseWithTimeout(this.activationAdoption, 5000);
+    this.activationAdoption = null;
+    await promiseWithTimeout(this.connecting, 5000);
+    this.connecting = null;
+    // If the in-flight operation committed a record after the fast path, retire it now.
+    await this.#disposeRecord(stopOnExit);
     this.webview = null;
     this.webviewView = null;
+  }
+
+  /**
+   * Mark the currently owned record dormant and spawn its detached reaper (or leave
+   * it running when `stopOnExit` is false). Safe to call twice: the second call only
+   * acts when an in-flight adoption committed a record after the first.
+   */
+  async #disposeRecord(stopOnExit) {
+    if (!this.record) return false;
+    const instanceId = this.record.instanceId;
+    const record = this.record;
+    // Marking dormant under the cross-process claim keeps a concurrently waiting
+    // reaper from deciding on a half-written transition. The claim is best effort
+    // here (shutdown must not block for long); even without it the reaper's
+    // post-claim fresh read + heartbeat-age check still prevents a kill of a live host.
+    const acquired = await this.acquireInstanceClaim(instanceId, { waitMs: JANITOR_CLAIM_WAIT_MS });
+    try {
+      this.registry.touch(instanceId, { state: INSTANCE_STATE.DORMANT });
+      if (!acquired.ok) {
+        this.log("dshChat.instance.dormant.claim-blocked", { instanceId, reason: acquired.reason });
+      }
+    } finally {
+      if (acquired.ok) await this.releaseInstanceClaim(instanceId, acquired.claim);
+    }
+    if (stopOnExit) this.spawnReaper(record);
+    else {
+      this.registry.remove(instanceId);
+      await this.forgetLaunchUrl(instanceId);
+      this.log("dshChat.instance.left-running", { instanceId, pid: record.pid });
+    }
+    this.record = null;
+    return true;
   }
 
   /**

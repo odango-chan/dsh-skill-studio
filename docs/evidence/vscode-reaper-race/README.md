@@ -24,32 +24,53 @@
 
 | 文件 | 内容 |
 |---|---|
-| `claim-tests.txt` | 真实跨进程 kernel mutex 测试：4/4 PASS |
-| `reaper-race-tests.txt` | 生产 Reaper + 生产 claim 的真实进程确定性竞态/失败路径测试：8/8 PASS |
+| `claim-tests.txt` | 真实跨进程 kernel mutex + helper 失败 fail-closed + 非 Windows lease fallback 测试：5/5 PASS（Windows 上 5 项；Linux 上跑 lease fallback 2 项） |
+| `reaper-race-tests.txt` | 生产 Reaper + 生产 claim 的真实进程确定性竞态/失败路径测试：10/10 PASS |
 | `instance-lifecycle-tests.txt` | PR #18 原有 Windows 进程树测试：6/6 PASS（保留） |
 | `unit-run.txt` / `unit-tool-evidence.txt` | transport 14/14、tool-evidence 10/10 |
-| `unit-appearance.txt` | appearance 111/112；唯一失败为本地 CRLF 环境导致的 theme artifact `--check`（见 §6） |
+| `unit-appearance.txt` | appearance 114/115；唯一失败为本地 CRLF 环境导致的 theme artifact `--check`（见 §6） |
 | `adoption-wins.reaper.log` | 场景 1：Reaper 先见 `dormant`，adoption 写 `running` 后 Reaper 在 claim 内重读并退出 |
 | `adoption-wins.record.json` | 场景 1 结束记录：`state=running`，服务未被杀 |
 | `reaper-wins.reaper.log` | 场景 2：Reaper 持有 claim 期间 adoption 获取失败；`taskkill` 退出码 0 后复探确认并写 tombstone |
 | `reaper-wins.record.json` | 场景 2 tombstone：`state=stopped`、`stopVerified=true`、`stopProof` |
+| `non-ascii-path.reaper.log` / `.record.json` | 非 ASCII（CJK）实例路径：生产 Reaper 按 UTF-8 读取并成功停止，record 不被 mojibake 化 |
 | `vsix-sha256.txt` | 新 VSIX 文件名、大小与 SHA-256 |
+| `ci-run-48255533197.log` | GitHub Actions `VS Code Extension` 完整日志（首个 PR head） |
+
+## 2.1 Windows CI 结果（GitHub Actions）
+
+Run `48255533197`（workflow `VS Code Extension`，PR #26 head `2c4919b`）：
+
+| Job | 结果 |
+|---|---|
+| `windows-process` | PASS：`4/4 claim tests` + `6/6 Windows process-tree tests` + `8/8 reaper race tests` |
+| `verify` | PASS：manifest、`14/14` transport、`112/112` appearance（Linux 上 theme `--check` 通过）、`10/10` tool-evidence、Web Extension Host、Desktop Extension Host、VSIX 打包（33 files / 129.82 KB） |
+
+`verify` job 的 Linux 环境同时覆盖了本地因 CRLF 无法通过的 theme artifact `--check`，因此 §6
+中该本地 PARTIAL 的权威结论为 CI PASS。
+
+final head 的 CI 结果以 PR #26 的 checks 为准；本文件与测试计数对应 final head 的本地运行
+（5/5 claim、10/10 reaper race、6/6 process-tree、14/14 transport、114/115 appearance 本地/
+112/112 Linux CI）。
 
 ## 3. 场景 1：adoption wins（Reaper 不使用旧快照）
 
 `adoption-wins.reaper.log` 关键行：
 
 ```json
-{"pid":3796,"state":"dormant","event":"precheck"}
-{"name":"Local\\skill-studio-instance-claim-evidence-1","event":"claim-acquired"}
-{"pid":3796,"state":"running","event":"postclaim"}
+{"instanceId":"instance-32764-1","pid":13228,"state":"dormant","event":"precheck"}
+{"name":"Local\\skill-studio-instance-claim-instance-32764-1","event":"claim-acquired"}
+{"pid":13228,"state":"running","event":"postclaim"}
 {"state":"running","reason":"state-changed","event":"postclaim-skip"}
 ```
 
 - Reaper `precheck` 看到的历史状态确实是 `dormant`；
-- adoption 在持有同一 claim 期间把记录写成 `running` 并释放；
+- 场景脚本用生产 claim 模拟 adoption 的提交点：持有 claim → 把记录写成 `running` 并刷新
+  heartbeat → 释放 claim（真实 `view.js` adoption 的顺序由 `appearance.cjs`
+  `the Extension Host holds the same claim` 的源码顺序断言覆盖；production adoption 本身
+  需要 VS Code Extension Host，未在本进程级测试中执行，标记 PARTIAL）；
 - Reaper 拿到 claim 后 `postclaim` 读到 `running` 并退出；
-- `adoption-wins.record.json` 仍为 `state=running`，服务 PID 3796 未被 `taskkill`
+- `adoption-wins.record.json` 仍为 `state=running`，服务 PID 未被 `taskkill`
   （日志中没有 `taskkill` 事件）。
 
 ## 4. 场景 2：Reaper wins（adoption 被拒绝，停止被证明）
@@ -57,20 +78,39 @@
 `reaper-wins.reaper.log` 关键行：
 
 ```json
-{"name":"Local\\skill-studio-instance-claim-evidence-2","event":"claim-acquired"}
+{"name":"Local\\skill-studio-instance-claim-instance-32764-2","event":"claim-acquired"}
 {"event":"test-barrier-released"}
-{"pid":16616,"state":"dormant","event":"postclaim"}
-{"exitCode":0,"pid":16616,"event":"taskkill"}
+{"pid":20580,"state":"dormant","event":"postclaim"}
+{"exitCode":0,"pid":20580,"event":"taskkill"}
 {"reason":"exit-confirmed","taskkillExit":0,"event":"stopped-proven-gone"}
 ```
 
 - Reaper 持有 claim 期间，真实 adoption 侧尝试获取 claim 得到
-  `{ ok: false, reason: "claim-busy" }`（由 `reaper-race` 测试与证据生成脚本实际输出）；
+  `{ ok: false, reason: "claim-busy" }`（`reaper-race-tests.txt` 与本次证据运行的实际输出）；
 - `taskkill` 返回退出码 0 后，Reaper 继续轮询并复探原 service 身份，确认消失后才写
   `stopped` tombstone；
 - `reaper-wins.record.json` 显示 `stopVerified=true`、`stopProof.taskkillExit=0`、
   `stopProof.probe=process-missing-or-recycled`；record 未被删除，launch token 留给下一次
   activation 在 `cleanupStoppedRecord` 中与 record 一起删除。
+
+## 4.1 场景 3：非 ASCII 实例路径（BLOCKER 回归）
+
+`non-ascii-path.reaper.log`：实例目录名为 `非ASCII-实例-目录`。生产 Reaper 在
+`precheck` → `claim-acquired` → `postclaim` → `taskkill` → `stopped-proven-gone` 全流程成功，
+没有 `identity-unknown`，且 `non-ascii-path.record.json` 中 `instanceDirectory` 仍为原始 CJK
+路径（Node 以 UTF-8 读取校验一致）。这证明 Reaper 没有用 Windows PowerShell 的 ANSI 默认
+代码页解码 Node 写入的 BOM-less UTF-8 record。
+
+### 证据重放
+
+证据文件由生产 Reaper + 生产 claim 的测试场景生成，可用以下命令复现（需要 Windows）：
+
+```powershell
+cd vscode-extension
+$env:SKILL_STUDIO_REAPER_EVIDENCE_DIR = "...\docs\evidence\vscode-reaper-race"
+node test/windows/reaper-race.cjs
+Remove-Item Env:SKILL_STUDIO_REAPER_EVIDENCE_DIR
+```
 
 ## 5. 失败路径（真实进程 + 生产被测函数）
 
@@ -88,17 +128,30 @@
   mismatch）的外部 Node 进程存活；Reaper 未执行 `taskkill`，只把原服务记录 tombstone。
 - `a reaper whose holder crashed recovers ...`：holder 进程被 `/T /F` 杀死后，Reaper
   恢复 claim 并停止 `dormant` 服务，证明崩溃锁可恢复。
+- `a reaper does not stop anything while a live owner holds the claim (claim-timeout)`：
+  测试进程持有生产 claim，Reaper 等待 2 s 后退出；服务存活、record 仍 `dormant`、
+  无 `taskkill`。
+- `a non-ASCII instance path ...`：见 §4.1。
+- appearance 单测：`Node-side fencing`（claim 丢失时不得 kill）、`proven-gone process facts`
+  （command line mismatch + foreign listener 不得清理 record/token）、`schema-v2 incomplete
+  identity` 不得被 listener 静默修复。
 
 ## 6. 局限与诚实标记
 
 - **theme artifact check（本地 PARTIAL）**：本机 `core.autocrlf=true`，仓库以 CRLF
   checkout，而 `scripts/build-theme.mjs --check` 生成 LF；同一 checkout 在基线
   `1d8bfb4` 也失败（已在该 commit 的临时 worktree 复现）。Linux CI 的 `npm run check`
-  是权威结果，见 PR CI。
+  已 PASS（appearance 112/112），是权威结果。
+- **production adoption 动态路径（PARTIAL）**：`view.js` 的 claim 内“校验 → 持久化 running
+  → 释放 claim”由源码顺序断言覆盖；真正执行 `restoreOwnedHost` 需要 VS Code Extension
+  Host，本进程级测试用生产 claim + 记录写入模拟该提交点（场景 1）。
 - **CIM 探测失败的真实 Reaper 注入（PARTIAL）**：生产脚本无法在不修改生产代码的前提
   下注入 CIM 失败；该分支由 `appearance.cjs` 的 `PROBE_FAILED`/UNKNOWN 单测和 reaper
   脚本代码路径覆盖，未提供真实进程证据。
 - **GUI 验收（未重跑）**：真实 VS Code + DSH Desktop 的 `restartLifecycle` /
   `reloadHost` / `stopRestored` GUI 证据仍引用 PR #18 的 final7 记录；本轮修复由确定性
   进程级测试覆盖，未重新采集 GUI 截图。
-- **Windows CI（待回填）**：见 PR 的 `VS Code Extension` workflow 结果。
+- **Windows CI**：首个 PR head（`2c4919b`）Run `48255533197` 的 `windows-process` 与
+  `verify` 均 PASS，详见 §2.1 与 `ci-run-48255533197.log`；最终 head（含 BLOCKER 修复与
+  新增 10 项 reaper race / 5 项 claim / appearance 114 项测试）的 CI 结果以 PR #26 checks
+  为准。

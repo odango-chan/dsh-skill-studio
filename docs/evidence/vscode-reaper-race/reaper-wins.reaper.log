@@ -1,6 +1,6 @@
-{"instanceId":"evidence-2","pid":16616,"state":"dormant","event":"precheck","at":"2026-12-09T07:47:54.1177276Z"}
-{"instanceId":"evidence-2","name":"Local\\skill-studio-instance-claim-evidence-2","event":"claim-acquired","at":"2026-12-09T07:47:54.2238815Z"}
-{"at":"2026-12-09T07:47:57.0536276Z","event":"test-barrier-released"}
-{"heartbeatAt":"2026-12-09T06:47:52.026Z","pid":16616,"state":"dormant","event":"postclaim","at":"2026-12-09T07:47:57.0603803Z"}
-{"output":"成功: 已终止 PID 16616 (属于 PID 34652 子进程)的进程。","exitCode":0,"pid":16616,"event":"taskkill","at":"2026-12-09T07:47:58.0558194Z"}
-{"reason":"exit-confirmed","taskkillExit":0,"event":"stopped-proven-gone","at":"2026-12-09T07:47:58.6172811Z"}
+{"instanceId":"instance-32764-2","pid":20580,"state":"dormant","event":"precheck","at":"2026-12-09T08:31:36.5855999Z"}
+{"instanceId":"instance-32764-2","name":"Local\\skill-studio-instance-claim-instance-32764-2","event":"claim-acquired","at":"2026-12-09T08:31:36.6858566Z"}
+{"at":"2026-12-09T08:31:39.5695853Z","event":"test-barrier-released"}
+{"heartbeatAt":"2026-12-09T07:31:34.593Z","pid":20580,"state":"dormant","event":"postclaim","at":"2026-12-09T08:31:39.5764026Z"}
+{"output":"成功: 已终止 PID 20580 (属于 PID 31244 子进程)的进程。","exitCode":0,"pid":20580,"event":"taskkill","at":"2026-12-09T08:31:40.2906759Z"}
+{"reason":"exit-confirmed","taskkillExit":0,"event":"stopped-proven-gone","at":"2026-12-09T08:31:40.8140423Z"}

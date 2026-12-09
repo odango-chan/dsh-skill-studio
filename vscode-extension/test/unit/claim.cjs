@@ -20,15 +20,19 @@ const { spawn, execFileSync } = require("node:child_process");
 
 const claim = require("../../chat/instance-claim.js");
 
-if (process.platform !== "win32") {
-  console.log("SKIP: the kernel named-mutex claim is Windows-only; the lease fallback is covered by its own smoke test");
-  process.exit(0);
-}
-
+const IS_WIN32 = process.platform === "win32";
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "skill-studio-claim-"));
 const tests = [];
 function test(name, fn) {
   tests.push({ name, fn });
+}
+/** Kernel named-mutex tests: Windows only. */
+function winTest(name, fn) {
+  if (IS_WIN32) test(name, fn);
+}
+/** Non-Windows bounded-lease fallback tests. */
+function leaseTest(name, fn) {
+  if (!IS_WIN32) test(name, fn);
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -107,7 +111,7 @@ async function readMarker(markerFile) {
   });
 }
 
-test("acquisition creates a kernel mutex, is re-entrant in-process, and frees on the outer release", async () => {
+winTest("acquisition creates a kernel mutex, is re-entrant in-process, and frees on the outer release", async () => {
   const directory = freshDirectory("reentrant");
   const instanceId = "reentrant-instance";
   const outer = await claim.acquireInstanceClaim({ directory, instanceId, waitMs: 5000 });
@@ -123,7 +127,7 @@ test("acquisition creates a kernel mutex, is re-entrant in-process, and frees on
   assert.equal(claim.claimHeld(outer.claim), false);
 });
 
-test("a real competing Extension-Host process blocks acquisition while it is alive", async () => {
+winTest("a real competing Extension-Host process blocks acquisition while it is alive", async () => {
   const directory = freshDirectory("busy");
   const instanceId = "busy-instance";
   const marker = path.join(directory, "marker.json");
@@ -147,7 +151,7 @@ test("a real competing Extension-Host process blocks acquisition while it is ali
   }
 });
 
-test("a holder whose mutex helper is killed is recovered, never permanently blocked", async () => {
+winTest("a holder whose mutex helper is killed is recovered, never permanently blocked", async () => {
   const directory = freshDirectory("abandoned");
   const instanceId = "abandoned-instance";
   const marker = path.join(directory, "marker.json");
@@ -188,7 +192,7 @@ test("a holder whose mutex helper is killed is recovered, never permanently bloc
   }
 });
 
-test("fencing: a released claim no longer authorises anything", async () => {
+winTest("fencing: a released claim no longer authorises anything", async () => {
   const directory = freshDirectory("fencing");
   const instanceId = "fencing-instance";
   const acquired = await claim.acquireInstanceClaim({ directory, instanceId, waitMs: 5000 });
@@ -196,6 +200,65 @@ test("fencing: a released claim no longer authorises anything", async () => {
   assert.equal(claim.claimHeld(acquired.claim), true);
   await claim.releaseInstanceClaim(acquired.claim);
   assert.equal(claim.claimHeld(acquired.claim), false, "a released claim must not authorise a stop");
+});
+
+winTest("an unexpected helper answer is fail-closed, not an acquired claim", async () => {
+  const directory = freshDirectory("helper-error");
+  const instanceId = "helper-error-instance";
+  // The production helper prints ERROR and exits on its own failure path; an
+  // ERROR answer must never be interpreted as ownership of the kernel mutex.
+  const fakeHelper = path.join(directory, "fake-helper.ps1");
+  fs.writeFileSync(fakeHelper, "[Console]::Out.WriteLine('ERROR')\n[Console]::Out.Flush()\nexit 4\n", "utf8");
+  const result = await claim.acquireInstanceClaim({
+    directory,
+    instanceId,
+    waitMs: 5000,
+    helperScript: fakeHelper,
+  });
+  assert.equal(result.ok, false, "an ERROR helper answer must not grant the claim");
+  assert.equal(result.reason, "claim-unavailable");
+});
+
+// ------------------------------------------------ non-Windows lease fallback
+
+leaseTest("the bounded-lease fallback acquires, is re-entrant and releases", async () => {
+  const directory = freshDirectory("lease-reentrant");
+  const instanceId = "lease-reentrant-instance";
+  const outer = await claim.acquireInstanceClaim({ directory, instanceId, waitMs: 1000, leaseMs: 5000 });
+  assert.equal(outer.ok, true);
+  assert.equal(outer.claim.backend, "lease");
+  assert.equal(claim.claimHeld(outer.claim), true);
+  const inner = await claim.acquireInstanceClaim({ directory, instanceId, waitMs: 1000, leaseMs: 5000 });
+  assert.equal(inner.ok, true);
+  assert.equal(inner.reentrant, true);
+  await claim.releaseInstanceClaim(inner.claim);
+  assert.equal(claim.claimHeld(outer.claim), true);
+  await claim.releaseInstanceClaim(outer.claim);
+  assert.equal(claim.claimHeld(outer.claim), false);
+});
+
+leaseTest("the bounded-lease fallback refuses a live lease and recovers an expired one", async () => {
+  const directory = freshDirectory("lease-stale");
+  const instanceId = "lease-stale-instance";
+  const claimFile = path.join(directory, `${instanceId}.claim`);
+  fs.writeFileSync(
+    claimFile,
+    `${JSON.stringify({ instanceId, kind: "host", claimId: "live", pid: process.pid, leaseUntil: Date.now() + 10000 })}\n`,
+    "utf8",
+  );
+  const busy = await claim.acquireInstanceClaim({ directory, instanceId, waitMs: 200, pollMs: 20, leaseMs: 1000 });
+  assert.equal(busy.ok, false);
+  assert.equal(busy.reason, "claim-busy");
+  // An expired lease is the documented fallback recovery (non-Windows only: no
+  // detached reaper exists, so there is no process-identity proof to use).
+  fs.writeFileSync(
+    claimFile,
+    `${JSON.stringify({ instanceId, kind: "host", claimId: "expired", pid: 999999, leaseUntil: Date.now() - 1 })}\n`,
+    "utf8",
+  );
+  const recovered = await claim.acquireInstanceClaim({ directory, instanceId, waitMs: 2000, leaseMs: 1000 });
+  assert.equal(recovered.ok, true);
+  await claim.releaseInstanceClaim(recovered.claim);
 });
 
 (async () => {

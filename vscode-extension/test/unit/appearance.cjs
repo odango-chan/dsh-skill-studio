@@ -1301,6 +1301,129 @@ test("taskkill's exit code and an unconfirmed exit keep the record, identity and
   assert.deepEqual(cleanCalls.secrets, ["kill-semantics"]);
 });
 
+test("a lost coordination claim forbids the kill (Node-side fencing)", async () => {
+  const record = {
+    schema: 2,
+    instanceId: "claim-fencing",
+    owner: instances.OWNER_ID,
+    pid: 4242,
+    processCreationTime: "2026-01-01T00:00:00.0000000Z",
+    executablePath: "C:\\DeepSeek Harness.exe",
+    serviceCommandLine: "\"C:\\DeepSeek Harness.exe\" --patch c:\\instances\\claim-fencing\\companion\\cordis.patch.yml",
+    instanceDirectory: "c:\\instances\\claim-fencing",
+  };
+  const live = {
+    pid: 4242,
+    creationTime: record.processCreationTime,
+    executablePath: record.executablePath,
+    commandLine: record.serviceCommandLine,
+  };
+  let kills = 0;
+  let pending = null;
+  const result = await instances.stopVerified(record, {
+    probeProcess: async () => live,
+    assertClaim: () => false,
+    killTree: async () => {
+      kills += 1;
+      return { ok: true, exitCode: 0 };
+    },
+    markCleanupPending: (_entry, decision) => {
+      pending = decision.reason;
+    },
+  });
+  assert.equal(kills, 0, "a lost claim must never authorise taskkill");
+  assert.equal(result.killed, false);
+  assert.equal(result.cleaned, false);
+  assert.equal(pending, "claim-lost");
+});
+
+test("a foreign authority cleanup needs proven-gone process facts, not a corrupted command line", async () => {
+  const record = {
+    schema: 2,
+    instanceId: "corrupt-identity",
+    owner: instances.OWNER_ID,
+    pid: 4242,
+    processCreationTime: "2026-01-01T00:00:00.0000000Z",
+    executablePath: "C:\\DeepSeek Harness.exe",
+    // The recorded command line no longer matches the live one (corruption / stale
+    // record). That proves a MISMATCH, not that the service disappeared.
+    serviceCommandLine: "\"C:\\DeepSeek Harness.exe\" --patch c:\\instances\\mojibake",
+    instanceDirectory: "c:\\instances\\corrupt-identity",
+    authority: "127.0.0.1:5555",
+    port: 5555,
+  };
+  const target = await instances.resolveStopTarget(record, {
+    probeProcess: async () => ({
+      pid: 4242,
+      creationTime: record.processCreationTime,
+      executablePath: record.executablePath,
+      commandLine: "\"C:\\DeepSeek Harness.exe\" --patch c:\\instances\\someone-else",
+    }),
+    probeListener: async () => ({
+      pid: 777,
+      creationTime: "2026-02-02T00:00:00.0000000Z",
+      executablePath: "C:\\other.exe",
+      commandLine: "other.exe unrelated",
+    }),
+    platform: "win32",
+  });
+  assert.equal(
+    target.cleanupOnly,
+    undefined,
+    "a command-line mismatch must not delete the record/token while the service may be alive",
+  );
+  assert.equal(target.blocked, "authority-foreign");
+
+  // A genuinely recycled PID (creation-time mismatch) plus a foreign listener IS a
+  // proven-gone original service and may be cleaned up.
+  const recycled = await instances.resolveStopTarget(
+    { ...record, processCreationTime: "2000-01-01T00:00:00.0000000Z" },
+    {
+      probeProcess: async () => ({
+        pid: 4242,
+        creationTime: "2026-12-09T00:00:00.0000000Z",
+        executablePath: record.executablePath,
+        commandLine: record.serviceCommandLine,
+      }),
+      probeListener: async () => ({
+        pid: 777,
+        creationTime: "2026-02-02T00:00:00.0000000Z",
+        executablePath: "C:\\other.exe",
+        commandLine: "other.exe unrelated",
+      }),
+      platform: "win32",
+    },
+  );
+  assert.equal(recycled.cleanupOnly, true);
+});
+
+test("the stop resolver refuses an incomplete schema-v2 record before any listener repair", async () => {
+  const record = {
+    schema: 2,
+    instanceId: "incomplete-stop",
+    owner: instances.OWNER_ID,
+    pid: 999,
+    processCreationTime: "2000-01-01T00:00:00.0000000Z",
+    executablePath: "C:\\old.exe",
+    serviceCommandLine: "\"C:\\old.exe\" --patch c:\\instances\\incomplete-stop",
+    // instanceDirectory intentionally missing: a v2 stop identity is incomplete.
+    authority: "127.0.0.1:5555",
+    port: 5555,
+  };
+  const target = await instances.resolveStopTarget(record, {
+    probeProcess: async () => null,
+    probeListener: async () => ({
+      pid: 777,
+      creationTime: "2026-12-09T00:00:00.0000000Z",
+      executablePath: "C:\\DeepSeek Harness.exe",
+      commandLine: "DeepSeek Harness.exe --patch c:\\instances\\incomplete-stop\\companion\\cordis.patch.yml",
+    }),
+    platform: "win32",
+  });
+  assert.equal(target.blocked, "record-identity-incomplete:instanceDirectory");
+  assert.equal(target.record, undefined, "no listener 'repair' may make an incomplete v2 record killable");
+});
+
 test("a reaper tombstone is deleted with its token only after the service is re-proven gone", async () => {
   const record = {
     schema: 2,
@@ -2853,6 +2976,13 @@ test("the instance reaper coordinates through the shared kernel mutex and re-rea
   assert.ok(reaper.includes("WaitOne"), "acquisition must be a bounded kernel wait");
   assert.ok(reaper.includes("AbandonedMutexException"), "a crashed holder must be recovered via the abandoned mutex");
   assert.ok(reaper.includes("ReleaseMutex"), "every exit path must release the claim");
+  // Node writes the record as BOM-less UTF-8; Windows PowerShell 5.1 would decode
+  // it with the ANSI code page unless the reaper says UTF-8 explicitly (non-ASCII
+  // instance paths would otherwise be corrupted and never stopped).
+  assert.ok(
+    reaper.includes("System.Text.Encoding]::UTF8"),
+    "the record must be read as UTF-8, not with the system ANSI code page",
+  );
   // The decision is never made on a pre-claim snapshot.
   const sleepAt = reaper.indexOf("Start-Sleep -Seconds $WaitSeconds");
   const claimAt = reaper.indexOf("WaitOne", sleepAt);

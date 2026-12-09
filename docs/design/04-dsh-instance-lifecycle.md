@@ -147,8 +147,18 @@ Local\skill-studio-instance-claim-<instanceId>
   没有需要清理的锁文件，也没有"锁状态 UNKNOWN 却继续杀进程"的路径；
 - 同一进程内嵌套获取（adoption → stop）由 `chat/instance-claim.js` 引用计数复用同一
   helper，外层 release 才释放内核 mutex；Reaper 是独立进程，只会等待；
+- helper 的 stdout 只接受精确的 `ACQUIRED` / `ACQUIRED-ABANDONED`；`ERROR`/未知输出一律
+  视为 `claim-unavailable`（fail-closed），不得把"helper 失败"当成已获得协调权；
+- **fencing**：adoption 持久化 `running` 后、Reaper 在 kill 前、Node Stop 在 kill 前都重新
+  检查 claim 仍归自己所有；claim 丢失（helper/Reaper 崩溃）时不得执行破坏性步骤；
+- **记录编码**：Node 以 BOM-less UTF-8 写 registry record；Reaper 必须显式
+  `[System.Text.Encoding]::UTF8` 读取，不能使用 Windows PowerShell 5.1 的 ANSI 默认编码，
+  否则非 ASCII 实例路径会被 mojibake 化、无法匹配身份，并把损坏身份写回记录；
+- **dispose 顺序**：先对已持有实例执行 dormant + spawn Reaper（快路径），再用有界等待
+  处理 in-flight adoption/connect，最后再处理可能新提交的记录，避免 extension host 被
+  提前拆除时留下 `running` 且没有 Reaper；
 - 非 Windows（不存在 detached Reaper）保留一个有界 lease 文件作为 fallback，并在文档中
-  明确其非主机制、无进程身份证明的局限。
+  明确其非主机制、无进程身份证明的局限（claim 测试在 Linux 上仅覆盖该 fallback）。
 
 关键顺序（不可交换）：
 
@@ -226,7 +236,12 @@ PID 复用 → 不触碰外部进程；只有"原服务身份已不存在"被证
 | `taskkill` 退出码非 0 | 保留 record + token，持久化 `cleanup-pending`，重新探测身份且不假定失败/成功 |
 | `taskkill` 退出码 0 但服务仍存活 | 不清理；保留 record + token，`cleanup-pending`（退出码不是证明） |
 | CIM 探测失败 / 命令行为空 | UNKNOWN → 不 kill、不清理，保留 record + token |
-| schema v2 身份字段缺失 | UNKNOWN（reason 指出缺失字段）→ 不 kill、不清理；启动时也不再写入不完整 v2 记录 |
+| 非 ASCII 实例路径（CJK 用户目录等） | Reaper 显式 UTF-8 读取 record；不 mojibake、不写坏身份；真实进程测试覆盖 |
+| claim 等待超时（活 owner 持有） | Reaper 退出，不 kill、不改写记录 |
+| Node 侧 claim 丢失（helper 崩溃） | Stop 在执行 kill 前 fencing 失败 → `cleanup-pending`，不 kill |
+| 身份字段缺失 | UNKNOWN（reason 指出缺失字段）→ 不 kill、不清理；启动时也不再写入不完整 v2 记录 |
+| command line mismatch + 外部 listener | 不能证明原服务消失 → Stop 被 blocked，不清理 record/token |
+| schema v2 缺 `instanceDirectory` | `resolveStopTarget` 直接 `record-identity-incomplete`，不做 listener 静默修复 |
 | 进程异常退出后锁残留 | 内核 mutex 自动 abandon/释放；下一 waiter 恢复，永不永久阻塞 |
 | 状态文件损坏 | registry 忽略该记录（无身份可证明），不会据此杀进程 |
 | 记录缺少 creation time | 永不判 VERIFIED，因此永不被杀 |
@@ -250,6 +265,11 @@ PID 复用 → 不触碰外部进程；只有"原服务身份已不存在"被证
 | adoption 抢先：Reaper 已见 `dormant`，adoption 写 `running` 后 Reaper 退出 | `reaper-race` `adoption wins`（生产脚本 + 生产 claim + 真实进程） |
 | Reaper 先取得 claim，adoption 被拒绝 | `reaper-race` `reaper wins` |
 | 锁持有者崩溃后可恢复 | `claim.cjs` 跨进程 mutex + `reaper-race` 崩溃恢复测试 |
+| claim 等待超时不得 kill | `reaper-race` `claim-timeout` |
+| Node 侧 claim 丢失不得 kill | appearance `Node-side fencing` 单测 |
+| helper 输出 `ERROR` 不得视为获得 claim | `claim.cjs` `unexpected helper answer` |
+| 非 ASCII 实例路径 | `reaper-race` `non-ASCII instance path`（真实 CJK 目录 + 生产脚本） |
+| 损坏的 command line + foreign listener 不得清理 record/token | appearance `proven-gone process facts` 单测 |
 | `taskkill` 失败保留 record/token | `reaper-race` `taskkill failure` + appearance 单测 |
 | `taskkill` 成功但服务存活保留 record/token | `reaper-race` `taskkill success without confirmed exit` + appearance 单测 |
 | 身份缺失不停止不清理 | `reaper-race` `missing identity` + appearance 单测 |

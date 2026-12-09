@@ -34,6 +34,25 @@ if (process.platform !== "win32") {
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "skill-studio-reaper-race-"));
 const REAPER = path.resolve(__dirname, "..", "..", "resources", "reap-instance.ps1");
 const OWNER = instances.OWNER_ID;
+/**
+ * Optional evidence capture: with `SKILL_STUDIO_REAPER_EVIDENCE_DIR=<path>` the
+ * three headline race scenarios copy their real reaper log and resulting record
+ * into that directory (this is how docs/evidence/vscode-reaper-race is produced).
+ */
+const EVIDENCE_DIR = process.env.SKILL_STUDIO_REAPER_EVIDENCE_DIR
+  ? path.resolve(process.env.SKILL_STUDIO_REAPER_EVIDENCE_DIR)
+  : null;
+
+function captureEvidence(name, logFile, record) {
+  if (!EVIDENCE_DIR) return;
+  fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
+  try {
+    fs.copyFileSync(logFile, path.join(EVIDENCE_DIR, `${name}.reaper.log`));
+    fs.copyFileSync(recordFileFor(record), path.join(EVIDENCE_DIR, `${name}.record.json`));
+  } catch {
+    // Evidence capture is best effort and must never change the test result.
+  }
+}
 const tests = [];
 function test(name, fn) {
   tests.push({ name, fn });
@@ -266,6 +285,7 @@ test("adoption wins: a reaper that saw dormant re-reads the record under the cla
     assert.ok(postclaim, "the reaper must record its post-claim decision");
     assert.ok(!logEvents(reaper.logFile).includes("stopped-proven-gone"), "no stop may happen");
     assert.ok(!logEvents(reaper.logFile).includes("taskkill"), "the adopted service must never be taskkilled");
+    captureEvidence("adoption-wins", reaper.logFile, record);
   } finally {
     killTree(service.wrapperPid);
   }
@@ -300,6 +320,7 @@ test("reaper wins: adoption cannot acquire the claim while the reaper holds it, 
     const events = logEvents(reaper.logFile);
     assert.ok(events.includes("claim-acquired"));
     assert.ok(events.includes("stopped-proven-gone"), JSON.stringify(events));
+    captureEvidence("reaper-wins", reaper.logFile, record);
 
     // After the reaper released, adoption may acquire the (now free) claim, but the
     // tombstone proves the service gone: the next activation deletes record AND
@@ -551,6 +572,65 @@ test("a reaper never stops a record that is not this extension's own", async () 
 function probeAlive(pid) {
   return alive(pid);
 }
+
+test("a non-ASCII instance path is decoded as UTF-8, stopped, and never corrupted by the reaper", async () => {
+  const directory = instanceDirectory("非ASCII-实例目录");
+  const service = await startWrappedService(directory);
+  const record = await serviceRecord(service, directory);
+  writeRecord(record);
+  simulatedSecret(record);
+  const reaper = startReaper(record, { waitSeconds: 0, claimWaitSeconds: 20 });
+  try {
+    const exit = await reaper.exited;
+    assert.equal(exit.code, 0, JSON.stringify(exit));
+    assert.equal(alive(record.pid), false, "the real CJK-path service must be stopped");
+    const after = readRecord(record);
+    assert.equal(after.state, "stopped");
+    assert.equal(
+      after.instanceDirectory,
+      directory,
+      "the reaper must read/write the Node-written UTF-8 record without ANSI mojibake",
+    );
+    assert.equal(after.serviceCommandLine, record.serviceCommandLine);
+    assert.ok(
+      !logEvents(reaper.logFile).includes("identity-unknown"),
+      `a correct UTF-8 identity must not be classified as unknown: ${JSON.stringify(logEvents(reaper.logFile))}`,
+    );
+    captureEvidence("non-ascii-path", reaper.logFile, record);
+  } finally {
+    killTree(service.wrapperPid);
+  }
+});
+
+test("a reaper does not stop anything while a live owner holds the claim (claim-timeout)", async () => {
+  const directory = instanceDirectory("claim-timeout");
+  const service = await startWrappedService(directory);
+  const record = await serviceRecord(service, directory);
+  writeRecord(record);
+  simulatedSecret(record);
+  const held = await claim.acquireInstanceClaim({
+    directory: ROOT,
+    instanceId: record.instanceId,
+    kind: "host",
+    waitMs: 10000,
+  });
+  assert.equal(held.ok, true, JSON.stringify(held));
+  try {
+    const reaper = startReaper(record, { waitSeconds: 0, claimWaitSeconds: 2 });
+    const exit = await reaper.exited;
+    assert.equal(exit.code, 0);
+    assert.equal(alive(record.pid), true, "the reaper must not kill while a live claim holder exists");
+    const after = readRecord(record);
+    assert.equal(after.state, "dormant", "the live owner's record must not be rewritten");
+    assert.equal(tokenExists(record), true);
+    const events = logEvents(reaper.logFile);
+    assert.ok(events.includes("claim-timeout"), JSON.stringify(events));
+    assert.ok(!events.includes("taskkill"), "no taskkill may happen without the claim");
+  } finally {
+    await claim.releaseInstanceClaim(held.claim);
+    killTree(service.wrapperPid);
+  }
+});
 
 (async () => {
   let failed = 0;

@@ -746,6 +746,21 @@ async function stopVerified(record, options = {}) {
   }
 
   // VERIFIED: the record still describes this exact process, so the kill is safe.
+  // Fencing: the caller may still own the cross-process claim; if it was lost
+  // (helper/reaper crash), no destructive step is allowed.
+  if (typeof resolved.assertClaim === "function") {
+    let held = false;
+    try {
+      held = (await resolved.assertClaim()) === true;
+    } catch {
+      held = false;
+    }
+    if (!held) {
+      log("instance.stop.claim-lost", { instanceId: result.instanceId });
+      await markCleanupPending("claim-lost");
+      return result;
+    }
+  }
   const killTree = typeof resolved.killTree === "function" ? resolved.killTree : killProcessTree;
   const waitForGone = typeof resolved.waitForGone === "function" ? resolved.waitForGone : waitForProcessGone;
   let kill;
@@ -853,7 +868,15 @@ async function resolveStopTarget(record, options = {}) {
     // The recorded process is provably gone; the old port now belongs to an
     // unrelated process. The record/token are meaningless and may be forgotten,
     // but the foreign process itself must never be touched.
-    if (identity.status === PROCESS_IDENTITY.GONE || identity.status === PROCESS_IDENTITY.MISMATCH) {
+    //
+    // Only the *process* facts may prove "gone". A MISMATCH caused by a corrupt or
+    // unreadable command-line/executable field does not prove the recorded service
+    // disappeared, so it must never authorise cleanup while the service could be
+    // alive: that would delete a live instance's identity and launch token.
+    const provenGone =
+      identity.status === PROCESS_IDENTITY.GONE ||
+      (identity.status === PROCESS_IDENTITY.MISMATCH && identity.reason === "creation-time-mismatch");
+    if (provenGone) {
       return { record, cleanupOnly: true };
     }
     return { blocked: "authority-foreign" };
@@ -895,8 +918,11 @@ async function cleanupStoppedRecord(record, options = {}) {
   });
   if (identity.status === PROCESS_IDENTITY.GONE || identity.status === PROCESS_IDENTITY.MISMATCH) {
     try {
-      if (typeof options.removeRecord === "function") await options.removeRecord(record);
+      // Forget the token first: if it fails, the tombstone (and identity) must stay
+      // so a later activation can retry. Removing the record first would leave an
+      // unreachable secret on a failed cleanup.
       if (typeof options.forgetSecret === "function" && instanceId) await options.forgetSecret(instanceId);
+      if (typeof options.removeRecord === "function") await options.removeRecord(record);
     } catch (error) {
       log("instance.cleanup.failed", { instanceId, error: String(error && error.message ? error.message : error) });
       return { cleaned: false, status: identity.status, reason: "cleanup-callback-failed", instanceId };

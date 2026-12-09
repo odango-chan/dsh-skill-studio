@@ -19,7 +19,7 @@
 #
 # The Extension Host holds the same mutex through `resources/claim-instance.ps1`
 # (Node cannot create a Windows named mutex itself); this reaper acquires it
-# directly with `Mutex.WaitOne`, so the kernel — not a heartbeat, not a lock file —
+# directly with `Mutex.WaitOne`, so the kernel - not a heartbeat, not a lock file -
 # serialises adoption versus stop:
 #
 #   - an alive owner keeps the mutex; this reaper waits at most `ClaimWaitSeconds`
@@ -102,7 +102,17 @@ function Write-ReaperLog([string]$event, [hashtable]$data = @{}) {
 
 function Read-InstanceRecord {
   if (-not (Test-Path -LiteralPath $RecordFile)) { return $null }
-  try { return Get-Content -LiteralPath $RecordFile -Raw | ConvertFrom-Json } catch { return $null }
+  try {
+    # Node writes the registry record as BOM-less UTF-8. `Get-Content` without an
+    # explicit encoding decodes BOM-less files with the system ANSI code page on
+    # Windows PowerShell 5.1, which corrupts non-ASCII instance paths (e.g. a CJK
+    # user profile) and would make the identity checks fail - or, worse, make a
+    # later write persist a mojibake identity. Always decode UTF-8 explicitly.
+    $text = [System.IO.File]::ReadAllText($RecordFile, [System.Text.Encoding]::UTF8)
+    return $text | ConvertFrom-Json
+  } catch {
+    return $null
+  }
 }
 
 function Get-CimProcess($processId) {
@@ -264,9 +274,24 @@ if (-not $record.pid) {
   Write-ReaperLog 'identity-unknown' @{ reason = 'no-recorded-pid' }
   Exit-Reaper 0
 }
+# A malformed PID (e.g. a corrupted record with -1 or a string) is UNKNOWN, not a
+# service that can be classified gone.
+$parsedPid = 0
+if (-not [int]::TryParse(([string]$record.pid), [ref]$parsedPid) -or $parsedPid -le 0) {
+  Set-InstanceRecordState 'cleanup-pending' 'invalid-recorded-pid' | Out-Null
+  Write-ReaperLog 'identity-unknown' @{ reason = 'invalid-recorded-pid'; pid = $record.pid }
+  Exit-Reaper 0
+}
 if (-not $record.processCreationTime) {
   Set-InstanceRecordState 'cleanup-pending' 'no-recorded-creation-time' | Out-Null
   Write-ReaperLog 'identity-unknown' @{ reason = 'no-recorded-creation-time' }
+  Exit-Reaper 0
+}
+$parsedCreation = [datetime]::MinValue
+if (-not [datetime]::TryParse(([string]$record.processCreationTime), [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$parsedCreation)) {
+  # A malformed creation time cannot prove any process: keep the record/token.
+  Set-InstanceRecordState 'cleanup-pending' 'creation-time-unparseable' | Out-Null
+  Write-ReaperLog 'identity-unknown' @{ reason = 'creation-time-unparseable' }
   Exit-Reaper 0
 }
 if (-not $record.executablePath) {

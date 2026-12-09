@@ -1,0 +1,35 @@
+{
+    "schema":  2,
+    "pid":  9300,
+    "processCreationTime":  "2026-12-09T08:32:22.3824240Z",
+    "executablePath":  "C:\\Program Files\\nodejs\\node.exe",
+    "serviceCommandLine":  "\"C:\\Program Files\\nodejs\\node.exe\"  \"C:\\Users\\Z00587~1\\AppData\\Local\\Temp\\skill-studio-reaper-race-3uMOHv\\��ASCII-ʵ��Ŀ¼\\service.cjs\"",
+    "instanceDirectory":  "C:\\Users\\Z00587~1\\AppData\\Local\\Temp\\skill-studio-reaper-race-3uMOHv\\非ASCII-实例目录",
+    "port":  60061,
+    "authority":  "127.0.0.1:60061",
+    "service":  {
+                    "pid":  9300,
+                    "creationTime":  "2026-12-09T08:32:22.3824240Z",
+                    "executablePath":  "C:\\Program Files\\nodejs\\node.exe",
+                    "commandLine":  "\"C:\\Program Files\\nodejs\\node.exe\"  \"C:\\Users\\Z00587~1\\AppData\\Local\\Temp\\skill-studio-reaper-race-3uMOHv\\��ASCII-ʵ��Ŀ¼\\service.cjs\"",
+                    "port":  60061,
+                    "authority":  "127.0.0.1:60061"
+                },
+    "instanceId":  "instance-32764-9",
+    "owner":  "odango-chan.skill-studio",
+    "windowId":  "test-window",
+    "windowProcessId":  32764,
+    "startedAt":  "2026-12-09T07:32:26.349Z",
+    "heartbeatAt":  "2026-12-09T07:32:26.349Z",
+    "extensionVersion":  "0.4.0",
+    "state":  "stopped",
+    "cleanupReason":  "process-gone",
+    "stoppedAt":  "2026-12-09T08:32:29.9350955Z",
+    "stopVerifiedAt":  "2026-12-09T08:32:29.9350955Z",
+    "stopVerified":  true,
+    "stopProof":  {
+                      "probe":  "process-missing-or-recycled",
+                      "taskkillExit":  0,
+                      "verifiedAt":  "2026-12-09T08:32:29.8980331Z"
+                  }
+}
