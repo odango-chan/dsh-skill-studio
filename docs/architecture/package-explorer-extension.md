@@ -559,8 +559,8 @@ Importing a directory or ZIP:
 1. Select the target Workspace and destination Skill root explicitly.
 2. Read into a bounded staging area.
 3. Validate archive structure, normalized relative paths, entry count, uncompressed size, compression ratio, duplicate paths, case/Unicode collisions, symlinks and unsupported file types.
-4. Require exactly one valid top-level Skill Package root with `SKILL.md` at the expected package root.
-5. Validate frontmatter `name` and directory-name policy; display incomplete/invalid packages rather than silently rewriting them.
+4. Accept either (a) an archive whose root directly contains `SKILL.md`, or (b) exactly one wrapper directory whose root contains `SKILL.md` and which owns every archive entry. The first Demo imports one Skill Package at a time. Multiple candidate roots, nested Skill roots or unrelated entries outside the selected wrapper are rejected with a diagnostic; do not guess, silently select or discard files.
+5. Validate required frontmatter `name` and `description` plus directory-name policy; display incomplete/invalid packages rather than silently rewriting them.
 6. Check destination conflicts and external references. Show the source inventory, target path, replacement impact and unresolved references.
 7. Require explicit user confirmation.
 8. Commit only after all validation succeeds; otherwise leave the existing package untouched.
