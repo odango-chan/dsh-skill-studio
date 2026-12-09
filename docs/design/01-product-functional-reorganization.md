@@ -18,6 +18,8 @@ CA 模式的功能级详细设计以 [F04 CA Mode Authoring System](../FD/F04%20
 - CA Runtime 负责实际 Skill 执行语义；Studio 不实现第二个 Runtime。
 - 用户可以不使用 CA 模式而直接浏览和编辑 Skill；也可以在 DSH 原生 Chat 中使用 CA 模式修改当前 Workspace 中的 Skill。
 
+**独立 Package Explorer 边界：** Package Explorer 是 SKILL Studio 产品家族中的独立 TypeScript VS Code Extension，使用自己的 Activity Bar View Container，与 DSH Client 的 Workspace / Skill Navigator 分离。它没有 DSH Client、DSH Core、Session/Profile 或 Workspace Bridge 运行依赖。DSH 的导航侧栏不能再被称为 Package Explorer。
+
 ## 2. 目标用户工作流
 
 ### 2.1 浏览与维护现有 Skill
@@ -63,13 +65,13 @@ CA 模式不应先引入复杂的决策模型或第二种图形语言。先把 S
 
 | 功能域 | 职责 | 交付范围 |
 |---|---|---|
-| F01 Workspace & Skill Explorer | Workspace 绑定、Skill 发现、目录树、文件导航 | 当前只读 POC；后续补齐完整文件操作 |
+| F01 DSH Workspace & Skill Navigator | DSH Workspace 绑定、Skill 发现、Session 文件树、文件导航 | 当前只读 POC；后续补齐 DSH Source 工作流；不是独立 Package Explorer |
 | F02 Source Workbench | 多文件源码编辑、保存、dirty state、Undo/Redo、版本和冲突处理 | 首个完整产品版本核心 |
 | F03 Preview & Inspector | 跟随当前 Source 的 Markdown / 文档预览和只读结构视图 | 保留固定右侧 Preview，不建立第二真源 |
 | F04 CA Mode Authoring System | 少量提示词需求理解、公共知识、专用 Prompt / Tools、SKILL.md 生成、动态 Python、确定性 Procedure、验证修复 | 复用 DSH Agent Preset，不自建 Agent Loop；详见 F04 |
 | F05 Language Services | Python / Markdown 高亮、Python LSP、诊断导航和 Skill-aware 提示 | 使用 DSH 编辑器和标准语言服务器 |
 | F06 Diagnostics & Testing | 展示语言诊断、ruff、pytest 和 Runtime 结果 | 区分来源、状态、版本和证据 |
-| F07 Package Lifecycle | 新建、模板、目录/ZIP 导入导出、冲突处理 | 适配 Python-native Skill 目录结构 |
+| F07 Package Lifecycle | 独立 Package Explorer 的模板、Library / Schema 导入、目录/ZIP 生命周期与冲突处理 | 独立 VS Code Extension；不依赖 DSH Client / Core |
 | F08 Execution Explorer | 只读显示真实 Runtime Trace、Verdict、Outcome、Receipt 和 Evidence | 后续功能，依赖 Runtime 记录契约 |
 
 ### 3.3 CA 模式：作者能力，而不是 Studio 文件管理器
@@ -104,13 +106,13 @@ CA 作者流程按 F04.01～F04.05 展开，各项行为及验收见 [F04 CA Mod
 
 | 区域 | 内容 | 归属 |
 |---|---|---|
-| DSH Explorer / Studio 导航侧栏 | Workspace、Skills、Package 文件树、文件选择和导航 | DSH 原生导航/插件扩展区；不占用主编辑区两栏 |
+| DSH Workspace / Skill Navigator（非 Package Explorer） | DSH Session Workspace、Skill 发现、文件选择和导航 | DSH 原生导航/插件扩展区；不占用主编辑区两栏 |
 | 主编辑区左栏 | 当前文件 Source Editor；唯一可编辑真源 | SKILL Studio |
 | 主编辑区右栏 | 跟随当前 Source 的 Preview / Inspector；只读派生视图 | SKILL Studio |
 | DSH 原生 Chat 侧栏 | CA 模式 Agent 会话、工具调用、权限审批和结果 | DSH |
 
 - 主编辑区始终只有 Source + Preview 两栏；不把 Explorer、Inspector 或 Agent Chat 再塞成第三个 Studio 编辑栏。
-- Workspace Explorer 和 CA Agent Chat 都使用 DSH 原生侧栏/导航能力；两者不是 Source/Preview 主编辑区的一部分。
+- DSH Workspace / Skill Navigator 和 CA Agent Chat 都使用 DSH 原生侧栏/导航能力；两者不是 Source/Preview 主编辑区的一部分。独立 Package Explorer 使用自己的 Activity Bar 入口，不属于该 DSH 侧栏。
 - 不恢复 AI Workbench / Console 模式切换。
 - 不增加独立 AI Chat 按钮或第二个 Agent 面板。
 - Preview 只跟随 Source，不拥有独立编辑状态或第二份源码。
@@ -191,7 +193,7 @@ Studio 只能展示实际可获得的事实；模型陈述、LSP 无错误、pyt
 
 | 新功能域 | 主要继承的旧能力 | 旧能力不再继承的部分 |
 |---|---|---|
-| F01 Workspace & Skill Explorer | Package Explorer、Workspace 文件树、多文件导航 | CA-SL 专用 Dependencies / Build Artifact 模型 |
+| F01 DSH Workspace & Skill Navigator | DSH Session Workspace 文件树、Skill 发现和多文件导航 | 不承接独立 Package Explorer 的 Skills/Dependencies/Build Artifacts 语义视图 |
 | F02 Source Workbench | Source 编辑、保存、Undo/Redo、文件身份和冲突保护 | 旧 YAML Patch Editor |
 | F03 Preview & Inspector | Markdown / 右侧 Preview、只读 Source 投影 | D1–D4 图形写入 |
 | F04 CA Mode Authoring System | AI Authoring、少量提示词理解、知识检索、SKILL.md / Python 生成、验证报告 | 自建 Agent Loop、Change Set / Diff Patch / Proposal History UI |
