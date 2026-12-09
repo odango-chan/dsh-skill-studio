@@ -404,18 +404,27 @@ if (!companionClient.includes("getPropertyPriority")) {
 if (!companionClient.includes("dshSkillStudioThemeBridgeNonce")) {
   fail("The companion client must read the index-injected per-instance nonce global.");
 }
-// P2-07: every inbound frame message — the apply request AND the clear request —
-// must pass the same envelope validation before it can touch the theme. Managed
-// mode is fail-closed when no nonce was configured.
-for (const marker of ["validateEnvelope", "nonce-unconfigured", "refused"]) {
+// P2-07 / P3-02: every inbound frame message — the apply request AND the clear
+// request — must pass the same envelope validation before it can touch the
+// theme, and the expected parent origin must come from the browser's ancestor
+// record (`location.ancestorOrigins`), never from the message's own declaration.
+// Managed mode is fail-closed when no nonce was configured.
+for (const marker of ["validateEnvelope", "nonce-unconfigured", "refused", "trustedParentOrigin", "origin-unverifiable", "ancestorOrigins"]) {
   if (!companionClient.includes(marker)) {
     fail(`The companion client must gate apply and clear through the shared envelope validation (missing "${marker}").`);
   }
 }
 // A bypass would look like the old dispatch: a clear branch reached without the
-// envelope check. The listener must call the validator before dispatching.
-if (!/validateEnvelope\(data, expectedNonce\)/u.test(companionClient)) {
-  fail("The companion client listener must validate the envelope before dispatching a message type.");
+// envelope check. The listener must resolve the browser-anchored origin and call
+// the validator before either dispatch branch.
+{
+  const envelopeCall = companionClient.indexOf("const envelope = validateEnvelope(data, expectedNonce, expectedParentOrigin)");
+  const trustedCall = companionClient.indexOf("trustedParentOrigin();");
+  const clearDispatch = companionClient.indexOf("data.type === CLEAR_TYPE");
+  const applyDispatch = companionClient.indexOf("applyTheme(data)");
+  if (!(envelopeCall >= 0 && trustedCall >= 0 && trustedCall < envelopeCall && clearDispatch > envelopeCall && applyDispatch > envelopeCall)) {
+    fail("The companion client listener must resolve the browser ancestor origin and validate the envelope before dispatching a message type.");
+  }
 }
 // P2-08: the per-instance nonce authenticates frame messages, so its generator
 // must use a CSPRNG and never Math.random. Web Crypto is required because the

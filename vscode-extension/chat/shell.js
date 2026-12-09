@@ -567,6 +567,8 @@ function renderShell(options) {
     const sent = postToFrame({
       type: "skill-studio/theme",
       nonce: THEME.nonce || "",
+      // A declaration, not a trust source: the companion accepts it only when it
+      // equals the browser-maintained ancestor origin of the DSH frame.
       parentOrigin: location.origin,
       // The fields are also present at the top level for readability; the
       // companion reads the payload object.
@@ -606,6 +608,7 @@ function renderShell(options) {
     const sent = postToFrame({
       type: THEME_CLEAR,
       nonce: THEME.nonce || "",
+      // Same browser-anchored declaration as the apply message.
       parentOrigin: location.origin,
     });
     lastApplied = { reason: reason || "disabled", cleared: true, revision: revision, tokens: 0, sent: sent };

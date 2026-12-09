@@ -137,25 +137,77 @@ function isFromParent(event) {
 }
 
 /**
+ * The browser-maintained origin of the document that embedded this frame.
+ *
+ * The trust boundary has three different values and only two of them may be
+ * trusted:
+ *
+ *  - `event.source` / `event.origin` are supplied by the browser. They identify
+ *    the window that actually sent the message and its current origin.
+ *  - `location.ancestorOrigins[0]` is the browser's own record of the immediate
+ *    ancestor document's origin. This is the only PRE-DETERMINED expected
+ *    origin available inside a cross-origin frame: the embedder's document
+ *    cannot be read, and no extension host knows the Webview's generated origin
+ *    in advance. It therefore anchors the check.
+ *  - `data.parentOrigin` is sent by the message author. It is a declaration,
+ *    NOT a trust source: a forger can declare any value, including whatever
+ *    `event.origin` happens to be. It is accepted only when it agrees with the
+ *    browser-maintained ancestor origin above.
+ *
+ * The per-instance nonce (see `validateEnvelope`) remains the capability that
+ * proves the sender is this extension's shell; the origin anchor is the
+ * defense-in-depth contract around it, not a replacement.
+ *
+ * VS Code Desktop renders every managed Webview in Chromium/Electron, so
+ * `ancestorOrigins` is available there. A host without it, or an opaque "null"
+ * ancestor origin, cannot provide a trustworthy expected origin: return "" and
+ * let the caller fail closed instead of believing the sender's declaration.
+ *
+ * @returns {string} the trusted ancestor origin, or "" when unverifiable
+ */
+function trustedParentOrigin() {
+  try {
+    const origins = window.location && window.location.ancestorOrigins;
+    if (origins === null || origins === undefined || typeof origins.length !== "number" || origins.length === 0) {
+      return "";
+    }
+    const first = String(origins[0] || "");
+    return first === "" || first === "null" ? "" : first;
+  } catch {
+    return "";
+  }
+}
+
+/**
  * Validate the envelope EVERY inbound frame message must satisfy, whatever its
  * type.
  *
- * Source identity and the declared parent origin are checked by the listener
- * (they need the live DOM event); this function owns the checks that must be
- * identical for an apply and a clear: the message type and the per-instance
- * nonce. There is deliberately no per-type shortcut — a message that fails here
- * is refused before any branch can touch the theme.
+ * Source identity is checked by the listener (it needs the live DOM event); the
+ * listener also compares the browser-supplied `event.origin` against
+ * `trustedParentOrigin()` before this function runs. This function owns the
+ * checks that must be identical for an apply and a clear, in a fixed order:
  *
- * Managed mode is fail-closed: when no nonce reached this instance (a host that
- * failed to deploy or inject one) NOTHING is accepted, not even a clear. The
- * source/origin checks alone are not a substitute for the nonce.
+ *  1. a browser-verifiable expected parent origin exists;
+ *  2. the sender's declared `parentOrigin` is present, non-empty and EQUAL to
+ *     that browser-maintained ancestor origin. The declaration alone is never
+ *     the trust source, so a missing, empty or mismatched value is refused;
+ *  3. the type is one of the two documented message types;
+ *  4. the per-instance nonce matches. Managed mode is fail-closed: with no
+ *     nonce this instance accepts NOTHING, not even a clear.
+ *
+ * There is deliberately no per-type shortcut: a message that fails here is
+ * refused before any branch can touch the theme.
  *
  * @param {unknown} data the `event.data` of the inbound message
  * @param {string} expectedNonce the per-instance nonce, or "" when unconfigured
+ * @param {string} expectedParentOrigin the browser-maintained ancestor origin
  * @returns {{ ok: boolean, reason: string }}
  */
-function validateEnvelope(data, expectedNonce) {
+function validateEnvelope(data, expectedNonce, expectedParentOrigin) {
   if (data === null || typeof data !== "object") return { ok: false, reason: "not-an-object" };
+  if (expectedParentOrigin === "") return { ok: false, reason: "origin-unverifiable" };
+  if (typeof data.parentOrigin !== "string" || data.parentOrigin === "") return { ok: false, reason: "origin" };
+  if (data.parentOrigin !== expectedParentOrigin) return { ok: false, reason: "origin" };
   if (data.type !== REQUEST_TYPE && data.type !== CLEAR_TYPE) return { ok: false, reason: "unknown-type" };
   if (expectedNonce === "") return { ok: false, reason: "nonce-unconfigured" };
   if (typeof data.nonce !== "string" || data.nonce !== expectedNonce) return { ok: false, reason: "nonce" };
@@ -542,26 +594,30 @@ const plugin = {
     /**
      * Handle the two legitimate messages, in the order the security gates ran.
      *
-     * The listener has already verified the sender window, the declared parent
-     * origin and the shared envelope (type + nonce), so this only routes: a
-     * clear removes the layer through exactly the same validated path as an
-     * apply. Unknown types never reach here.
+     * The listener verifies the sender window and the browser-anchored parent
+     * origin, and the shared envelope verifies the declared origin, type and
+     * nonce. Only then does this route: a clear removes the layer through
+     * exactly the same validated path as an apply. Unknown types never reach
+     * here.
      */
     const listener = (event) => {
       if (!isFromParent(event)) return;
       const data = event.data;
       if (data === null || typeof data !== "object") return;
-      // The ancestor's origin is the Webview document. The shell supplies it
-      // with each message; when supplied it must match, so a nested frame still
-      // cannot drive the bridge. This runs before the type dispatch, so apply
-      // and clear share it.
-      if (typeof data.parentOrigin === "string" && data.parentOrigin !== "" && event.origin !== data.parentOrigin) {
+      // `event.origin` is browser-supplied, and the ancestor record is the
+      // browser's own memory of who embedded this frame: together they form the
+      // pre-determined origin anchor. A synthetic event, a changed ancestor or a
+      // nested frame therefore cannot present a matching origin. This runs
+      // before the type dispatch, so apply and clear share it.
+      const expectedParentOrigin = trustedParentOrigin();
+      if (expectedParentOrigin !== "" && event.origin !== expectedParentOrigin) {
         refuse("origin");
         return;
       }
-      // One envelope check for every message type: no branch bypasses the nonce,
-      // and a managed instance without a configured nonce is fail-closed.
-      const envelope = validateEnvelope(data, expectedNonce);
+      // One envelope check for every message type: no branch bypasses the
+      // parent-origin declaration check or the nonce, and a managed instance
+      // without a configured nonce is fail-closed.
+      const envelope = validateEnvelope(data, expectedNonce, expectedParentOrigin);
       if (!envelope.ok) {
         refuse(envelope.reason);
         return;
