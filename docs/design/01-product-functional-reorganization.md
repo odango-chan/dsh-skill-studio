@@ -127,27 +127,44 @@ CA 作者流程按 F04.01～F04.05 展开，各项行为及验收见 [F04 CA Mod
 
 ## 4. 页面与交互结构
 
-**Studio 的主编辑区固定为两栏，顺序不可交换：左侧 Source，右侧 Preview。**
+### 4.1 DSH Web / Cordis Client（B）
+
+**该宿主的主编辑区使用 DSH 原生 Dock 双 Pane：左侧 Source，右侧官方 Document Preview。** 这是 DSH Web / Cordis Client 的布局，不推广为所有宿主的全局规则。
 
 | 区域 | 内容 | 归属 |
 |---|---|---|
-| DSH Workspace / Skill Navigator（非 Package Explorer） | DSH Session Workspace、Skill 发现、文件选择和导航 | DSH 原生导航/插件扩展区；不占用主编辑区两栏 |
-| Package Explorer | 独立 Activity Bar、只读 Skills / Dependencies、资源导航、公开 API | 独立基础 VS Code Extension；可单独安装，不负责导入或写操作 |
-| Skill Python | Python DSL 语言服务、Importer（Schema 原始内容层）、Dependency Service、Python Preview | 独立功能 VS Code Extension；依赖 Package Explorer；不生成 Procedure / Python 消费资源 |
-| SKILL Studio Pack | 统一安装 Package Explorer 与 Skill Python | VS Code Extension Pack；仅负责安装分组 |
-| 主编辑区左栏 | 当前文件 Source Editor；唯一可编辑真源 | SKILL Studio |
-| 主编辑区右栏 | 跟随当前 Source 的 Preview / Inspector；只读派生视图 | SKILL Studio |
+| DSH Explorer / Studio 导航侧栏 | Workspace、Skills、Package 文件树、文件选择和导航 | DSH 原生导航/插件扩展区 |
+| 主编辑区左 Pane | 当前文件 Source；唯一可编辑真源 | SKILL Studio |
+| 主编辑区右 Pane | 跟随 Source 的官方 Document Preview / Inspector；只读派生视图 | DSH / SKILL Studio |
 | DSH 原生 Chat 侧栏 | CA 模式 Agent 会话、工具调用、权限审批和结果 | DSH |
 
-- 主编辑区始终只有 Source + Preview 两栏；不把 Explorer、Inspector 或 Agent Chat 再塞成第三个 Studio 编辑栏。
-- DSH Workspace / Skill Navigator 和 CA Agent Chat 都使用 DSH 原生侧栏/导航能力；两者不是 Source/Preview 主编辑区的一部分。独立 Package Explorer 使用自己的 Activity Bar 入口，不属于该 DSH 侧栏。
-- 不恢复 AI Workbench / Console 模式切换。
-- 不增加独立 AI Chat 按钮或第二个 Agent 面板。
+- 保持 Source + Preview 两个 Pane，不增加第三个 Studio 编辑栏。
+- Workspace Explorer 和 CA Agent Chat 使用 DSH 原生侧栏/导航能力。
+- 不恢复 AI Workbench / Console 模式切换，不增加第二个 Agent 面板。
 - Preview 只跟随 Source，不拥有独立编辑状态或第二份源码。
-- 首期不做 Procedure 图形编辑器，不将 Python 控制流静态转换为 YAML DAG。
-- Execution Explorer 以后只读消费真实 Runtime 记录，不允许通过图形操作修改 Procedure。
 
-当前 DSH POC 中的 Explorer + Source 是验证 Workspace 发现和只读读取的临时布局，不是最终编辑区布局；完整产品应恢复 Source 左、Preview 右的两栏工作区。
+### 4.2 VS Code Desktop Extension（B）
+
+- 默认打开 VS Code 原生 Text Editor，不自动打开 Preview，也不自动创建第二个 Editor Group。
+- Markdown / SKILL.md 使用 VS Code 内置 Markdown Preview；通过编辑器标题栏原生操作按需打开，适用时使用 Preview to Side。
+- 领域专用视图只有在明确有价值时才注册可选 Custom Editor，并由 VS Code Reopen Editor With 选择。
+- DSH Chat 使用 Secondary Side Bar；连接成功后真实 DSH UI 占满 View，连接状态只在内容区域按需展示。
+- 不强制双栏、不增加第三栏、不自建标签栏、Editor Group 或布局管理器。
+- 官方 Chat 的隐藏遵循 VS Code 支持的用户布局能力；不修改其他扩展的 View，不禁用 Copilot 全功能。
+
+### 4.3 VS Code Extension Suite（A）
+
+- Package Explorer 使用独立 Activity Bar View Container；VS Code 原生 Files Explorer 保留。
+- Skills / Dependencies 通过只读语义视图展示；文件在 VS Code 中央原生编辑器打开。
+- Skill Python 通过 VS Code 原生语言服务与 Commands / Menus 提供功能；不建立 DSH 专属 UI。
+- Pack 只组合安装两个 Extension，不增加第三个运行时服务。
+
+### 4.4 跨宿主共同原则
+
+- Source 是唯一可编辑真源；Preview 是只读派生视图。
+- 未保存内容必须在预览中正确体现；切换文件、Session 或编辑器时保护用户内容。
+- 领域自定义预览必须有明确价值，不为格式统一而重复建设通用框架。
+- 宿主的布局和预览 API 必须分别使用，不把 DSH Document Preview 与 VS Code Markdown Preview 混为一谈。
 
 ## 5. Skill 与文件模型
 
