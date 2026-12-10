@@ -1,6 +1,6 @@
 # SKILL Studio legacy repository — final handoff
 
-> Snapshot: 2026-12-10. This document is the migration index for the archived source repository. The repository is archive-ready; the GitHub repository Archive setting is a separate final administrative action.
+> Snapshot: 2026-12-10. This document is the final migration index for the legacy source repository. The repository is archive-ready; GitHub's Archive setting is still a separate final administrative action.
 
 ## Destination
 
@@ -48,3 +48,16 @@
 - #1 / #3 early POC history.
 
 The old Issues and PRs remain intact for audit. Active follow-up work is to be recreated or linked in skill-studio-next before the old repository is archived.
+
+## Repository final convergence state
+
+Verified against GitHub on 2026-12-10:
+
+- Default branch: `main`; final head: `629329635c98b414c6b3db811ee1c96401ee3148`.
+- Remote branches: `main`, `docs/architecture-checkpoint-2026-12-09`, `docs/native-preview-dsh-chat-design-20261208`, and `feat/studio-ts-client`. All four refs point to the exact same final main SHA; all are unprotected. There is no divergent branch head. The three non-main branch names still exist as redundant refs.
+- Open Pull Requests: **0**. PR #33 merged; PR #17 and #22 were closed as superseded.
+- Issue #23 (design-only Package Explorer architecture) was closed after PR #24 merged. Issue #25 (original Reaper race-safety scope) was closed after PR #26 merged; its narrower unresolved follow-ups remain in Issue #29.
+- Issue #20 remains OPEN as a historical architecture umbrella. Open follow-up issues at snapshot: #3, #16, #19, #20, #29, #30 and #31. Their open state is intentional; do not report them as completed.
+- Git tags: **0**. GitHub Releases: **0**.
+- GitHub repository Archive setting was **not yet enabled** at the time of this verification. Do not describe the repository as archived until GitHub confirms `archived=true`.
+
