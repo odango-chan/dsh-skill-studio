@@ -1,10 +1,10 @@
 # F04 CA Mode Authoring System
 
-> 版本：0.1.2 · 状态：DRAFT · 日期：2026-12-04
+> 版本：0.1.3 · 状态：DRAFT · 日期：2026-12-09
 
 关联需求见 [SR-009](../SR/SR-009-CA%E6%A8%A1%E5%BC%8FSkill%E4%BD%9C%E8%80%85%E5%BC%95%E6%93%8E.md)、[SR-010](../SR/SR-010-CA%E4%BD%9C%E8%80%85%E7%9F%A5%E8%AF%86%E6%8F%90%E7%A4%BA%E8%AF%8D%E4%B8%8E%E5%B7%A5%E5%85%B7%E4%BD%93%E7%B3%BB.md)、[SR-005](../SR/SR-005-DSHAgent%E8%BE%85%E5%8A%A9%E7%BC%96%E5%86%99.md)、[SR-006](../SR/SR-006-%E8%AF%8A%E6%96%AD%E6%B5%8B%E8%AF%95%E4%B8%8ERuntime%E9%9B%86%E6%88%90.md)、[SR-008](../SR/SR-008-Package%E5%AF%BC%E5%85%A5%E5%AF%BC%E5%87%BA%E4%B8%8E%E7%A4%BA%E4%BE%8B.md)、[SR-002](../SR/SR-002-PythonSkill%E5%B7%A5%E4%BD%9C%E5%8C%BA%E4%B8%8E%E6%BA%90%E7%A0%81%E7%BC%96%E8%BE%91.md)、[SR-003](../SR/SR-003-Python%E8%AF%AD%E8%A8%80%E6%9C%8D%E5%8A%A1%E4%B8%8E%E8%AF%8A%E6%96%AD.md)。
 
-当前证据：POC 已验证 Preset 注册。真实作者会话、独立 Schema 导入和跨模型移交均为 NOT_RUN。
+当前证据：POC 已验证 Preset 注册。真实作者会话、Schema 依赖导入（由 Skill Python Importer 负责）和跨模型移交均为 NOT_RUN。
 
 ## F04.01 进入 CA 模式
 
@@ -22,15 +22,19 @@
 
 ## F04.02 选择业务资料与导入 Schema
 
-用户可以用一句话指定已有 Skill，也可以从项目配置选择业务资料入口，或在本次任务中选取 Markdown、Schema 文件或含依赖的目录。以“把 MAS 的初始建立流程迁成 Python-native Skill”为例，先检索 establish-pdu-session-mas，再读取被选中的 profile 与策略说明。两个有效版本给出不同策略顺序时，展示差异并请用户选择。
+用户可以用一句话指定已有 Skill，也可以从项目配置选择业务资料入口，或在本次任务中选取 Markdown 等业务说明文件。以“把 MAS 的初始建立流程迁成 Python-native Skill”为例，先检索 establish-pdu-session-mas，再读取被选中的 profile 与策略说明。两个有效版本给出不同策略顺序时，展示差异并请用户选择。
 
-**导入操作。** 用户在绑定的 Workspace 选择目标 Skill、入口文件及资料根。首期设计支持业务 Markdown、JSON Schema（JSON/YAML）、OpenAPI 3（JSON/YAML）。Studio 预览入口、类型、来源版本或内容摘要、依赖、目标相对路径和冲突，再按用户选择提交。Schema 可以单独导入已有 Skill，目录/ZIP 的整包迁移另见 SR-008。
+**Schema / 外部契约导入的所有权（本轮纠正）。** Schema 与外部契约的导入不在 CA 模式的 Host 往返路径里完成，而由 **Skill Python Extension 的 Importer** 负责：
 
-**引用与失败。** 按声明的格式与版本解析引用，包括 OpenAPI 的相对路径和片段、JSON Schema 的标识符与锚点。保留引用基址，以已访问标识处理合法递归。只从选定资料根或显式配置的固定依赖解析。缺文件、缺片段、版本不支持或越界引用在预览中定位到源文件和引用，修正后可重试。外部固定依赖可记录版本化定位及摘要；无访问途径时报告该依赖未解析。
+- Importer 读取 OpenAPI 3.x / JSON Schema（YAML/JSON）的原始内容，保留原字节与本地 `$ref` 闭包，写入不可变 Dependency Snapshot（既有 `schema-bundle` kind + `upload` source），由 Digest 校验并在失败时关闭（fail closed）。契约见 [dependency-contract.md](../architecture/dependency-contract.md)，实现设计见 [skill-python-extension.md](../architecture/skill-python-extension.md)。
+- 导入结果**不写进 Skill 自有的 `schemas/`**，也不写进 references/；它是 **Project 级 Dependency**（属于 Workspace Folder / Project），不是 Skill 私有文件。
+- 本轮不生成 Python 消费资源、不生成 Capability/Callable、不生成 Procedure；Schema → Python 生成全部 **DEFERRED**。
 
-**写入与重试。** 可分发的 Schema 及依赖原样保存到 references/ 下并保留可解析的目录关系，记录上游版本和摘要。相同内容重复导入复用现有文件。同名异版展示受影响的引用，允许并存或经确认后替换，替换使相关验证证据失效。取消、解析失败或写入冲突时保留此前可用版本。导入只授予资料读取和经确认的写入权限。
+**CA 模式的边界。** CA 模式只消费工作区中**已经存在**的真实文件：业务 Markdown、Skill 自有 `schemas/`、references/，以及已锁定 Dependency Snapshot 中的只读内容。CA 模式不执行 Host 往返式导入、不创建 Snapshot、不改 Dependency 声明/Lock，也不把外部资料写回 Skill 包内。需要导入 Schema 时，用户先通过 Skill Python 的 Import 命令完成导入，CA 模式再读取已落盘的真实文件；CA 模式与 Skill Python Extension 之间没有专用运行时接口。
 
-项目配置记录 Workspace 内的资料入口与版本，任务选择仅在本次生效。导入去重须比较入口的规范 URI、基址和依赖闭包。相同字节但相对引用指向不同文件时保留两组解析结果。同一解析范围出现相同 $id 的异版时提示冲突；分开保存后按各自版本重导验收。
+**引用与失败（由 Importer 负责）。** Schema/OpenAPI 的引用解析、闭包根（入口文件所在目录）、合法递归处理、路径安全与失败关闭由 Skill Python Importer 按 [skill-python-extension.md](../architecture/skill-python-extension.md) §5 执行；缺文件、缺片段、版本不支持或越界引用在导入流程中定位并报告，修正后可重试。CA 模式不重复实现这套 Host 往返/预览逻辑，只消费导入后已落盘的真实文件与已锁定 Snapshot。
+
+**去重与冲突（由 Importer 负责）。** 导入去重、重复导入复用既有 Snapshot、更新已锁定依赖需显式 Update Lock、Refresh 只观察等语义以 [dependency-contract.md](../architecture/dependency-contract.md) 与 [skill-python-extension.md](../architecture/skill-python-extension.md) 为准；CA 模式不定义第二套去重/预览协议。
 
 ## F04.03 生成可移交的业务 Skill
 
@@ -73,10 +77,12 @@ MAS 走查以 [已登记的建立流程](https://github.com/odango-chan/ca-skill
 
 ## MAS 作者操作界面
 
+> **历史/B 产品线示意：** 下表是 CA 模式作者界面的早期草案。其中“选择资料根 / 预览 / 异版并存或替换”等导入 UX 属于已标 SUPERSEDED 的 Host 往返提案；A 产品线以 Skill Python Importer 的本地文件选择 + 确认摘要 + 失败关闭为准（见 [skill-python-extension.md](../architecture/skill-python-extension.md) §5）。
+
 | 用户所在位置 | 操作及反馈 |
 |---|---|
 | DSH 原生会话 | 选择 CA 模式并输入需求。会话显示当前 Workspace、作者 Skill 来源与版本；来源核验失败时显示实际查找位置。 |
-| Studio 工具栏 | 点「导入资料」后选择目标 Skill、入口和资料根。预览列出来源版本或摘要、相对引用、解析状态、写入位置。 |
+| Skill Python 命令入口（历史设计为 Studio 工具栏） | 在 Package Explorer 标题菜单或 Skill 包右键菜单执行「导入资料 / Import Resource」，由 Skill Python Importer 选择资料根，预览来源版本或摘要、相对引用、解析状态与 Dependency Snapshot 写入位置。CA 模式只消费导入后已存在的工作区文件。 |
 | 资料审阅 | 解析完整时可确认导入。缺依赖时保留已选入口，定位具体引用并允许重新选择资料根。异版冲突时可选并存或显式替换，显示受影响文件。取消后返回原文件。 |
 | 源码工作区 | 在原生会话查看生成及写入反馈，从 Explorer 打开业务 SKILL.md，通过右栏链接核对 references/。新会话换模型时显示其读取依据和固定依赖。 |
 | 当前 Skill 的检查结果 | 在右栏查看作者资料、动态执行、持久 Procedure 各自的状态、快照和证据。查看绑定缺口可定位引用；有匹配的验证证据并由用户发起晋级后才能确认持久写入。 |
@@ -99,7 +105,9 @@ MAS 走查以 [已登记的建立流程](https://github.com/odango-chan/ca-skill
 
 **从包到 Python。** 换模型时创建独立 Profile/Session，只挂载导出包与显式固定依赖。在读取清单中记录 URI、版本或摘要。先从 SKILL.md 得到可观察步骤，再将每个外部操作与 Owner/Provider 导出的调用标识、输入输出、效果和目标 Runtime 版本核对。候选以对应 Runtime 的 Procedure/Node API 编写，检查函数遵循所选版本；对固定基线 c006e773，阶段检查需用该版本要求的 @check。缺绑定时返回缺口清单。验证方持有独立输入和期望结果，模型看不到验收答案。候选、执行证据及写入授权分别关联实际快照。
 
-### Schema 导入的两次 Host 往返（拟定接口语义）
+### Schema 导入的两次 Host 往返（拟定接口语义）— **SUPERSEDED（历史 DSH Client 提案）**
+
+> **状态：SUPERSEDED（历史 DSH Client 提案）。** 本节保留原始内容仅作历史记录，**不属于两个 VS Code Extension 的运行时架构**。Schema 导入归 **Skill Python Importer**，写入 Project 级 Dependency Snapshot，见 [skill-python-extension.md](../architecture/skill-python-extension.md) 与 [dependency-contract.md](../architecture/dependency-contract.md)。CA 模式不做 Host 往返式导入。
 
 | 操作 | Client 提交 | Host 返回 |
 |---|---|---|
@@ -119,3 +127,5 @@ Host 在受控暂存区读取原始字节，按 OpenAPI 版本或 JSON Schema �
 2026-12-04 · 0.1.1 · 补充本功能的界面入口、状态反馈与交互。
 
 2026-12-04 · 0.1.2 · 补充实现边界、数据流与验证路径。
+
+2026-12-09 · 0.1.3 · PR #24 第二轮整改：F04.02 明确 Schema/外部契约导入归 Skill Python Importer（写 Project 级 Dependency Snapshot，不写 Skill 自有 schemas/）；CA 模式只消费工作区已有文件；两次 Host 往返标 SUPERSEDED；当前证据措辞修正。

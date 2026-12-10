@@ -1,10 +1,14 @@
-# F01 Workspace & Skill Explorer
+# F01 DSH Workspace & Skill Navigator
 
-> 版本：0.1.2 · 状态：DRAFT · 日期：2026-12-04
+> 版本：0.1.3 · 状态：DRAFT · 日期：2026-12-09
 
 关联需求见 [SR-002](../SR/SR-002-PythonSkill%E5%B7%A5%E4%BD%9C%E5%8C%BA%E4%B8%8E%E6%BA%90%E7%A0%81%E7%BC%96%E8%BE%91.md)。
 
 当前证据：发现与只读浏览有 POC 证据。完整 Workspace 绑定与文件操作待验收。
+
+本功能只描述 DSH Client（B 产品线）的 Session Workspace 导航，不是独立 Package Explorer Extension。后者属于 A 产品线，使用自己的 Activity Bar View Container 和 VS Code Workspace API，详见 [Package Explorer 只读设计](../architecture/package-explorer-extension.md)。
+
+Package Explorer 自己读取 Project 级 Dependency 契约（见 [dependency-contract.md](../architecture/dependency-contract.md)），不依赖 DSH Client、DSH Core、Session 或 Workspace Bridge；Procedure 由用户直接编辑工作区文件，或未来由 B 产品线的 DSH Chat（DSH Web 右侧 Studio/Chat，或 `odango-chan.skill-studio` 0.4.0 VS Code 扩展的 Secondary Side Bar DSH Chat）的 CA 模式生成/修改，两个 Extension 都不生成 Procedure。
 
 ## F01.01 Workspace / Session 绑定
 
@@ -39,3 +43,5 @@ readTextAtPath 已逐页检查 offset、eof 与 version，目前返回拼接的�
 2026-12-04 · 0.1.1 · 补充本功能的界面入口、状态反馈与交互。
 
 2026-12-04 · 0.1.2 · 补充实现边界、数据流与验证路径。
+
+2026-12-09 · 0.1.3 · 保持 B 产品线定位；链接 Package Explorer 只读设计；补充 Project 级 Dependency 契约与 Procedure 责任说明（PR #24 第二轮整改）。

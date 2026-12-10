@@ -1,6 +1,6 @@
 # IR 总登记册
 
-> 版本：0.1.7 · 状态：DRAFT · 更新日期：2026-12-03  
+> 版本：0.1.8 · 状态：DRAFT · 更新日期：2026-12-09  
 > 编号规则：IR-NNN，永久稳定，不复用、不重新分配。
 
 IR 描述要解决的用户问题和预期结果；SR 是实施范围与验收条件的权威记录。一个 IR 可分解多个 SR；一个 SR 至少回链一项 IR。
@@ -23,7 +23,7 @@ IR 描述要解决的用户问题和预期结果；SR 是实施范围与验收�
 - **问题：** 原 YAML/Compiler 工作台不再适合新的 Python-native 作者模型。
 - **意图：** 以 `SKILL.md` 和 `scripts/*.py` 为真实源码，支持 Package 浏览、编辑和保存。
 - **预期结果：** 作者可直接编辑 SKILL.md 和所需 Python 源码；when.py、contract.py、procedure.py 的必需性和加载约定以中央 CA Skill / Runtime 规范为准；所有视图都回链源码。
-- **范围：** Workspace、Package Explorer、编辑器、语言服务。
+- **范围：** Workspace、Package 浏览、编辑器、语言服务。DSH Client 侧的 Workspace/Skill 导航属于 B 产品线；A 产品线独立的只读 Package Explorer 与 Skill Python Extension 以 [Issue #23](https://github.com/odango-chan/dsh-skill-studio/issues/23) 为准，不由本 IR 定义其运行时。
 - **非目标：** 不提供 CA-SL 1.6.0 YAML 兼容模式；不保留旧 Compiler 面板作为新模型的权威入口。
 - **SR：** SR-002、SR-003。
 
@@ -106,3 +106,4 @@ IR 描述要解决的用户问题和预期结果；SR 是实施范围与验收�
 | 2026-12-03 | 0.1.5 | Codex | IR-008 | 补齐 FD 链接和 SR-003 协作追踪 | 对齐 F04 与 FD 总索引 | PR #6 |
 | 2026-12-03 | 0.1.6 | Codex | CA Mode | 补充 IR-008 可移交目标 | 支持跨模型交付和资料导入 | IR-008、SR-008～010 |
 | 2026-12-03 | 0.1.7 | Codex | 功能设计追踪 | 按一级功能回链对应设计 | 与功能树编号及名称一致 | PR #7 |
+| 2026-12-09 | 0.1.8 | DeepSeek Harness | IR-002 | 明确 IR-002 不定义 A 产品线跨 Extension 运行时；Package 浏览归属拆分给 Issue #23 | PR #24 第二轮架构整改 R08 | PR #24；Issue #20/#23 |
