@@ -53,8 +53,8 @@ The old Issues and PRs remain intact for audit. Active follow-up work is to be r
 
 Verified against GitHub on 2026-12-10:
 
-- Default branch: `main`; final head: `629329635c98b414c6b3db811ee1c96401ee3148`.
-- Remote branches: `main`, `docs/architecture-checkpoint-2026-12-09`, `docs/native-preview-dsh-chat-design-20261208`, and `feat/studio-ts-client`. All four refs point to the exact same final main SHA; all are unprotected. There is no divergent branch head. The three non-main branch names still exist as redundant refs.
+- Default branch: `main`; use the live `main` ref as the final source of truth. The earlier convergence commit was `629329635c98b414c6b3db811ee1c96401ee3148`; this handoff and README received subsequent documentation-only updates.
+- Remote branches: `main`, `docs/architecture-checkpoint-2026-12-09`, `docs/native-preview-dsh-chat-design-20261208`, and `feat/studio-ts-client`. These four refs were aligned after the final documentation update; all are unprotected. There is no divergent branch head. The three non-main branch names remain as redundant refs at the same commit as `main`.
 - Open Pull Requests: **0**. PR #33 merged; PR #17 and #22 were closed as superseded.
 - Issue #23 (design-only Package Explorer architecture) was closed after PR #24 merged. Issue #25 (original Reaper race-safety scope) was closed after PR #26 merged; its narrower unresolved follow-ups remain in Issue #29.
 - Issue #20 remains OPEN as a historical architecture umbrella. Open follow-up issues at snapshot: #3, #16, #19, #20, #29, #30 and #31. Their open state is intentional; do not report them as completed.
