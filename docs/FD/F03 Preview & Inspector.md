@@ -1,10 +1,10 @@
 # F03 Preview & Inspector
 
-> 版本：0.3.0 · 状态：DRAFT · 日期：2026-12-08
+> 版本：0.4.0 · 状态：ARCHIVED DESIGN BASELINE · 日期：2026-12-10
 
 关联需求见 [SR-002](../SR/SR-002-PythonSkill%E5%B7%A5%E4%BD%9C%E5%8C%BA%E4%B8%8E%E6%BA%90%E7%A0%81%E7%BC%96%E8%BE%91.md)。
 
-当前证据：已有只读浏览 POC。可编辑 Source 驱动的实时 Preview 待验收。
+当前证据：DSH Web / Cordis Client 使用官方 Document Preview；VS Code Desktop Markdown 使用内置 Markdown Preview，Issue #15 已关闭。领域 Custom Editor 试点仍 DEFERRED。
 
 > 2026-12-04 整改（Bundle 0.2.0）：首版 Preview 已改为 DSH 官方 Document Preview，并删除自制 Markdown 解析器；可编辑缓冲驱动预览仍按后续章节设计。
 
@@ -33,13 +33,13 @@ Source 在左、Preview 在右。文件导航与 Agent Chat 使用 DSH 原生侧
 
 > 这是当前 DSH Web / Cordis Client 的宿主布局约束，不是所有宿主的全局规则。VS Code Desktop Extension 不强制双栏，遵循 F03.04 的源码优先、按需预览模式。
 
-## F03.04 VS Code Desktop Extension：源码优先、按需预览（设计已确认，待实施）
+## F03.04 VS Code Desktop Extension：源码优先、按需预览（Markdown 已实现；Custom Editor DEFERRED）
 
 ### 默认编辑行为
 
 - 打开支持预览的文件时，默认仍使用 VS Code 原生 **Text Editor**；不自动打开预览、不自动创建第二个 Editor Group。
-- 仅对存在有效预览实现的资源，在 VS Code 编辑器右上角提供 Preview 操作。没有预览能力的文件不显示无效按钮。
-- 普通点击打开当前资源的预览；适用时通过备用命令（例如 Alt / Preview to Side）并排打开。布局、Editor Group、标签和宽度由 VS Code 管理。
+- Markdown / SKILL.md 使用 VS Code 内置 Markdown 扩展提供的 Open Preview to the Side（markdown.showPreviewToSide）操作；默认仍为 Text Editor，不自动打开预览。
+- 非 Markdown 文件不显示虚假的 Markdown Preview 入口；未来领域 Custom Editor 必须通过明确的资源类型和 Reopen Editor With 按需提供。布局、Editor Group、标签和宽度由 VS Code 管理。
 - 用户可通过 VS Code 原生 `View: Reopen Editor With...` 回到 Text Editor 或选择当前资源已注册的其他编辑器。
 
 ### 按文件类型选择预览实现
@@ -67,7 +67,7 @@ Source 在左、Preview 在右。文件导航与 Agent Chat 使用 DSH 原生侧
 
 ### 建议试点与验收
 
-先用 SKILL 结构预览作为首个 Custom Editor 试点，验证 Reopen Editor With、只读数据模型、主题、未保存内容和资源生命周期；通过真实 VS Code Desktop 验收后，再推广到 Schema / OpenAPI / Package / Procedure Flow。详细实施任务和验收清单见 [Issue #15](https://github.com/odango-chan/dsh-skill-studio/issues/15)。
+**已完成的首个切片：** VS Code 1.149.0 内置 Markdown Preview 已在真实 Desktop 验收：默认 Text Editor、按需 Preview to Side、未保存内容实时刷新、关闭后恢复单编辑器、非 Markdown 无入口；Issue #15 已关闭。**仍延期：** SKILL 结构 / Schema / Package / Procedure Flow 的 Custom Editor 试点没有实施，不得宣称已完成；未来应在新仓库单独立项并通过真实 Desktop 验收。
 
 ## 工作区布局与键盘操作
 
@@ -127,3 +127,5 @@ Markdown 按活动文件所在目录解析相对链接，经 Host 校验后复�
 2026-12-04 · 0.2.1 · 全屏改为用户显式操作；Preview 成为唯一文件树入口；补充 Tab 所有权与用户普通文档保护规则。
 
 2026-12-08 · 0.3.0 · 区分 DSH Web / Cordis Client 官方 Document Preview 与 VS Code Desktop 源码优先、按需预览；明确稳定 API、Custom Editor 边界和验收要求（Issue #15）。
+
+2026-12-10 · 0.4.0 · 刷新 VS Code Markdown Preview 的真实 GUI 验收状态；将领域 Custom Editor 明确标记为 DEFERRED。
