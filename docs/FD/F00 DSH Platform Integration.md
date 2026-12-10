@@ -1,10 +1,10 @@
 # F00 DSH Platform Integration
 
-> 版本：0.2.0 · 状态：DRAFT · 日期：2026-12-08
+> 版本：0.2.1 · 状态：ARCHIVED DESIGN BASELINE · 日期：2026-12-10
 
 关联需求见 [SR-001](../SR/SR-001-DSH%E6%8F%92%E4%BB%B6%E5%AE%BF%E4%B8%BB%E9%9B%86%E6%88%90.md)。
 
-当前证据：PR #4/#5 已验证 Bundle 安装、注册和卸载。版本不匹配的拒绝行为待验收。
+当前证据：DSH Cordis Bundle 的安装/注册 POC 已保留；VS Code DSH Chat 集成 0.4.0 已通过 PR #18 合入 main，Windows GUI 验证完成。Issue #16 仍保留窗口关闭 reaper / 卸载清理等后续边界。
 
 ## F00.01 Cordis Plugin / Bundle / Host / Client
 
@@ -22,37 +22,28 @@
 
 面板和 Agent 使用同一 Session 与 Workspace。文件工具沿用 DSH 权限和审批，拒绝后展示原生结果。
 
-## F00.05 VS Code Desktop Host / DSH Chat（设计已确认，待实施）
+## F00.05 VS Code Desktop Host / DSH Chat（已实现；残余生命周期事项继续跟踪）
 
 > 本节描述 VS Code Desktop Extension 的宿主集成，与 F00.01～F00.04 的 DSH Cordis Plugin / Bundle Client 是不同宿主形态；不把两者的 UI API 或生命周期混为一谈。
 
-### 现状与归属
+### 实现与验收状态
 
-- VS Code 扩展在 Secondary Side Bar 注册自己的 DSH Chat View，并在 Webview 中 iframe 加载真实 DSH Web UI。扩展负责 Host 发现/启动、Loopback Adapter、连接状态、主题同步和 View 生命周期；不重新实现 DSH Chat。
-- 当前 Draft PR [#13](https://github.com/odango-chan/dsh-skill-studio/pull/13) / [#14](https://github.com/odango-chan/dsh-skill-studio/pull/14) 中，`vscode-extension/chat/shell.js` 仍包含连接状态 Header 及 Reconnect / Open Browser / Diagnostics 三个图标；`vscode-extension/package.json` 的 `view/title` 仍贡献三个对应的文字操作。它们是扩展外壳的重复控制，下一轮按 [Issue #16](https://github.com/odango-chan/dsh-skill-studio/issues/16) 收敛。
-- 截图中 DSH iframe 内部的 Session 标题、Chat / Trajectory 等导航属于真实 DSH Web UI，不是 shell Header。只有在 DSH 提供正式、受支持的 compact/embed 配置或入口时才考虑精简；不得通过改写 iframe DOM、注入 CSS 或修改 DSH 上游来隐藏其原生必要控件。
+- VS Code 扩展在 Secondary Side Bar 注册 DSH Chat View，以 Webview iframe 承载真实 DSH Web UI；扩展负责 Host 启动/复用、Loopback Adapter、连接状态、主题同步和 View 生命周期，不重新实现 DSH Chat。
+- **PR #18 已于 2026-12-10 合入 main**，最终 merge commit f0eb145dd36540a04843decc09b924ca0d200471。其范围包含 Issue #15 的 Markdown 原生预览、Issue #16 的 Chat 外壳收敛，以及 Extension Host Restart 同一实例/Session 恢复修复；0.4.0 尚未发布。
+- Windows VS Code Desktop 1.149.0 的 GUI 证据和自动化结果保存在 docs/evidence/vscode/、docs/evidence/vscode-lifecycle/、docs/evidence/vscode/ui-round/。PR #18 最终 CI 48277121654 为 success。
+- 已删除扩展自己的常驻连接 Header 和重复 View Title 操作；连接中/失败只在内容区显示。真实 DSH iframe 占满 Webview 可用区域。
+- VS Code 没有公开、稳定的 API 让第三方扩展单独隐藏 Copilot Chat。用户可通过原生 View 菜单一次性隐藏官方 Chat；不 Patch Workbench、不调用未公开命令、不禁用 Copilot 全功能。
 
-### 目标交互
+### 保留的边界与后续事项
 
-1. **已连接**：隐藏扩展自己的连接状态层，真实 DSH iframe 占满 Webview 的全部可用内容区域。
-2. **连接中 / 启动中**：只在 DSH 内容区域显示轻量加载状态，不保留固定高度状态栏。
-3. **连接失败 / 断开**：在同一内容区域显示错误原因与 Retry；不额外创建第二个状态区域。
-4. **移除重复常驻操作**：删除 shell Header、状态圆点/连接文字和三个 shell 图标；删除 View Title 上的 Reconnect / Open Browser / Diagnostics 文字按钮。
-5. **运维能力保留**：诊断、浏览器打开、重连、启动/停止仍通过 Command Palette 调用；错误态只保留与恢复直接相关的 Retry。
-6. **不改变 DSH 主体**：保留 DSH 自己的 Session、Chat / Trajectory、模型/权限、工具调用和审批界面；扩展不复制、不裁剪 DSH 的业务 UI。
-
-### 官方 Chat 与默认布局边界
-
-- 扩展可以通过 `contributes.views[].visibility` 设置**自己贡献的 View** 的首次可见状态；DSH Chat View 应评估设置为 `visible`，并在干净 Profile / 新 Workspace 中实测。
-- 该字段不能设置 Copilot / VS Code 官方 Chat View 的可见性。VS Code 没有向第三方扩展公开、稳定的“隐藏其他扩展单个 View”API。
-- `workbench.secondarySideBar.defaultVisibility` 控制整个 Secondary Side Bar，会同时隐藏 DSH Chat，不满足目标；`chat.disableAIFeatures` 会禁用更大范围的 AI 功能，不采用。
-- 用户可通过 VS Code 原生 View 菜单隐藏官方 Chat，VS Code 会记住用户布局。若没有受支持的自动化入口，提供一次性布局说明；不得 Patch Workbench、调用未公开内部命令或禁用 Copilot 全功能。
+- **已通过：** Extension Host Restart 后恢复同一 DSH 服务实例和 Session；真实 GUI 连续重启证据见 PR #18 最终记录。
+- **仍需跟踪：** 窗口直接关闭时 detached reaper 的 120 秒清理未完成完整 GUI 计时；产品卸载后的延迟清理尚未完成全套验证；相关问题继续见 [Issue #16](https://github.com/odango-chan/dsh-skill-studio/issues/16) 与 [Issue #29](https://github.com/odango-chan/dsh-skill-studio/issues/29)。
+- **不承诺自动隐藏官方 Chat：** 该行为超出公开 Extension API；保持一次性用户布局配置。
+- **不混淆 Workspace：** DSH 与 VS Code Workspace 自动跟随仍由 [Issue #31](https://github.com/odango-chan/dsh-skill-studio/issues/31) 继续设计。
 
 ### 保持不变的集成契约
 
-自动发现并复用用户已启动的 DSH Host；只停止扩展自己启动的 Host；保持 Loopback Adapter 的本地绑定和认证边界、HTTP / WebSocket 转发、主题同步、Session 恢复和 Webview 生命周期释放。外壳精简不得改变这些行为。
-
-验收和实施范围见 [Issue #16](https://github.com/odango-chan/dsh-skill-studio/issues/16)。
+自动发现并复用用户已启动的 DSH Host；只停止扩展自己启动的 Host；保持 Loopback Adapter 的本地绑定和认证边界、HTTP / WebSocket 转发、主题同步、Session 恢复和 Webview 生命周期释放。后续修复不得牺牲身份验证和 fail-closed 行为。
 
 ## 界面入口
 
@@ -83,3 +74,5 @@
 2026-12-04 · 0.1.3 · 补齐首版客户端的视觉资产与 DSH 执行约定。
 
 2026-12-08 · 0.2.0 · 补充 VS Code Desktop DSH Chat 外壳、右侧空间、官方 Chat 可见性边界与验收要求（Issue #16）。
+
+2026-12-10 · 0.2.1 · 刷新 VS Code DSH Chat 0.4.0 的合并与 GUI 验收状态，明确 Extension Host Restart 已通过及窗口关闭/卸载清理的残余事项。
