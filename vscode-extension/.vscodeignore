@@ -1,0 +1,17 @@
+.vscode/**
+.vscode-test/**
+.vscode-test-web/**
+node_modules/**
+dist/web/test/**
+dist/node/test/**
+test/**
+scripts/**
+extension.js
+web.js
+core.js
+chat/**
+diagnostics.js
+*.vsix
+*.pem
+*.key
+*.log

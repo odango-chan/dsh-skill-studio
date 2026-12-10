@@ -1,0 +1,75 @@
+name: VS Code Extension
+
+on:
+  pull_request:
+    paths:
+      - 'vscode-extension/**'
+      - 'docs/poc/vscode-dsh-chat.md'
+      - 'docs/poc/vscode-extension-poc.md'
+      - '.github/workflows/vscode-extension-poc.yml'
+  push:
+    branches:
+      - feat/vscode-extension-poc
+      - feat-vscode-dsh-chat
+    paths:
+      - 'vscode-extension/**'
+      - 'docs/poc/vscode-dsh-chat.md'
+      - 'docs/poc/vscode-extension-poc.md'
+      - '.github/workflows/vscode-extension-poc.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vscode-extension-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: vscode-extension
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build Desktop and Web bundles and verify the manifest
+        run: npm run build && npm run check
+      - name: Unit tests for the DSH Chat host adapter (plain Node, no DSH needed)
+        run: npm run test:unit
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Web extension host tests (vscode-test-web + Chromium)
+        run: npm run test:web
+      - name: Install xvfb
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+      - name: Desktop extension host tests (vscode-test-electron)
+        run: xvfb-run -a npm run test:desktop
+      - name: Package VSIX
+        run: npm run package:vsix
+      - name: Verify the VSIX ships both entries and the DSH Chat surfaces
+        run: |
+          set -e
+          vsix=$(ls skill-studio-*.vsix | head -n 1)
+          unzip -l "$vsix" > vsix-contents.txt
+          cat vsix-contents.txt
+          grep -q 'extension/dist/node/extension.js' vsix-contents.txt || { echo 'Missing Node main entry in VSIX'; exit 1; }
+          grep -q 'extension/dist/web/extension.js' vsix-contents.txt || { echo 'Missing Web browser entry in VSIX'; exit 1; }
+          grep -q 'extension/resources/skill-studio.svg' vsix-contents.txt || { echo 'Missing Activity Bar icon in VSIX'; exit 1; }
+          grep -q 'extension/resources/dsh-chat.svg' vsix-contents.txt || { echo 'Missing DSH Chat icon in VSIX'; exit 1; }
+      - name: Upload VSIX
+        uses: actions/upload-artifact@v4
+        with:
+          name: skill-studio-vscode-vsix
+          path: |
+            vscode-extension/*.vsix
+            vscode-extension/vsix-contents.txt
+          if-no-files-found: error

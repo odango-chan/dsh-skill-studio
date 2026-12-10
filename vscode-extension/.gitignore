@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.vscode-test-web/
+*.vsix
+*.pem
+*.key
+.vscode-test/
+package-lock.json
