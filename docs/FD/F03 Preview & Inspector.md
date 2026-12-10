@@ -51,7 +51,7 @@ Source 在左、Preview 在右。文件导航与 Agent Chat 使用 DSH 原生侧
 
 ### 稳定 API 与非目标
 
-- 预览按钮通过 `contributes.commands` + `contributes.menus.editor/title` 注册，并使用资源类型 `when` 条件；适用时用 `alt` 指定 Preview to Side 命令。
+- Markdown 预览复用 VS Code 内置 Markdown 扩展的 editor/title 贡献；本扩展不重复注册 Preview 命令或菜单，只通过 `contributes.markdown.previewStyles` 提供样式。
 - 自定义文件编辑器通过 `contributes.customEditors` 注册，使用 `priority: "option"` 保留 Text Editor 为默认选项。
 - Markdown Editor 的 Breadcrumbs 编辑器类型下拉属于 Markdown 专属实验性 UI，不作为扩展稳定 API 依赖。我们的自定义预览选择依靠 Custom Editor + Reopen Editor With。
 - 不自建编辑器标签栏、Editor Group、分栏管理器、通用 Preview Framework 或第三栏；不 Patch VS Code Workbench。
