@@ -1,3 +1,9 @@
+> **Historical record (2026-12-08, commit b2af9e8). SUPERSEDED for the restart-recovery finding.**
+> The reloadHost / upgrade-path failures recorded below were fixed later by the PR #18
+> lifecycle hardening (service identity + restore-before-cleanup) and re-verified on the
+> final packaged build; see docs/evidence/vscode-lifecycle/README.md and
+> docs/evidence/integration/README.md. This file is kept unchanged as history.
+
 # SKILL Studio 0.4.0 — productization evidence (install / upgrade / uninstall / failure recovery)
 
 Real-GUI verification on Windows 11 with a real VS Code Desktop 1.149.0, a real

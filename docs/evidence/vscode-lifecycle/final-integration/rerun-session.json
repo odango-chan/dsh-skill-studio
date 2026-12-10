@@ -1,0 +1,18 @@
+{
+  "command": "session",
+  "startedAt": "2026-12-09T10:41:45.673Z",
+  "results": [
+    {
+      "check": "closing and reopening the Chat keeps the same DSH session",
+      "expected": "the same session selection",
+      "actual": "{\"before\":\"{\\\"sessionId\\\":\\\"session-855eb0ae-119b-428a-adbf-2483237cf7b6\\\"}\",\"after\":\"{\\\"sessionId\\\":\\\"session-855eb0ae-119b-428a-adbf-2483237cf7b6\\\"}\"}",
+      "pass": true
+    },
+    {
+      "check": "reopening the Chat reuses the same instance instead of starting a new one",
+      "expected": "a dshChat.connect.reused event on reopen",
+      "actual": "{\"reusedBefore\":0,\"reusedAfter\":1}",
+      "pass": true
+    }
+  ]
+}

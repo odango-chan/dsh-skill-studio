@@ -1,0 +1,30 @@
+{
+  "command": "twoWindows",
+  "startedAt": "2026-12-09T10:37:00.404Z",
+  "results": [
+    {
+      "check": "two VS Code windows are open on one machine",
+      "expected": "two workbench page targets",
+      "actual": "{\"openedBy\":\"cli-new-window\",\"before\":[\"workspace - Visual Studio Code\"],\"pages\":[\"vscode-file://vscode-app/c:/Users/z00587616/AppData/Local/Programs/Microsoft VS Code/fd90a6deb0/resources/app/out/vs/code/electron-browser/workbench/workbench.html\",\"workspace - Visual Studio Code\"]}",
+      "pass": true
+    },
+    {
+      "check": "each VS Code window starts its own DSH instance with its own isolated home and port",
+      "expected": "two records with distinct instance ids, homes and ports",
+      "actual": "{\"newRecord\":{\"id\":\"5a5f161acef63b816fdcfd36\",\"home\":\"c:\\\\dsh-reg2\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\5a5f161acef63b816fdcfd36\\\\home\",\"port\":53060},\"ids\":[\"072b49f96d34d6f974130023\",\"5a5f161acef63b816fdcfd36\"],\"homes\":[\"c:\\\\dsh-reg2\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\072b49f96d34d6f974130023\\\\home\",\"c:\\\\dsh-reg2\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\5a5f161acef63b816fdcfd36\\\\home\"],\"ports\":[53934,53060]}",
+      "pass": true
+    },
+    {
+      "check": "both windows' DSH Chat frames are live",
+      "expected": "two live loopback DSH documents",
+      "actual": "[{\"url\":\"http://127.0.0.1:53079/dsh-dc095b6a63587280e9f8937d/?__adapter=<redacted>\",\"innerWidth\":474,\"innerHeight\":770,\"title\":\"DeepSeek Harness\"},{\"url\":\"http://127.0.0.1:53947/dsh-d9c9d56126f2184aecfcacde/?__adapter=<redacted>\",\"innerWidth\":474,\"innerHeight\":798,\"title\":\"Blue Underscore 42 Reply — DeepSeek Harness\"}]",
+      "pass": true
+    },
+    {
+      "check": "closing one window keeps the other window's instance alive and cleans up only its own",
+      "expected": "first instance still recorded and its frame live; second instance reaped",
+      "actual": "{\"first\":\"072b49f96d34d6f974130023\",\"firstStillThere\":true,\"second\":\"5a5f161acef63b816fdcfd36\",\"secondRecordRemoved\":null,\"closed\":null,\"firstFrameFacts\":{\"innerWidth\":474,\"innerHeight\":770,\"session\":\"{\\\"sessionId\\\":\\\"session-855eb0ae-119b-428a-adbf-2483237cf7b6\\\"}\"}}",
+      "pass": false
+    }
+  ]
+}

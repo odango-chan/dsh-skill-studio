@@ -1,5 +1,12 @@
 # VS Code 中的 SKILL Studio：一个扩展、一个主题资产源、按窗口管理的 DSH
 
+> **历史记录（2026-12-08）。§9.4 中“extension-host reload 恢复未通过”的结论已被后续工作取代：**
+> PR #18 的服务身份/先恢复后清理硬化、PR #26 的跨进程 claim 与打包路径修正之后，最终构建已重新
+> 通过真实 Windows GUI 的 Extension Host Restart 恢复验收。最新结论见
+> `docs/evidence/vscode-lifecycle/README.md` 与 `docs/evidence/integration/README.md`；
+> 本文的 §9.4 保留为当时的失败记录，不再代表当前状态。
+
+
 状态：**0.4.0 基线：IMPLEMENTED · 自动化套件 PASS · Windows GUI 验收 PASS（见 §9.1–§9.2）**
 本轮（2026-12-08 UI 收敛轮）：**两项 UI 整改已实现并通过真实 Windows GUI 验收；生命周期收尾中 extension-host reload 恢复仍未通过（见 §9.4），因此 0.4.0 不能宣称"全部验收通过"。** 真实 GUI 证据见 §9.3，未解决问题见 §9.4。
 扩展 `odango-chan.skill-studio` 0.4.0 · Companion `@odango-chan/dsh-skill-studio-theme-bridge` 0.4.0

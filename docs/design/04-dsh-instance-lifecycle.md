@@ -1,8 +1,8 @@
 # DSH 实例生命周期与 Extension Host 重启恢复
 
-状态：IMPLEMENTED（待独立复核）
+状态：IMPLEMENTED（Issue #25 后继修复已实现，待独立复核与 Windows CI 复核）
 范围：`vscode-extension` 的本地 DSH 实例登记、恢复、停止、清理；不修改 DSH 上游。
-关联：PR #18；PR #21 合并提交 `c14634d`；Issue #15。
+关联：PR #18（基线 `1d8bfb4`）；PR #21 合并提交 `c14634d`；Issue #15；Issue #25（detached Reaper 并发与清理安全）。
 
 ## 1. 问题与根因
 
@@ -123,29 +123,126 @@ v2 记录增加 `service`、`launcherPid`、`serviceCommandLine`、`instanceDire
 - 如果 wrapper 已消失但 token 在 authority 仍可兑换，则通过 listener 重新识别并升级为 v2；
 - 不迁移、无法证明的记录按 `unverified` 处理，不新建第二个实例。
 
+### D8：adoption 与 detached Reaper 共用跨进程 claim（Issue #25 MAJOR-01）
+
+adoption 与 detached Reaper 之间原来只有 heartbeat + 一次性记录快照，存在 TOCTOU：
+Reaper 读到 `dormant` 后暂停，新 Extension Host 完成 adoption 写成 `running`，Reaper
+继续按旧快照 `taskkill`，刚恢复的 DSH 服务被杀。修复采用 **Windows 命名内核互斥量**：
+
+```
+Local\skill-studio-instance-claim-<instanceId>
+```
+
+两者共享同一 claim：
+
+- Extension Host（Node）不能直接创建 Windows 命名 mutex，因此通过
+  `resources/claim-instance.ps1` 短生命周期 helper 持有：helper 作为当前 Extension Host
+  的子进程创建 mutex、`WaitOne`、写出 `ACQUIRED`（或 `ACQUIRED-ABANDONED`）/`TIMEOUT`，
+  在 release 标记出现或父进程消失后 `ReleaseMutex` 并退出。helper 不是常驻 supervisor，
+  只在一次临界区内存在；
+- detached Reaper（PowerShell）用同名 mutex 直接 `WaitOne`；等待上限
+  `REAPER_CLAIM_WAIT_SECONDS`（30 s）。拿不到即退出，不杀任何进程；
+- 进程崩溃时 Windows 把 mutex 标记为 *abandoned*，下一个 waiter 得到
+  `AbandonedMutexException` 并视为成功获取；helper/Reaper 被强制结束时 mutex 由内核释放。
+  没有需要清理的锁文件，也没有"锁状态 UNKNOWN 却继续杀进程"的路径；
+- 同一进程内嵌套获取（adoption → stop）由 `chat/instance-claim.js` 引用计数复用同一
+  helper，外层 release 才释放内核 mutex；Reaper 是独立进程，只会等待；
+- helper 的 stdout 只接受精确的 `ACQUIRED` / `ACQUIRED-ABANDONED`；`ERROR`/未知输出一律
+  视为 `claim-unavailable`（fail-closed），不得把"helper 失败"当成已获得协调权；
+- **fencing**：adoption 持久化 `running` 后、Reaper 在 kill 前、Node Stop 在 kill 前都重新
+  检查 claim 仍归自己所有；claim 丢失（helper/Reaper 崩溃）时不得执行破坏性步骤；
+- **记录编码**：Node 以 BOM-less UTF-8 写 registry record；Reaper 必须显式
+  `[System.Text.Encoding]::UTF8` 读取，不能使用 Windows PowerShell 5.1 的 ANSI 默认编码，
+  否则非 ASCII 实例路径会被 mojibake 化、无法匹配身份，并把损坏身份写回记录；
+- **dispose 顺序**：先对已持有实例执行 dormant + spawn Reaper（快路径），再用有界等待
+  处理 in-flight adoption/connect，最后再处理可能新提交的记录，避免 extension host 被
+  提前拆除时留下 `running` 且没有 Reaper；
+- 非 Windows（不存在 detached Reaper）保留一个有界 lease 文件作为 fallback，并在文档中
+  明确其非主机制、无进程身份证明的局限（claim 测试在 Linux 上仅覆盖该 fallback）。
+
+关键顺序（不可交换）：
+
+1. adoption：**获取 claim** → 重新读取记录 → 校验身份/token → 持久化 `state=running` →
+   断言 claim 仍持有 → 释放 claim → 才报告 adoption 成功；
+2. Reaper：grace sleep → precheck（仅用于提前退出）→ **获取 claim** → **重新读取记录**
+   → 最终状态（必须仍是 `dormant`）、身份、heartbeat 复核 → 停止 → 退出确认 →
+   记录更新 → 释放 claim。Reaper 不使用 claim 之前或等待之前的快照做决定；
+3. janitor/Stop：获取 claim → 重新读取记录 → 对 janitor 重新执行 `janitorDecision`，
+   状态已变（例如 adoption 写入 `running`）即取消；Stop 在 claim 内完成身份复核、
+   `taskkill`、退出确认与记录清理。
+
+### D9：停止结果必须被确认，UNKNOWN 绝不当成 GONE（Issue #25 MAJOR-02）
+
+- `taskkill` 退出码被检查并记录（`killExitCode`），但退出码 0 **不**视为服务已退出；
+  之后必须重新探测原服务身份（PID + creation time；creation time 不一致说明原进程已
+  不存在、PID 被复用）。
+- 只有证明原服务身份已不存在，才删除 instance record 和 launch token；`taskkill` 失败、
+  服务仍存活、CIM 探测失败或结果不确定时，持久化 `state=cleanup-pending`
+  （保留 identity 与 token），下一次 activation 可重试或通过 token adoption 恢复。
+- schema v2 的停止身份是完整集合：`pid`、`processCreationTime`、`executablePath`、
+  `serviceCommandLine`、`instanceDirectory`。任一缺失、live command line 不可读、
+  或 command line 不含本实例唯一目录，都判 UNKNOWN/MISMATCH，**不 kill、不清理**。
+  schema v1 legacy 记录保留原有较窄的 wrapper 身份规则，不做静默升级。
+- PID 被复用时（creation time mismatch）绝不 `taskkill` 外部进程；只允许把原服务已消失
+  证明成立后的记录写成 `stopped` tombstone，并在下一次 activation 重新确认后删除
+  record + token。
+- Reaper 无法读取 VS Code SecretStorage，因此它**不删除 launch token**：reaper 证明服务
+  已消失后写 `stopped` tombstone；下一次 activation 的 `cleanupStoppedInstances()` 在
+  同一 claim 下再次探测身份，证明 gone 后一次性删除 record 与 token。
+
+### D10：状态机与失败路径
+
+| 状态 | 含义 | 可 adoption | 可被 reaper 停止 |
+|---|---|---|---|
+| `running` | 本窗口已验证并持有实例 | 是（本窗口 or 已死亡窗口+stale heartbeat） | 否（post-claim 复核直接退出） |
+| `dormant` | Extension Host dispose，等待 grace/adoption | 是 | 是（claim 内、身份完整、heartbeat 过期） |
+| `cleanup-pending` | 停止尝试但未被证明 gone（kill 失败/未确认/探测 UNKNOWN/身份缺失） | 是（token 仍可证明时） | 否（reaper grace 只对 `dormant`） |
+| `stopped` | Reaper 已证明服务消失的 tombstone | 否 | 否 |
+| `stale` | 身份 mismatch（recycled PID 等） | 否 | 否 |
+
+失败路径统一 fail-closed：claim busy → 不 adoption、不 kill；claim 不可用 → 不 kill；
+身份 UNKNOWN/缺失 → 保留 record+token；taskkill 失败或退出未确认 → 保留 record+token；
+PID 复用 → 不触碰外部进程；只有"原服务身份已不存在"被证明后才允许记录/token 清理。
+
 本设计对应的真实 GUI、Windows 进程树与自动化证据见
-[`docs/evidence/vscode-lifecycle/`](../evidence/vscode-lifecycle/README.md)。
+[`docs/evidence/vscode-lifecycle/`](../evidence/vscode-lifecycle/README.md) 与
+[`docs/evidence/vscode-reaper-race/`](../evidence/vscode-reaper-race/README.md)。
 
 ## 3. 代码位置
 
 | 文件 | 职责 |
 |---|---|
-| `vscode-extension/chat/instances.js` | `probeWindowsListener`、`inspectAuthority`、`serviceRecordFields`、`verifyInstance` 状态机、`resolveStopTarget`、`stopVerified`、registry |
-| `vscode-extension/chat/launcher.js` | 启动 wrapper；`DshHostProcess` 不改变 DSH 上游 |
-| `vscode-extension/chat/view.js` | 启动时记录服务身份、恢复/接管、停止、wrapper exit、reaper、诊断 |
+| `vscode-extension/chat/instances.js` | `probeWindowsListener`、`inspectAuthority`、`serviceRecordFields`、`verifyInstance` 状态机、schema v2 完整身份校验、`resolveStopTarget`、`stopVerified`（taskkill 退出码 + 退出复探）、`cleanupStoppedRecord`、registry |
+| `vscode-extension/chat/instance-claim.js` | per-instance 跨进程 claim：Windows 命名 mutex（经 helper）、嵌套引用计数、fencing、非 Windows 有界 lease fallback |
+| `vscode-extension/resources/claim-instance.ps1` | Extension Host 侧的短生命周期 mutex holder（父进程消失/释放标记 → `ReleaseMutex`） |
+| `vscode-extension/chat/view.js` | 启动时记录服务身份；claim 内 adoption（先持久化 running 再报告成功）；claim 内 janitor/Stop；`cleanupStoppedInstances` tombstone 清理；dispose/Reaper spawn |
 | `vscode-extension/core.js` | 激活时调用 `adoptOnActivation()` |
-| `vscode-extension/resources/reap-instance.ps1` | 对服务 PID 做三重身份验证后停止 |
-| `vscode-extension/test/windows/instance-lifecycle.cjs` | 真实 Windows 进程树测试 |
-| `vscode-extension/test/gui/acceptance.cjs` | 真实 GUI `restartLifecycle` 验收 |
+| `vscode-extension/resources/reap-instance.ps1` | 同一命名 mutex、post-claim 最新记录读取、schema v2 完整身份、taskkill 退出码 + 退出复探、tombstone/cleanup-pending |
+| `vscode-extension/test/unit/claim.cjs` | 真实跨进程 mutex 竞态与崩溃恢复测试（Windows） |
+| `vscode-extension/test/windows/instance-lifecycle.cjs` | 原有真实 Windows 进程树测试 |
+| `vscode-extension/test/windows/reaper-race.cjs` | 生产 Reaper + 生产 claim 的真实进程确定性竞态/失败路径测试 |
+| `vscode-extension/test/gui/acceptance.cjs` | 真实 GUI `restartLifecycle` 等验收（PR #18 已通过，本轮未重跑） |
 
 ## 4. 异常路径
 
 | 场景 | 行为 |
 |---|---|
-| PID 被其他进程复用 | `probeRecordIdentity` 报 MISMATCH；无 token 证明 → `unverified`，不采用、不杀 |
-| 原服务端口被其他进程占用 | `inspectAuthority` 报 `foreign`；若记录进程已证明 gone，清理记录与 token 后新建（`--port 0`，不杀外部进程）；若记录进程仍 VERIFIED 而端口归属不明，Stop 被 `blocked`，不以 PID 猜测 |
+| PID 被其他进程复用 | `probeRecordIdentity` 报 MISMATCH；不 taskkill；schema v2 tombstone/保留记录，只有证明原服务消失才清理 |
+| 原服务端口被其他进程占用 | `inspectAuthority` 报 `foreign`；若记录进程已证明 gone，清理记录与 token 后新建（`--port 0`，不杀外部进程）；若记录进程仍 VERIFIED 而端口归属不明，Stop 被 `blocked` |
 | 服务无响应 / token 请求传输失败 | `unverified`，拒绝新建，记录保留供下次重试；不杀活实例 |
 | token 被明确拒绝（无 cookie） | `unverified`，拒绝新建；活实例不被杀，需用户显式 Stop |
+| Reaper 读到旧 `dormant` 后 adoption 已写 `running` | Reaper 在 claim 内重新读取到 `running`，直接退出，不杀 |
+| Reaper 先取得 claim | adoption 获取 claim 失败 → `INSTANCE_UNVERIFIED`（不报告成功、不启动第二实例） |
+| `taskkill` 退出码非 0 | 保留 record + token，持久化 `cleanup-pending`，重新探测身份且不假定失败/成功 |
+| `taskkill` 退出码 0 但服务仍存活 | 不清理；保留 record + token，`cleanup-pending`（退出码不是证明） |
+| CIM 探测失败 / 命令行为空 | UNKNOWN → 不 kill、不清理，保留 record + token |
+| 非 ASCII 实例路径（CJK 用户目录等） | Reaper 显式 UTF-8 读取 record；不 mojibake、不写坏身份；真实进程测试覆盖 |
+| claim 等待超时（活 owner 持有） | Reaper 退出，不 kill、不改写记录 |
+| Node 侧 claim 丢失（helper 崩溃） | Stop 在执行 kill 前 fencing 失败 → `cleanup-pending`，不 kill |
+| 身份字段缺失 | UNKNOWN（reason 指出缺失字段）→ 不 kill、不清理；启动时也不再写入不完整 v2 记录 |
+| command line mismatch + 外部 listener | 不能证明原服务消失 → Stop 被 blocked，不清理 record/token |
+| schema v2 缺 `instanceDirectory` | `resolveStopTarget` 直接 `record-identity-incomplete`，不做 listener 静默修复 |
+| 进程异常退出后锁残留 | 内核 mutex 自动 abandon/释放；下一 waiter 恢复，永不永久阻塞 |
 | 状态文件损坏 | registry 忽略该记录（无身份可证明），不会据此杀进程 |
 | 记录缺少 creation time | 永不判 VERIFIED，因此永不被杀 |
 | launcher 不存在 / 启动失败 | 启动失败，不写记录；错误包含 launcher 诊断 |
@@ -156,19 +253,58 @@ v2 记录增加 `service`、`launcherPid`、`serviceCommandLine`、`instanceDire
 | 场景 | 测试 |
 |---|---|
 | 首次启动只创建一个实例 | `chatOpen` + `restartLifecycle` 记录断言 |
-| Host 正常重启恢复原实例 | `acceptance.cjs reloadHost` |
-| Host 连续重启两次仍一个实例 | `restartLifecycle` 第二次重启 |
+| Host 正常重启恢复原实例 | `acceptance.cjs reloadHost`（PR #18 已通过，本轮未重跑） |
+| Host 连续重启两次仍一个实例 | `restartLifecycle` 第二次重启（PR #18 已通过，本轮未重跑） |
 | Node 服务存活、wrapper 消失 | `restartLifecycle` + Windows `wrapper gone` 测试 |
-| 服务已退出 | `killRestart`、`stopRestored` |
-| PID 被复用 | Windows `a recycled PID is never adopted or killed` |
+| 服务已退出 | `killRestart`、`stopRestored`（PR #18 已通过，本轮未重跑） |
+| PID 被复用 | Windows `a recycled PID is never adopted or killed` + reaper-race `PID reuse` |
 | 端口被占用 | Windows `a foreign owner of the recorded authority is refused` |
-| 用户主动关闭 | `stopRestored` |
+| 用户主动关闭 | `stopRestored`（PR #18）；`stopOwnHost` 单元策略 |
 | 扩展重新启用无 orphan | `restartLifecycle` 服务进程计数 + reaper 三重验证测试 |
-| Session 继续使用 | `reloadHost` / `restartLifecycle` 前后 `localStorage` session 对比 |
+| Session 继续使用 | `reloadHost` / `restartLifecycle` 前后 `localStorage` session 对比（PR #18） |
+| adoption 抢先：Reaper 已见 `dormant`，adoption 写 `running` 后 Reaper 退出 | `reaper-race` `adoption wins`（生产脚本 + 生产 claim + 真实进程） |
+| Reaper 先取得 claim，adoption 被拒绝 | `reaper-race` `reaper wins` |
+| 锁持有者崩溃后可恢复 | `claim.cjs` 跨进程 mutex + `reaper-race` 崩溃恢复测试 |
+| claim 等待超时不得 kill | `reaper-race` `claim-timeout` |
+| Node 侧 claim 丢失不得 kill | appearance `Node-side fencing` 单测 |
+| helper 输出 `ERROR` 不得视为获得 claim | `claim.cjs` `unexpected helper answer` |
+| 非 ASCII 实例路径 | `reaper-race` `non-ASCII instance path`（真实 CJK 目录 + 生产脚本） |
+| 损坏的 command line + foreign listener 不得清理 record/token | appearance `proven-gone process facts` 单测 |
+| `taskkill` 失败保留 record/token | `reaper-race` `taskkill failure` + appearance 单测 |
+| `taskkill` 成功但服务存活保留 record/token | `reaper-race` `taskkill success without confirmed exit` + appearance 单测 |
+| 身份缺失不停止不清理 | `reaper-race` `missing identity` + appearance 单测 |
+| CIM 探测失败 / command line 不可读 | appearance 单测（真实 Reaper 注入困难，记为 PARTIAL） |
+| schema v2 tombstone 只在证明 gone 后删除 record+token | `reaper-race` `reaper wins` + appearance `cleanupStoppedRecord` 单测 |
 
 ## 6. 影响范围
 
 - 只改 VS Code 扩展与其测试；不修改 DSH 上游。
-- 记录文件 schema 从 1 升到 2，旧记录只读兼容并在成功恢复后原地升级。
+- 记录仍为 schema v2；新增持久化状态 `cleanup-pending`、`stopped`（tombstone）与
+  `cleanupReason` / `lastStopAttempt` / `stopProof` 诊断字段，不改变已有字段语义。
+- 新增每个实例一个 Windows 命名 mutex（内核对象，无磁盘文件）；registry 目录会短暂出现
+  helper release 标记与 `*.reaper.log` 日志，均不参与决策。
+- 120 s Reaper grace 保持不变。
 - 不改变 DSH 启动参数、DSH_HOME 隔离、launch token 认证、主题 companion 或 UI 布局。
-- 不新增后台常驻 supervisor；仍是“扩展启动 DSH + 记录身份 + 恢复”架构，避免额外进程层。
+- 不新增后台常驻 supervisor：claim helper 只在一次临界区内存在；仍是"扩展启动 DSH + 记录
+  身份 + 恢复"架构。
+
+
+## 9. 最终整合构建复核（2026-12-09）
+
+本节记录 JavaScript 版本收敛到 main 前的最终复核；§1–§7 的设计与实现保持不变。
+
+- **代码基线**：PR #26 分支 `fix/reaper-race-safe-issue-25` 的 `d98bdc1`（base `dfee4c3`）。
+  该提交只修正打包后 claim helper 的路径解析，不改变 §D1–§D10 的任何生命周期语义。
+- **新发现的打包缺陷（不属于 Issue #29 的延期项）**：`chat/instance-claim.js` 的默认
+  `helperScriptPath()` 从 `__dirname` 解析 `resources/claim-instance.ps1`。Node bundle 由
+  esbuild 输出到 `dist/node`，因此打包后该路径变成 `dist/resources/claim-instance.ps1`（不存在），
+  helper 从未被启动，`acquireWindowsClaim()` 在同一个 tick 返回 `claim-unavailable`，导致
+  Extension Host 重启后的恢复、adoption 与 Stop 全部 fail-closed（`INSTANCE_UNVERIFIED`）。
+  修复：`chat/view.js::acquireInstanceClaim()` 通过 `extensionResourcePath("claim-instance.ps1")`
+  传入 `helperScript`（与 detached reaper 的解析方式一致），并在 `test/unit/appearance.cjs` 增加
+  源码断言。修复前在真实打包 VSIX 上可复现失败；修复后 Windows GUI 复核通过。
+- **验证**：Windows 11 x64、VS Code Desktop 1.149.0、DSH 0.2.2-rc.5 的真实 GUI 复核与
+  `npm run test:windows` 结果见 `docs/evidence/integration/README.md`。
+- **Issue #29 状态**：三项（Reaper authority-listener 复核、stopRecord fresh-read null、
+  cleanupStoppedRecord MISMATCH 收窄）保持 **DEFERRED / 未修复**，不阻塞本次 main 收敛，
+  修复工作纳入 `docs/refactor/typescript-architecture-checklist.md` §11。

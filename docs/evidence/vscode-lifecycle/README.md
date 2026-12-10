@@ -127,3 +127,25 @@ Windows 测试不是 mock PID：
 - 稳定 Session 依赖适配器 origin 稳定（`adapterPort` 记忆 + EADDRINUSE 重试）。如果端口被外部进程长期占用而回退到新端口，DSH 会在新 origin 下看不到旧 `localStorage` 指针；此时旧 Session 仍在磁盘，用户可在 DSH 侧栏选择，但不会自动选中。
 - 不修改 DSH 上游，不向 DSH iframe 注入 DOM/CSS，不新增常驻 supervisor。
 - 真实 GUI 验收使用隔离 VS Code profile；`stop` 通过 `taskkill /T` 结束测试窗口时，DSH 子进程会被一并结束，因此“窗口关闭后的 reaper 清理”以单元测试与 reaper 脚本复核为主，未额外等待 120 秒做 GUI 计时。
+
+## 8. Issue #25 后继修复证据
+
+上述 PR #18 证据对应必修路径（服务身份、adoption、Session 恢复）保持不变。Issue #25 的
+detached Reaper 竞态与停止清理修复，以及新的跨进程 claim 原语、失败路径与真实进程证据见
+[`docs/evidence/vscode-reaper-race/`](../vscode-reaper-race/README.md)。本轮没有重新采集
+真实 GUI 截图；GUI 生命周期证据仍以本文档 §3 的 final7 记录为准。
+
+## 9. 最终整合构建复核（2026-12-09）
+
+§3 的 final7 记录是 PR #18 阶段的基线（尚未包含 PR #26 的跨进程 claim）。JavaScript 版本收敛前又在
+最终构建上重新执行了真实 Windows GUI 回归：
+
+- 构建：`d98bdc1` 源码打包的 `skill-studio-0.4.0.vsix`（133884 bytes，
+  SHA-256 `F93F7D874D76D88C395279EB9F5338CB8385AA6403C3607DFBE479D9CEB878F9`）。
+- 结果：DSH 启动/连接、真实 Agent 回复、Extension Host reload（同实例、同 Session）、
+  Stop + 重开新实例、两窗口实例隔离、浅色/深色主题、Markdown Preview 均通过；
+  “关闭一个窗口后的记录清理”与“重启后对话立即重新渲染”如实标记 PARTIAL。
+- 原始证据与逐项结果：[`final-integration/README.md`](final-integration/README.md)；
+  整合结论：[`docs/evidence/integration/README.md`](../integration/README.md)。
+- 该轮还发现并修复了 PR #26 的打包 claim helper 路径缺陷（`d98bdc1`），
+  修复前真实打包构建在 Extension Host 重启后无法恢复仍存活的 DSH 服务。

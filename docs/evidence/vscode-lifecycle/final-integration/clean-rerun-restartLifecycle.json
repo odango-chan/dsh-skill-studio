@@ -1,0 +1,30 @@
+{
+  "command": "restartLifecycle",
+  "startedAt": "2026-12-09T10:42:49.332Z",
+  "results": [
+    {
+      "check": "the instance record identifies the DSH service, not the cmd.exe launcher wrapper",
+      "expected": "a DeepSeek Harness.exe service PID distinct from launcherPid",
+      "actual": "{\"instanceId\":\"9c7ffa9520e2e90fda4a4623\",\"pid\":11700,\"launcherPid\":11968,\"executablePath\":\"C:\\\\Users\\\\z00587616\\\\AppData\\\\Local\\\\Programs\\\\DeepSeek Harness\\\\DeepSeek Harness.exe\",\"serviceName\":\"DeepSeek Harness.exe\",\"service\":{\"ProcessId\":11700,\"Name\":\"DeepSeek Harness.exe\",\"ExecutablePath\":\"C:\\\\Users\\\\z00587616\\\\AppData\\\\Local\\\\Programs\\\\DeepSeek Harness\\\\DeepSeek Harness.exe\",\"CreationDate\":\"/Date(1796812950347)/\",\"CommandLine\":\"\\\"C:\\\\Users\\\\z00587616\\\\AppData\\\\Local\\\\Programs\\\\DeepSeek Harness\\\\resources\\\\runtime\\\\cli\\\\bin\\\\..\\\\..\\\\..\\\\..\\\\DeepSeek Harness.exe\\\"  --expose-internals \\\"C:\\\\Users\\\\z00587616\\\\AppData\\\\Local\\\\Programs\\\\DeepSeek Harness\\\\resources\\\\runtime\\\\cli\\\\bin\\\\..\\\\..\\\\..\\\\app.asar\\\\dsh\\\\node_modules\\\\@deepseek-ai\\\\dsh-desktop-host\\\\lib\\\\cli.js\\\" --profile skillstudio --from-default-profile web --patch c:\\\\dsh-reg3\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\9c7ffa9520e2e90fda4a4623\\\\companion\\\\cordis.patch.yml --patch c:\\\\dsh-reg3\\\\user-data\\\\User\\\\globalStorage\\\\odango-chan.skill-studio\\\\dsh-instances\\\\9c7ffa9520e2e90fda4a4623\\\\credentials.patch.yml --patch C:\\\\Users\\\\z00587616\\\\.dsh\\\\profiles\\\\desktop\\\\cordis.patch.yml --host 127.0.0.1 --no-open --port 0\"}}",
+      "pass": true
+    },
+    {
+      "check": "the DSH service survives when only the launcher wrapper dies",
+      "expected": "wrapper gone, service PID still alive",
+      "actual": "{\"wrapperPid\":11968,\"wrapperKilled\":true,\"wrapperGone\":true,\"servicePid\":11700,\"serviceAlive\":true}",
+      "pass": true
+    },
+    {
+      "check": "the first Extension Host restart restores the original instance and service PID",
+      "expected": "same instanceId, same service PID, an adoption event, same DSH session",
+      "actual": "{\"adoption\":\"dshChat.instance.activation-adopted\",\"adoptionReason\":\"verified\",\"beforeInstanceId\":\"9c7ffa9520e2e90fda4a4623\",\"afterInstanceId\":\"9c7ffa9520e2e90fda4a4623\",\"beforeServicePid\":11700,\"afterServicePid\":11700,\"beforeSession\":\"{\\\"sessionId\\\":\\\"session-76eaf2af-cda5-4727-859d-78e29c0e1605\\\"}\",\"afterSession\":\"{\\\"sessionId\\\":\\\"session-76eaf2af-cda5-4727-859d-78e29c0e1605\\\"}\",\"conversationMarker\":\"BLUE_42\",\"transcriptTail\":\"Workspaces\\nInto the Unknown\\nPreview\\nChoose workspace\\nChoose a workspace to start\"}",
+      "pass": false
+    },
+    {
+      "check": "a second Extension Host restart still leaves exactly one instance and one service",
+      "expected": "same instanceId/pid/session, one running record, one DeepSeek Harness.exe",
+      "actual": "{\"adoption\":\"dshChat.instance.activation-adopted\",\"adoptionReason\":\"verified\",\"instanceId\":\"9c7ffa9520e2e90fda4a4623\",\"servicePid\":11700,\"beforeSession\":\"{\\\"sessionId\\\":\\\"session-76eaf2af-cda5-4727-859d-78e29c0e1605\\\"}\",\"afterSession\":\"{\\\"sessionId\\\":\\\"session-76eaf2af-cda5-4727-859d-78e29c0e1605\\\"}\",\"runningRecords\":[{\"instanceId\":\"9c7ffa9520e2e90fda4a4623\",\"pid\":11700,\"state\":\"running\"}],\"serviceProcesses\":[{\"pid\":11700,\"name\":\"DeepSeek Harness.exe\"}]}",
+      "pass": true
+    }
+  ]
+}

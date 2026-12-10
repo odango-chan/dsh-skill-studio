@@ -1,0 +1,6 @@
+file=skill-studio-0.4.0.vsix size=134017 sha256=a1d3e97eceeb5db9e9710f3ac99823cfede35addb86cc9ad401f9f3cfe751432
+history file=skill-studio-0.4.0.vsix size=134017 sha256=a1d3e97eceeb5db9e9710f3ac99823cfede35addb86cc9ad401f9f3cfe751432
+final  file=skill-studio-0.4.0.vsix size=133884 sha256=F93F7D874D76D88C395279EB9F5338CB8385AA6403C3607DFBE479D9CEB878F9
+note    final = PR #26 tip d98bdc1 (packaged claim-helper path fix); GUI acceptance was run on this build
+final2 file=skill-studio-0.4.0.vsix size=133884 sha256=B717AF36AAE05374FFCB11E8864874B93BE55440146F71AEBBE81E6F854D73C2
+note   final2 = rebuild at docs head 4379d6e; dist bundles byte-identical to the GUI-verified build (07b6173a.../879a53f0...); only vsce zip metadata differs

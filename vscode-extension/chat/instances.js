@@ -82,8 +82,34 @@ const HEARTBEAT_INTERVAL_MS = 15_000;
  * window still cancels the reaper immediately.
  */
 const REAPER_GRACE_SECONDS = 120;
+/**
+ * How long the detached reaper waits for the Extension Host's per-instance claim
+ * before giving up. Adoption (verify the launch token + persist `running`) is the
+ * only long holder; the reaper must not kill while that claim is held, and after
+ * the wait it simply exits (a live owner exists).
+ */
+const REAPER_CLAIM_WAIT_SECONDS = 30;
 /** DSH series this build was verified against; theme sync fails closed elsewhere. */
 const SUPPORTED_DSH_SERIES = "0.2.2";
+
+/**
+ * Persisted states beyond `running`/`dormant`.
+ *
+ * - `cleanup-pending`: a stop was attempted but the process/identity could not be
+ *   proven gone. The record, its identity and the launch token are retained so a
+ *   later verified stop or adoption can still act. This is explicitly **not**
+ *   `gone`.
+ * - `stopped`: the detached reaper proved the service gone. The record is a
+ *   tombstone so the next activation can delete the record *and* the
+ *   SecretStorage launch token (the reaper cannot read VS Code secrets).
+ */
+const INSTANCE_STATE = Object.freeze({
+  RUNNING: "running",
+  DORMANT: "dormant",
+  CLEANUP_PENDING: "cleanup-pending",
+  STOPPED: "stopped",
+  STALE: "stale",
+});
 
 /** Identity states a stop/adoption decision is based on. */
 const PROCESS_IDENTITY = Object.freeze({
@@ -109,6 +135,18 @@ const STOP_ACTION = Object.freeze({
  * answer can never delete the record of a live instance or authorise a kill.
  */
 const PROBE_FAILED = Object.freeze({ probeFailed: true });
+
+/**
+ * Prefix for every PowerShell probe script.
+ *
+ * Windows PowerShell 5.1 encodes redirected stdout with the system ANSI/OEM code
+ * page, while Node decodes it as UTF-8. A non-ASCII path or command line (e.g. a
+ * CJK user profile under `%LOCALAPPDATA%`) would therefore be mojibake, and every
+ * identity comparison (listener ownership, command-line containment, executable
+ * path) would fail on such machines. Forcing the probe's stdout to UTF-8 makes the
+ * bytes and the decoder agree; it does not change any parsed field.
+ */
+const PS_UTF8_STDOUT = `[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); `;
 
 /** Token used by the extension-diagnostics code to name a launch token secret. */
 function launchSecretKey(instanceId) {
@@ -162,6 +200,7 @@ async function probeWindowsProcess(pid, options = {}) {
     ? `$p.CreationDate.ToUniversalTime().ToString('o')+'||'+$p.ExecutablePath+'||'+$p.CommandLine`
     : `$p.CreationDate.ToUniversalTime().ToString('o')+'|'+$p.ExecutablePath`;
   const script =
+    PS_UTF8_STDOUT +
     `$ErrorActionPreference='Stop'; ` +
     `$p=Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}'; ` +
     `if($p){ Write-Output (${fields}) } else { Write-Output 'MISSING' }`;
@@ -229,6 +268,7 @@ async function probeWindowsListener(port, options = {}) {
   if ((options.platform ?? process.platform) !== "win32") return null;
   const execFile = options.execFile ?? require("node:child_process").execFile;
   const script =
+    PS_UTF8_STDOUT +
     `$ErrorActionPreference='Stop'; ` +
     // Port-only: DSH is launched with `--host 127.0.0.1`, but a forced/legacy
     // wildcard bind must still be found instead of silently looking "gone".
@@ -299,6 +339,44 @@ function recordedService(record) {
   return service;
 }
 
+function nonEmptyText(value) {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+/**
+ * Whether a schema-v2 record carries *every* identity fact a stop needs.
+ *
+ * A v2 record's identity is: service PID + creation time + executable path + the
+ * instance-specific command line (the `--patch` paths embed the unique instance
+ * directory) + that directory. A stop/cleanup must never silently skip one of
+ * them: a record with a missing field is UNKNOWN, not "verified with fewer
+ * checks". Legacy schema-1 records keep their narrower wrapper identity.
+ *
+ * @param {object} record
+ * @returns {string | null} the missing fact, or null when complete
+ */
+function missingServiceIdentity(record) {
+  if (!record || typeof record !== "object") return "no-record";
+  if (!Number.isInteger(record.pid) || record.pid <= 0) return "pid";
+  if (!nonEmptyText(record.processCreationTime)) return "processCreationTime";
+  if (!nonEmptyText(record.executablePath)) return "executablePath";
+  if (!nonEmptyText(record.serviceCommandLine)) return "serviceCommandLine";
+  if (!nonEmptyText(record.instanceDirectory)) return "instanceDirectory";
+  return null;
+}
+
+/**
+ * Whether a complete stop safeguard is required for this record.
+ *
+ * Schema v2 (everything this build writes) requires the full identity. A record
+ * without a schema number is a legacy/test record and keeps the historical
+ * creation-time + executable policy; it must not be silently upgraded.
+ */
+function requiresFullIdentity(record, options = {}) {
+  if (typeof options.requireFullIdentity === "boolean") return options.requireFullIdentity;
+  return Number(record && record.schema) >= 2;
+}
+
 /**
  * Build the v2 record identity for the real service process.
  *
@@ -345,6 +423,7 @@ async function probeProcessAlive(pid, options = {}) {
   if ((options.platform ?? process.platform) !== "win32") return null;
   const execFile = options.execFile ?? require("node:child_process").execFile;
   const script =
+    PS_UTF8_STDOUT +
     `$ErrorActionPreference='Stop'; ` +
     `$p=Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}'; ` +
     `if($p){ Write-Output 'ALIVE' } else { Write-Output 'MISSING' }`;
@@ -367,19 +446,34 @@ async function probeProcessAlive(pid, options = {}) {
  * Kill one process tree. This is the **only** taskkill call site in the extension;
  * policy (whether a kill is allowed at all) lives in `stopVerified`/`decideStop`.
  *
+ * The exit code is reported to the caller instead of being collapsed into a
+ * boolean: `taskkill` returning success is not proof that the service exited (the
+ * caller must re-probe the identity), and a non-zero exit code must keep the
+ * record/token instead of being treated as "stopped".
+ *
  * @param {number} pid
  * @param {{ execFile?: Function, timeoutMs?: number }} [options]
- * @returns {Promise<boolean>} whether taskkill was invoked
+ * @returns {Promise<{ ok: boolean, exitCode: number | null, error?: string }>}
  */
 async function killProcessTree(pid, options = {}) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
+  if (!Number.isInteger(pid) || pid <= 0) return { ok: false, exitCode: null, error: "invalid-pid" };
   const execFile = options.execFile ?? require("node:child_process").execFile;
   return await new Promise((resolve) => {
     execFile(
       "taskkill",
       ["/pid", String(pid), "/T", "/F"],
       { windowsHide: true, timeout: options.timeoutMs ?? 10_000 },
-      (error) => resolve(!error),
+      (error, stdout, stderr) => {
+        if (!error) {
+          resolve({ ok: true, exitCode: 0 });
+          return;
+        }
+        resolve({
+          ok: false,
+          exitCode: typeof error.code === "number" ? error.code : null,
+          error: String((stderr || stdout || error.message || "")).trim().slice(0, 500) || String(error.message),
+        });
+      },
     );
   });
 }
@@ -390,6 +484,15 @@ function samePath(left, right) {
 }
 
 /**
+ * Wrap a process probe so it also returns the live command line. Used for the
+ * schema-v2 stop path: the instance-specific command line is part of identity.
+ */
+function commandLineProbe(probe) {
+  const base = typeof probe === "function" ? probe : probeWindowsProcess;
+  return (pid, options) => base(pid, { ...options, includeCommandLine: true });
+}
+
+/**
  * Re-probe one record's process and classify the identity.
  *
  * The record is only `verified` when the live process's creation time matches the
@@ -397,15 +500,40 @@ function samePath(left, right) {
  * record without a recorded creation time can never be proven, so it is
  * `unknown` — and therefore never authorised for a kill.
  *
+ * With `requireFullIdentity` (schema v2, always used by the stop/cleanup paths in
+ * this build) the executable path, the recorded instance-specific command line
+ * and the unique instance directory are mandatory too: a missing field, an
+ * unreadable command line or a command line that does not embed the instance
+ * directory is UNKNOWN/MISMATCH. The check is never skipped because a field is
+ * absent.
+ *
  * @param {object} record
- * @param {{ probeProcess?: Function, platform?: NodeJS.Platform, timeoutMs?: number }} [options]
+ * @param {{ probeProcess?: Function, platform?: NodeJS.Platform, timeoutMs?: number, requireFullIdentity?: boolean }} [options]
  * @returns {Promise<{ status: string, reason: string, process?: object }>}
  */
 async function probeRecordIdentity(record, options = {}) {
   if (!record || !Number.isInteger(record.pid) || record.pid <= 0) {
     return { status: PROCESS_IDENTITY.UNKNOWN, reason: "no-recorded-pid" };
   }
-  const probe = options.probeProcess ?? probeWindowsProcess;
+  const full = requiresFullIdentity(record, options);
+  if (full) {
+    const missing = missingServiceIdentity(record);
+    if (missing === "processCreationTime") {
+      return { status: PROCESS_IDENTITY.UNKNOWN, reason: "no-recorded-creation-time" };
+    }
+    if (missing === "executablePath") {
+      return { status: PROCESS_IDENTITY.UNKNOWN, reason: "no-recorded-executable-path" };
+    }
+    if (missing === "serviceCommandLine") {
+      return { status: PROCESS_IDENTITY.UNKNOWN, reason: "no-recorded-service-command-line" };
+    }
+    if (missing === "instanceDirectory") {
+      return { status: PROCESS_IDENTITY.UNKNOWN, reason: "no-recorded-instance-directory" };
+    }
+  }
+  const probe = full
+    ? commandLineProbe(options.probeProcess ?? probeWindowsProcess)
+    : options.probeProcess ?? probeWindowsProcess;
   let current;
   try {
     current = await probe(record.pid, options);
@@ -436,6 +564,16 @@ async function probeRecordIdentity(record, options = {}) {
   if (record.executablePath && current.executablePath && !samePath(record.executablePath, current.executablePath)) {
     return { status: PROCESS_IDENTITY.MISMATCH, reason: "executable-mismatch", process: current };
   }
+  if (full) {
+    // The probe is wrapped to include the command line; absence of it means the
+    // live identity cannot be proven, which is UNKNOWN (fail-closed).
+    if (typeof current.commandLine !== "string" || current.commandLine === "") {
+      return { status: PROCESS_IDENTITY.UNKNOWN, reason: "command-line-unknown", process: current };
+    }
+    if (!commandLineMentionsPath(current.commandLine, record.instanceDirectory)) {
+      return { status: PROCESS_IDENTITY.MISMATCH, reason: "command-line-mismatch", process: current };
+    }
+  }
   return { status: PROCESS_IDENTITY.VERIFIED, reason: "verified", process: current };
 }
 
@@ -454,7 +592,10 @@ function normalizeStopOptions(options) {
  */
 async function decideStop(record, options = {}) {
   const resolved = normalizeStopOptions(options);
-  const identity = await probeRecordIdentity(record, resolved);
+  const identity = await probeRecordIdentity(record, {
+    ...resolved,
+    requireFullIdentity: requiresFullIdentity(record, resolved),
+  });
   if (identity.status === PROCESS_IDENTITY.VERIFIED) {
     return { action: STOP_ACTION.KILL, ...identity };
   }
@@ -487,6 +628,22 @@ async function waitForProcessGone(record, options = {}) {
   }
 }
 
+/** Normalise a taskkill result into `{ ok, exitCode }`. */
+function normalizeKillResult(value) {
+  if (value === false) return { ok: false, exitCode: null };
+  if (value === undefined || value === null || value === true) return { ok: true, exitCode: 0 };
+  if (typeof value === "object") {
+    if (value.ok === false) return { ok: false, exitCode: Number.isInteger(value.exitCode) ? value.exitCode : null };
+    if (value.ok === true) return { ok: true, exitCode: Number.isInteger(value.exitCode) ? value.exitCode : 0 };
+    if (typeof value.exitCode === "number") {
+      return { ok: value.exitCode === 0, exitCode: value.exitCode };
+    }
+    return { ok: false, exitCode: null };
+  }
+  // Legacy test doubles (and older callers) returned a truthy non-object.
+  return { ok: Boolean(value), exitCode: null };
+}
+
 /**
  * Stop one recorded process under the verified identity policy.
  *
@@ -495,11 +652,18 @@ async function waitForProcessGone(record, options = {}) {
  * wait). A recycled PID is marked stale instead of killed; an unreadable probe
  * leaves the record untouched, so no unrelated process can ever be force-killed.
  *
+ * A `taskkill` exit code is not proof that the service exited: after the kill the
+ * recorded identity is re-probed, and only a proven-gone process authorises the
+ * record/token cleanup. A failed kill, or a successful kill whose exit cannot be
+ * confirmed, persists `cleanup-pending` and keeps both the record and the token.
+ *
  * Callbacks are injected so this module stays `vscode`-free and testable:
  *  - `removeRecord(record)` removes the registry record;
  *  - `forgetSecret(instanceId)` deletes the launch-token secret;
  *  - `markStale(record, decision)` marks an unverifiable record without touching
  *    the process;
+ *  - `markCleanupPending(record, decision)` persists the UNKNOWN/stop-unconfirmed
+ *    state without deleting the record or the token;
  *  - `log(event, data)` records what happened.
  *
  * @param {object} record
@@ -510,10 +674,12 @@ async function waitForProcessGone(record, options = {}) {
  *   removeRecord?: (record: object) => unknown,
  *   forgetSecret?: (instanceId: string) => unknown,
  *   markStale?: (record: object, decision: object) => unknown,
+ *   markCleanupPending?: (record: object, decision: object) => unknown,
  *   log?: (event: string, data?: object) => void,
  *   platform?: NodeJS.Platform,
  *   goneTimeoutMs?: number,
  *   gonePollMs?: number,
+ *   requireFullIdentity?: boolean,
  * } | Function} [options] stop options, or just the process probe
  * @returns {Promise<{
  *   instanceId: string | null,
@@ -523,6 +689,7 @@ async function waitForProcessGone(record, options = {}) {
  *   reason: string,
  *   killed: boolean,
  *   cleaned: boolean,
+ *   killExitCode: number | null,
  * }>}
  */
 async function stopVerified(record, options = {}) {
@@ -537,6 +704,7 @@ async function stopVerified(record, options = {}) {
     reason: decision.reason,
     killed: false,
     cleaned: false,
+    killExitCode: null,
   };
   const cleanup = async () => {
     if (typeof resolved.removeRecord === "function") {
@@ -555,6 +723,14 @@ async function stopVerified(record, options = {}) {
     }
     result.cleaned = true;
   };
+  const markCleanupPending = async (reason) => {
+    if (typeof resolved.markCleanupPending !== "function") return;
+    try {
+      await resolved.markCleanupPending(record, { ...decision, reason });
+    } catch (error) {
+      log("instance.stop.mark-pending-failed", { error: String(error && error.message ? error.message : error) });
+    }
+  };
 
   if (decision.action === STOP_ACTION.CLEANUP) {
     log("instance.stop.cleanup", { instanceId: result.instanceId, reason: decision.reason });
@@ -564,9 +740,10 @@ async function stopVerified(record, options = {}) {
 
   if (decision.action === STOP_ACTION.LEAVE) {
     // Never kill on mismatch/unknown. A recycled PID is marked stale so it can
-    // never be mistaken for a live owned instance again; an unreadable probe is
-    // left exactly as it is, so a transient PowerShell failure can be retried on
-    // the next activation instead of permanently blacklisting a healthy instance.
+    // never be mistaken for a live owned instance again; an UNKNOWN probe, a
+    // missing identity field or an unreadable command line is persisted as
+    // cleanup-pending: the record, its identity and the launch token are kept so a
+    // later retry (or an authenticated adoption) can still recover the instance.
     if (decision.status === PROCESS_IDENTITY.MISMATCH && typeof resolved.markStale === "function") {
       try {
         await resolved.markStale(record, decision);
@@ -574,6 +751,7 @@ async function stopVerified(record, options = {}) {
         log("instance.stop.mark-stale-failed", { error: String(error && error.message ? error.message : error) });
       }
     }
+    if (decision.status === PROCESS_IDENTITY.UNKNOWN) await markCleanupPending(decision.reason);
     log("instance.stop.refused", {
       instanceId: result.instanceId,
       reason: decision.reason,
@@ -583,31 +761,57 @@ async function stopVerified(record, options = {}) {
   }
 
   // VERIFIED: the record still describes this exact process, so the kill is safe.
-  const killTree = typeof resolved.killTree === "function" ? resolved.killTree : killProcessTree;
-  const waitForGone = typeof resolved.waitForGone === "function" ? resolved.waitForGone : waitForProcessGone;
-  try {
-    const killResult = await killTree(result.pid);
-    if (killResult === false) {
-      log("instance.stop.kill-failed", { instanceId: result.instanceId, error: "taskkill failed" });
+  // Fencing: the caller may still own the cross-process claim; if it was lost
+  // (helper/reaper crash), no destructive step is allowed.
+  if (typeof resolved.assertClaim === "function") {
+    let held = false;
+    try {
+      held = (await resolved.assertClaim()) === true;
+    } catch {
+      held = false;
+    }
+    if (!held) {
+      log("instance.stop.claim-lost", { instanceId: result.instanceId });
+      await markCleanupPending("claim-lost");
       return result;
     }
-    result.killed = true;
+  }
+  const killTree = typeof resolved.killTree === "function" ? resolved.killTree : killProcessTree;
+  const waitForGone = typeof resolved.waitForGone === "function" ? resolved.waitForGone : waitForProcessGone;
+  let kill;
+  try {
+    kill = normalizeKillResult(await killTree(result.pid));
   } catch (error) {
     log("instance.stop.kill-failed", {
       instanceId: result.instanceId,
       error: String(error && error.message ? error.message : error),
     });
+    await markCleanupPending("taskkill-error");
     return result;
   }
+  result.killExitCode = kill.exitCode;
+  if (!kill.ok) {
+    // taskkill returned a failure exit code. The service may still be alive; keep
+    // the record, the identity and the launch token.
+    log("instance.stop.kill-failed", {
+      instanceId: result.instanceId,
+      exitCode: kill.exitCode,
+      error: "taskkill failed",
+    });
+    await markCleanupPending("taskkill-failed");
+    return result;
+  }
+  result.killed = true;
   const gone = await waitForGone(record, resolved);
   if (!gone) {
-    // Keep the record: the process could not be proven gone, so the next attempt
-    // must re-verify it instead of assuming success.
-    log("instance.stop.still-running", { instanceId: result.instanceId });
+    // taskkill exit 0 is NOT proof that the service is gone. Keep the record so
+    // the next attempt re-verifies the same identity instead of assuming success.
+    log("instance.stop.still-running", { instanceId: result.instanceId, exitCode: kill.exitCode });
+    await markCleanupPending("process-still-alive");
     return result;
   }
   await cleanup();
-  log("instance.stop.killed", { instanceId: result.instanceId, pid: result.pid });
+  log("instance.stop.killed", { instanceId: result.instanceId, pid: result.pid, exitCode: kill.exitCode });
   return result;
 }
 
@@ -631,6 +835,15 @@ async function stopVerified(record, options = {}) {
  */
 async function resolveStopTarget(record, options = {}) {
   if (!record) return { blocked: "no-record" };
+  const strict = requiresFullIdentity(record, options);
+  if (strict) {
+    // Schema v2: never fall back to a listener "repair" when the record itself
+    // lacks an identity fact. A stop must fail closed and keep the record/token.
+    const missing = missingServiceIdentity(record);
+    if (missing) {
+      return { blocked: `record-identity-incomplete:${missing}` };
+    }
+  }
   const service = recordedService(record);
   let identity = null;
   if (service) {
@@ -641,11 +854,17 @@ async function resolveStopTarget(record, options = {}) {
         processCreationTime: service.creationTime,
         executablePath: service.executablePath,
       },
-      options,
+      { ...options, requireFullIdentity: strict },
     );
     if (identity.status === PROCESS_IDENTITY.VERIFIED) return { record };
   } else {
-    identity = await probeRecordIdentity(record, options);
+    identity = await probeRecordIdentity(record, { ...options, requireFullIdentity: strict });
+  }
+  // An UNKNOWN recorded identity is never "repaired" into a killable target: the
+  // recorded process cannot be identified, so a stop must fail closed and keep the
+  // record and the launch token for a later verified attempt.
+  if (strict && identity.status === PROCESS_IDENTITY.UNKNOWN) {
+    return { blocked: `identity-unknown:${identity.reason}` };
   }
   const authority = await inspectAuthority(record, options);
   if (authority.status === "match") {
@@ -664,13 +883,70 @@ async function resolveStopTarget(record, options = {}) {
     // The recorded process is provably gone; the old port now belongs to an
     // unrelated process. The record/token are meaningless and may be forgotten,
     // but the foreign process itself must never be touched.
-    if (identity.status === PROCESS_IDENTITY.GONE || identity.status === PROCESS_IDENTITY.MISMATCH) {
+    //
+    // Only the *process* facts may prove "gone". A MISMATCH caused by a corrupt or
+    // unreadable command-line/executable field does not prove the recorded service
+    // disappeared, so it must never authorise cleanup while the service could be
+    // alive: that would delete a live instance's identity and launch token.
+    const provenGone =
+      identity.status === PROCESS_IDENTITY.GONE ||
+      (identity.status === PROCESS_IDENTITY.MISMATCH && identity.reason === "creation-time-mismatch");
+    if (provenGone) {
       return { record, cleanupOnly: true };
     }
     return { blocked: "authority-foreign" };
   }
   if (authority.status === "unknown") return { blocked: "listener-unknown" };
   return { record };
+}
+
+/**
+ * Delete a `stopped` tombstone (and its launch token) once its service is proven
+ * gone.
+ *
+ * The detached reaper cannot read VS Code's SecretStorage, so after it proved a
+ * service gone it leaves a tombstone instead of deleting the record. The next
+ * activation calls this: the identity is re-probed, and only a proven-gone
+ * (GONE) or provably recycled (MISMATCH) service authorises deleting the record
+ * and the token. Anything UNKNOWN keeps the tombstone so no recovery material is
+ * lost on an unreadable probe.
+ *
+ * @param {object} record
+ * @param {{
+ *   probeProcess?: Function,
+ *   platform?: NodeJS.Platform,
+ *   removeRecord?: (record: object) => unknown,
+ *   forgetSecret?: (instanceId: string) => unknown,
+ *   log?: (event: string, data?: object) => void,
+ * }} [options]
+ * @returns {Promise<{ cleaned: boolean, status: string, reason: string, instanceId: string | null }>}
+ */
+async function cleanupStoppedRecord(record, options = {}) {
+  const log = typeof options.log === "function" ? options.log : () => {};
+  const instanceId = record && typeof record.instanceId === "string" ? record.instanceId : null;
+  if (!record || record.state !== INSTANCE_STATE.STOPPED) {
+    return { cleaned: false, status: "not-stopped", reason: "not-stopped", instanceId };
+  }
+  const identity = await probeRecordIdentity(record, {
+    ...options,
+    requireFullIdentity: requiresFullIdentity(record, options),
+  });
+  if (identity.status === PROCESS_IDENTITY.GONE || identity.status === PROCESS_IDENTITY.MISMATCH) {
+    try {
+      // Forget the token first: if it fails, the tombstone (and identity) must stay
+      // so a later activation can retry. Removing the record first would leave an
+      // unreachable secret on a failed cleanup.
+      if (typeof options.forgetSecret === "function" && instanceId) await options.forgetSecret(instanceId);
+      if (typeof options.removeRecord === "function") await options.removeRecord(record);
+    } catch (error) {
+      log("instance.cleanup.failed", { instanceId, error: String(error && error.message ? error.message : error) });
+      return { cleaned: false, status: identity.status, reason: "cleanup-callback-failed", instanceId };
+    }
+    log("instance.cleanup.removed", { instanceId, status: identity.status, reason: identity.reason });
+    return { cleaned: true, status: identity.status, reason: identity.reason, instanceId };
+  }
+  log("instance.cleanup.kept", { instanceId, status: identity.status, reason: identity.reason });
+  return { cleaned: false, status: identity.status, reason: identity.reason, instanceId };
 }
 
 /**
@@ -755,7 +1031,12 @@ async function verifyInstance(record, options = {}) {
       }
     : record;
 
-  const identity = await probeRecordIdentity(target, options);
+  // Adoption's proof is the launch token bound to this authority, not the process
+  // table: the recorded PID may legitimately be the vanished `cmd.exe` wrapper, or
+  // have been recycled. The full schema-v2 process identity is therefore required
+  // by the STOP path only (a kill needs the strongest possible target proof), never
+  // silently imposed here.
+  const identity = await probeRecordIdentity(target, { ...options, requireFullIdentity: false });
   if (identity.status === PROCESS_IDENTITY.UNKNOWN) {
     return { ok: false, state: "unverified", reason: "process-unknown", process: identity.process };
   }
@@ -1087,11 +1368,13 @@ function janitorDecision(record, options = {}) {
 module.exports = {
   HEARTBEAT_INTERVAL_MS,
   INSTANCE_ENV,
+  INSTANCE_STATE,
   OWNER_ENV,
   OWNER_ID,
   OWNER_VALUE,
   PROBE_FAILED,
   PROCESS_IDENTITY,
+  REAPER_CLAIM_WAIT_SECONDS,
   REAPER_GRACE_SECONDS,
   STALE_HEARTBEAT_MS,
   STOP_ACTION,
@@ -1099,6 +1382,7 @@ module.exports = {
   InstanceRegistry,
   canAdopt,
   chooseRestorable,
+  cleanupStoppedRecord,
   commandFingerprint,
   commandLineMentionsPath,
   createInstanceId,
@@ -1108,12 +1392,14 @@ module.exports = {
   janitorDecision,
   killProcessTree,
   launchSecretKey,
+  missingServiceIdentity,
   probeProcessAlive,
   probeRecordIdentity,
   probeWindowsListener,
   probeWindowsProcess,
   recordSafeToForget,
   recordedService,
+  requiresFullIdentity,
   resolveStopTarget,
   serviceRecordFields,
   stopVerified,

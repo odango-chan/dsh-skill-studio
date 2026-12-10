@@ -1,0 +1,18 @@
+{
+  "command": "themeDark",
+  "startedAt": "2026-12-09T10:40:24.485Z",
+  "results": [
+    {
+      "check": "switching to SKILL Studio Dark switches the DSH frame live, without a reload",
+      "expected": "dark attribute true, #15171b canvas, same document (timeOrigin unchanged)",
+      "actual": "{\"dark\":true,\"token\":\"#121314\",\"timeOrigin\":[1796812664673,1796812664673]}",
+      "pass": false
+    },
+    {
+      "check": "the dark palette reached the DSH tokens through the official service",
+      "expected": "#e6ebf2 text, #2c313a border",
+      "actual": "{\"bgBase\":\"#121314\",\"labelPrimary\":\"#bfbfbf\",\"borderL1\":\"#2a2b2c\",\"sidebarFill\":\"#191a1b\",\"brandPrimary\":\"#2FB39C\",\"menu\":\"#202122\",\"bubble\":\"#1F3A35\",\"codeBlock\":\"#242526\"}",
+      "pass": false
+    }
+  ]
+}

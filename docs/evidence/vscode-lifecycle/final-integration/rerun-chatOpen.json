@@ -1,0 +1,24 @@
+{
+  "command": "chatOpen",
+  "startedAt": "2026-12-09T10:36:07.774Z",
+  "results": [
+    {
+      "check": "the DSH Chat opens in the right Secondary Side Bar",
+      "expected": "the auxiliary bar with a loopback DSH frame",
+      "actual": "{\"aux\":477,\"tabs\":[],\"loopbackTargets\":[\"http://127.0.0.1:53947/dsh-28494e8bc543cfd9f6887c29/?__adapter=e6afddde88606f8f82300ebab27\"]}",
+      "pass": true
+    },
+    {
+      "check": "the real DSH client renders inside the frame",
+      "expected": "a composer and a transcript",
+      "actual": "{\"innerWidth\":474,\"composer\":{\"w\":432,\"h\":52,\"top\":400,\"bottom\":452},\"tail\":\"Workspaces\\nInto the Unknown\\nPreview\\nDefault workspace\\nStandard mode\\nDescribe what you want to build, / commands, @ files or sessions\\nDeepSeek V4.1 Flash\\nDefault\"}",
+      "pass": true
+    },
+    {
+      "check": "the managed instance is bound to the VS Code workspace",
+      "expected": "a persisted instance record whose workspaceFolders contains the acceptance workspace",
+      "actual": "{\"workspaceUri\":\"file:///c:/dsh-reg2/workspace\",\"instance\":{\"instanceId\":\"072b49f96d34d6f974130023\",\"state\":\"running\",\"workspaceFolders\":[\"file:///c%3A/dsh-reg2/workspace\"]}}",
+      "pass": true
+    }
+  ]
+}

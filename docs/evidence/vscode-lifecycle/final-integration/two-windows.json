@@ -1,0 +1,59 @@
+{
+  "openedBy": "cli-new-window",
+  "titles": {
+    "titles": [
+      "vscode-file://vscode-app/c:/Users/z00587616/AppData/Local/Programs/Microsoft VS Code/fd90a6deb0/resources/app/out/vs/code/electron-browser/workbench/workbench.html",
+      "workspace - Visual Studio Code"
+    ],
+    "primary": "workspace - Visual Studio Code",
+    "second": "vscode-file://vscode-app/c:/Users/z00587616/AppData/Local/Programs/Microsoft VS Code/fd90a6deb0/resources/app/out/vs/code/electron-browser/workbench/workbench.html"
+  },
+  "before": [
+    {
+      "id": "072b49f96d34d6f974130023",
+      "state": "running"
+    }
+  ],
+  "newRecord": {
+    "id": "5a5f161acef63b816fdcfd36",
+    "home": "c:\\dsh-reg2\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\5a5f161acef63b816fdcfd36\\home",
+    "port": 53060,
+    "workspaceFolders": [
+      "file:///c%3A/dsh-reg2/workspace-two"
+    ]
+  },
+  "running": [
+    {
+      "id": "072b49f96d34d6f974130023",
+      "home": "c:\\dsh-reg2\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\072b49f96d34d6f974130023\\home",
+      "port": 53934
+    },
+    {
+      "id": "5a5f161acef63b816fdcfd36",
+      "home": "c:\\dsh-reg2\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\5a5f161acef63b816fdcfd36\\home",
+      "port": 53060
+    }
+  ],
+  "liveFrames": [
+    {
+      "url": "http://127.0.0.1:53079/dsh-dc095b6a63587280e9f8937d/?__adapter=<redacted>",
+      "innerWidth": 474,
+      "innerHeight": 770,
+      "title": "DeepSeek Harness"
+    },
+    {
+      "url": "http://127.0.0.1:53947/dsh-d9c9d56126f2184aecfcacde/?__adapter=<redacted>",
+      "innerWidth": 474,
+      "innerHeight": 798,
+      "title": "Blue Underscore 42 Reply — DeepSeek Harness"
+    }
+  ],
+  "closed": null,
+  "firstStillThere": true,
+  "secondRecordRemoved": null,
+  "firstFrameFacts": {
+    "innerWidth": 474,
+    "innerHeight": 770,
+    "session": "{\"sessionId\":\"session-855eb0ae-119b-428a-adbf-2483237cf7b6\"}"
+  }
+}

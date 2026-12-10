@@ -8,6 +8,9 @@ on:
       - 'docs/poc/vscode-extension-poc.md'
       - 'docs/poc/vscode-unified-studio.md'
       - 'docs/evidence/vscode/**'
+      - 'docs/evidence/vscode-lifecycle/**'
+      - 'docs/evidence/vscode-reaper-race/**'
+      - 'docs/design/04-dsh-instance-lifecycle.md'
       - '.github/workflows/vscode-extension-poc.yml'
   push:
     branches:
@@ -103,8 +106,10 @@ jobs:
           require 'dsh-companion/index.js'
           require 'dsh-companion/package.json'
           require 'dsh-companion/cordis.patch.yml'
-          # The reaper that stops a closed window's own instance.
+          # The reaper that stops a closed window's own instance and the helper
+          # that holds the shared kernel named-mutex claim for the Extension Host.
           require 'resources/reap-instance.ps1'
+          require 'resources/claim-instance.ps1'
           # The retired DOM-injection helpers must never ship again.
           if grep -q 'chat/inject.js\|theme/agent.js' vsix-contents.txt; then
             echo 'Retired appearance-injection modules are in the VSIX'; exit 1
