@@ -1,0 +1,13 @@
+{
+  "expectation": "the DSH Chat view title carries no SKILL Studio extension actions after the remediation",
+  "titleActions": [],
+  "extensionActions": [],
+  "viewSwitcherTabs": [
+    "Chat (Ctrl+Alt+I)",
+    "DSH Chat"
+  ],
+  "globalAuxActions": [
+    "Maximize Secondary Side Bar",
+    "Hide Secondary Side Bar (Ctrl+Alt+B)"
+  ]
+}

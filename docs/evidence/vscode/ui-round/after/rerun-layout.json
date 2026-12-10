@@ -1,0 +1,24 @@
+{
+  "command": "layout",
+  "startedAt": "2026-12-08T06:49:03.650Z",
+  "results": [
+    {
+      "check": "the final layout keeps Explorer + editor + DSH Chat side by side, and the native Chat is not competing for space",
+      "expected": "one auxiliary bar with the DSH Chat, a real editor beside it",
+      "actual": "{\"aux\":477,\"tabs\":[],\"editor\":\"rgb(255, 255, 255)\"}",
+      "pass": true
+    },
+    {
+      "check": "the DSH Chat is reachable from the Command Palette (hidden, then opened by the palette command)",
+      "expected": "the secondary side bar was hidden and the palette command reopened it with a live DSH frame",
+      "actual": "{\"hiddenAuxVisible\":false,\"reopenedAuxWidth\":477}",
+      "pass": true
+    },
+    {
+      "check": "the DSH Chat view title has no extension actions (only native VS Code chrome)",
+      "expected": "zero extension-provided view-title action labels",
+      "actual": "{\"titleActionLabels\":[],\"extensionActions\":[],\"viewSwitcherTabs\":[\"Chat (Ctrl+Alt+I)\",\"DSH Chat\"],\"globalAuxActions\":[\"Maximize Secondary Side Bar\",\"Hide Secondary Side Bar (Ctrl+Alt+B)\"]}",
+      "pass": true
+    }
+  ]
+}

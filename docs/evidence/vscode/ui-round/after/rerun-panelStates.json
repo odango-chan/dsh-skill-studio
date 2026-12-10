@@ -1,0 +1,24 @@
+{
+  "command": "panelStates",
+  "startedAt": "2026-12-08T06:45:16.771Z",
+  "results": [
+    {
+      "check": "the connecting state is rendered inside the DSH content area (spinner overlay, no header/status box)",
+      "expected": "visible overlay with spinner filling the frame region",
+      "actual": "{\"text\":\"正在启动本机 DSH…\\n\\n为这个 VS Code 窗口启动独立 DSH 实例。\",\"headers\":0,\"persistentStatus\":0,\"overlayCount\":1,\"overlayRect\":{\"left\":0,\"top\":0,\"width\":474,\"height\":798},\"frameRect\":{\"left\":0,\"top\":0,\"width\":474,\"height\":798}}",
+      "pass": true
+    },
+    {
+      "check": "the error state keeps the content area non-blank with the Retry action inside it",
+      "expected": "visible overlay with an error message and a visible Retry button, still no header/status box",
+      "actual": "{\"text\":\"无法启动本机 DSH\\n\\n检查 DSH 是否已安装，或查看输出面板中的 SKILL Studio 日志。\\n\\nDSH did not print a launch URL within 5000 ms. Its output was: (empty)\\n重新连接\",\"error\":\"DSH did not print a launch URL within 5000 ms. Its output was: (empty)\",\"retryHidden\":false,\"overlayCount\":1,\"headers\":0,\"persistentStatus\":0}",
+      "pass": true
+    },
+    {
+      "check": "the Retry button inside the content area reconnects the DSH Chat",
+      "expected": "the overlay hides again and the DSH frame is live",
+      "actual": "{\"clicked\":true,\"reconnected\":true,\"overlay\":false}",
+      "pass": true
+    }
+  ]
+}

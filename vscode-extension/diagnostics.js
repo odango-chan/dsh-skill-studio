@@ -80,12 +80,37 @@ function escapeHtml(value) {
   })[character]);
 }
 
+/**
+ * Bytes of CSPRNG output behind one nonce.
+ *
+ * 32 bytes (256 bits) hex-encoded gives a 64-character nonce, inside the
+ * `^[A-Za-z0-9_-]{16,128}$` shape the companion host validates. The nonce
+ * authenticates the embedding shell's frame messages, so it MUST be
+ * unpredictable: the legacy `Math.random` generator is not a CSPRNG and any
+ * value derived from it would be forgeable by another page.
+ */
+const NONCE_BYTES = 32;
+
+/**
+ * Generate one per-instance message nonce.
+ *
+ * Uses the platform CSPRNG through Web Crypto (`globalThis.crypto.
+ * getRandomValues`), which exists both in the Node extension host and in the
+ * Web Worker host — importing `node:crypto` would break the Web build, and this
+ * extension ships both. If no secure source exists the function throws instead
+ * of degrading to a predictable generator (fail closed).
+ *
+ * @returns {string} lowercase hex, `NONCE_BYTES * 2` characters
+ */
 function createNonce() {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-  let nonce = "";
-  for (let index = 0; index < 32; index += 1) {
-    nonce += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
+  const webCrypto = globalThis.crypto;
+  if (!webCrypto || typeof webCrypto.getRandomValues !== "function") {
+    throw new Error("createNonce() requires a cryptographically secure random source (globalThis.crypto.getRandomValues).");
   }
+  const bytes = new Uint8Array(NONCE_BYTES);
+  webCrypto.getRandomValues(bytes);
+  let nonce = "";
+  for (const byte of bytes) nonce += byte.toString(16).padStart(2, "0");
   return nonce;
 }
 

@@ -1,0 +1,64 @@
+{
+  "outcome": "new-instance",
+  "record": {
+    "schema": 1,
+    "instanceId": "a2ec7c2b6cd2205a4b3bb71c",
+    "owner": "odango-chan.skill-studio",
+    "ownerMarker": "skill-studio-vscode:33620:mxflvrwn",
+    "windowId": "4184195e-5311-4b1c-8dd8-2b06ccbe3cb71796788861143",
+    "windowProcessId": 33620,
+    "workspaceKey": "9f591f29f4b0f92518826924",
+    "workspaceFolders": [
+      "file:///c%3A/dsh-base/workspace"
+    ],
+    "pid": 4952,
+    "processCreationTime": "2026-12-09T04:06:18.5365490Z",
+    "executablePath": "C:\\WINDOWS\\system32\\cmd.exe",
+    "launcher": "dsh-desktop-cli",
+    "commandFingerprint": "a08093206f5ae2ef59b49b1c6ec10df14ec721ceb8ba934cec8af469d76de9b1",
+    "args": [
+      "--profile",
+      "skillstudio",
+      "--from-default-profile",
+      "web",
+      "--patch",
+      "c:\\dsh-base\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\a2ec7c2b6cd2205a4b3bb71c\\companion\\cordis.patch.yml",
+      "--patch",
+      "c:\\dsh-base\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\a2ec7c2b6cd2205a4b3bb71c\\credentials.patch.yml",
+      "--patch",
+      "C:\\Users\\z00587616\\.dsh\\profiles\\desktop\\cordis.patch.yml",
+      "--host",
+      "127.0.0.1",
+      "--no-open",
+      "--port",
+      "0"
+    ],
+    "dshHome": "c:\\dsh-base\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\a2ec7c2b6cd2205a4b3bb71c\\home",
+    "profile": "skillstudio",
+    "fromDefaultProfile": "web",
+    "patchPaths": [
+      "c:\\dsh-base\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\a2ec7c2b6cd2205a4b3bb71c\\companion\\cordis.patch.yml",
+      "c:\\dsh-base\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\a2ec7c2b6cd2205a4b3bb71c\\credentials.patch.yml",
+      "C:\\Users\\z00587616\\.dsh\\profiles\\desktop\\cordis.patch.yml"
+    ],
+    "nonce": "4bc9574c8e612be0b5a57f1fd933926899a4e503ad49947bf694f09c11c18b66",
+    "authority": "127.0.0.1:49685",
+    "port": 49685,
+    "startedAt": "2026-12-09T04:06:24.624Z",
+    "heartbeatAt": "2026-12-09T04:06:24.624Z",
+    "state": "running",
+    "extensionVersion": "0.4.0",
+    "dshVersion": "0.2.2-rc.5"
+  },
+  "session": null,
+  "services": [
+    {
+      "instanceId": "a2ec7c2b6cd2205a4b3bb71c",
+      "pid": 4952,
+      "state": "running",
+      "port": 49685
+    }
+  ],
+  "serviceAlive": true,
+  "wrapperAlive": false
+}

@@ -326,6 +326,16 @@ function activateCore(context, options = {}) {
       ? options.createChatView({ context, log, state, patch: (data) => updateDiagnostics(state, data), output })
       : null;
 
+  // Adopt a live instance as early as activation, before (or without) the Chat
+  // view being resolved. An extension-host restart may not restore a hidden
+  // Secondary Side Bar view, and waiting for it would let the detached reaper
+  // stop a live instance. This never starts a host; it only re-verifies and
+  // heartbeats the record. Errors are logged by the view and never block
+  // activation.
+  if (chat && typeof chat.adoptOnActivation === "function") {
+    chat.activationAdoption = Promise.resolve(chat.adoptOnActivation()).catch(() => ({ status: "error" }));
+  }
+
   try {
     context.subscriptions.push(
       vscode.commands.registerCommand("skillStudio.status", () => {
@@ -414,7 +424,9 @@ function activateCore(context, options = {}) {
  *  - the Secondary Side Bar container (the same place as the native Chat),
  *  - `workbench.action.focusAuxiliaryBar` before revealing the view, because
  *    revealing a container alone leaves the bar collapsed when it is hidden,
- *  - a default keybinding, a Command Palette entry, and a view title bar menu.
+ *  - a default keybinding, a Command Palette entry. The Chat view itself has no
+ *    header or view-title actions: the real DSH UI fills the sidebar and the
+ *    operational commands (reconnect, browser, diagnostics) live in the palette.
  *
  * VS Code 1.149 exposes **no public API** to rebind the built-in Chat title-bar
  * or Activity Bar entry (verified: zero matches for any titlebar/activitybar
@@ -553,6 +565,7 @@ function registerChatUnavailableCommands(context, output) {
   };
   for (const command of [
     "skillStudio.openDshChat",
+    "skillStudio.restoreDshChat",
     "skillStudio.reconnectDshChat",
     "skillStudio.restartDsh",
     "skillStudio.startDsh",

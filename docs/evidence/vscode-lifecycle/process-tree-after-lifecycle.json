@@ -1,0 +1,102 @@
+{
+  "capturedAt": "2026-12-09T04:46:02.9942672Z",
+  "record": {
+    "schema": 2,
+    "pid": 30700,
+    "processCreationTime": "2026-12-09T04:44:40.2395190Z",
+    "executablePath": "C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe",
+    "serviceCommandLine": "\"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\..\\..\\..\\..\\DeepSeek Harness.exe\"  --expose-internals \"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\..\\..\\..\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js\" --profile skillstudio --from-default-profile web --patch c:\\dsh-final\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\213871386c1ec83f3f09de27\\companion\\cordis.patch.yml --patch c:\\dsh-final\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\213871386c1ec83f3f09de27\\credentials.patch.yml --patch C:\\Users\\z00587616\\.dsh\\profiles\\desktop\\cordis.patch.yml --host 127.0.0.1 --no-open --port 0",
+    "instanceDirectory": "c:\\dsh-final\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\213871386c1ec83f3f09de27",
+    "port": 58991,
+    "authority": "127.0.0.1:58991",
+    "service": {
+      "pid": 30700,
+      "creationTime": "2026-12-09T04:44:40.2395190Z",
+      "executablePath": "C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe",
+      "commandLine": "\"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\..\\..\\..\\..\\DeepSeek Harness.exe\"  --expose-internals \"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\..\\..\\..\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js\" --profile skillstudio --from-default-profile web --patch c:\\dsh-final\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\213871386c1ec83f3f09de27\\companion\\cordis.patch.yml --patch c:\\dsh-final\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\213871386c1ec83f3f09de27\\credentials.patch.yml --patch C:\\Users\\z00587616\\.dsh\\profiles\\desktop\\cordis.patch.yml --host 127.0.0.1 --no-open --port 0",
+      "port": 58991,
+      "authority": "127.0.0.1:58991"
+    },
+    "instanceId": "213871386c1ec83f3f09de27",
+    "owner": "odango-chan.skill-studio",
+    "ownerMarker": "skill-studio-vscode:4960:mxfn8sh4",
+    "windowId": "ca7b0f7a-0c48-4530-a190-188617c4b20d1796791336074",
+    "windowProcessId": 4960,
+    "workspaceKey": "c19edcbde09baf2d226ddda6",
+    "workspaceFolders": [
+      "file:///c%3A/dsh-final/workspace"
+    ],
+    "launcherPid": 21580,
+    "launcherCreationTime": "2026-12-09T04:44:40.2000140Z",
+    "launcherExecutablePath": "C:\\WINDOWS\\system32\\cmd.exe",
+    "launcherCommandLine": "C:\\WINDOWS\\system32\\cmd.exe /d /s /c \"\"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\dsh.cmd\" --profile skillstudio --from-default-profile web --patch c:\\dsh-final\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\213871386c1ec83f3f09de27\\companion\\cordis.patch.yml --patch c:\\dsh-final\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\213871386c1ec83f3f09de27\\credentials.patch.yml --patch C:\\Users\\z00587616\\.dsh\\profiles\\desktop\\cordis.patch.yml --host 127.0.0.1 --no-open --port 0\"",
+    "launcher": "dsh-desktop-cli",
+    "commandFingerprint": "9cb83f138c78134d5512790df238bcbf468f5efe624ff995eacbfbc923944b8c",
+    "args": [
+      "--profile",
+      "skillstudio",
+      "--from-default-profile",
+      "web",
+      "--patch",
+      "c:\\dsh-final\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\213871386c1ec83f3f09de27\\companion\\cordis.patch.yml",
+      "--patch",
+      "c:\\dsh-final\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\213871386c1ec83f3f09de27\\credentials.patch.yml",
+      "--patch",
+      "C:\\Users\\z00587616\\.dsh\\profiles\\desktop\\cordis.patch.yml",
+      "--host",
+      "127.0.0.1",
+      "--no-open",
+      "--port",
+      "0"
+    ],
+    "dshHome": "c:\\dsh-final\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\213871386c1ec83f3f09de27\\home",
+    "profile": "skillstudio",
+    "fromDefaultProfile": "web",
+    "patchPaths": [
+      "c:\\dsh-final\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\213871386c1ec83f3f09de27\\companion\\cordis.patch.yml",
+      "c:\\dsh-final\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\213871386c1ec83f3f09de27\\credentials.patch.yml",
+      "C:\\Users\\z00587616\\.dsh\\profiles\\desktop\\cordis.patch.yml"
+    ],
+    "nonce": "df0844c4004de28833be7b556af9e127b7e5204501e37d847f46870de433c89f",
+    "startedAt": "2026-12-09T04:44:47.779Z",
+    "heartbeatAt": "2026-12-09T04:45:47.820Z",
+    "state": "running",
+    "extensionVersion": "0.4.0",
+    "dshVersion": "0.2.2-rc.5",
+    "adapterPort": 59001
+  },
+  "tree": [
+    {
+      "depth": 0,
+      "pid": 21580,
+      "ppid": 4960,
+      "name": "cmd.exe",
+      "path": "C:\\WINDOWS\\system32\\cmd.exe",
+      "started": "/Date(1796791480200)/",
+      "commandLine": "C:\\WINDOWS\\system32\\cmd.exe /d /s /c \"\"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\dsh.cmd\" --profile skillstudio --from-default-profile web --patch c:\\dsh-final\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\213871386c1ec83f3f09de27\\companion\\cordis.patch.yml --patch c:\\dsh-final\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\213871386c1ec83f3f09de27\\credentials.patch.yml --patch C:\\Users\\z00587616\\.dsh\\profiles\\desktop\\cordis.patch.yml --host 127.0.0.1 --no-open --port 0\""
+    },
+    {
+      "depth": 1,
+      "pid": 32392,
+      "ppid": 21580,
+      "name": "conhost.exe",
+      "path": "C:\\WINDOWS\\system32\\conhost.exe",
+      "started": "/Date(1796791480209)/",
+      "commandLine": "\\??\\C:\\WINDOWS\\system32\\conhost.exe 0x4"
+    },
+    {
+      "depth": 1,
+      "pid": 30700,
+      "ppid": 21580,
+      "name": "DeepSeek Harness.exe",
+      "path": "C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe",
+      "started": "/Date(1796791480239)/",
+      "commandLine": "\"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\..\\..\\..\\..\\DeepSeek Harness.exe\"  --expose-internals \"C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\..\\..\\..\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js\" --profile skillstudio --from-default-profile web --patch c:\\dsh-final\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\213871386c1ec83f3f09de27\\companion\\cordis.patch.yml --patch c:\\dsh-final\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\213871386c1ec83f3f09de27\\credentials.patch.yml --patch C:\\Users\\z00587616\\.dsh\\profiles\\desktop\\cordis.patch.yml --host 127.0.0.1 --no-open --port 0"
+    }
+  ],
+  "listening": {
+    "LocalAddress": "127.0.0.1",
+    "LocalPort": 58991,
+    "OwningProcess": 30700
+  }
+}

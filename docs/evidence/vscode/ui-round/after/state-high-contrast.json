@@ -1,0 +1,72 @@
+{
+  "hasBridge": true,
+  "bridgeState": {
+    "strategy": "official-override-tokens",
+    "applied": 45,
+    "revision": 16,
+    "tokens": 45,
+    "dropped": 0,
+    "typography": {
+      "sizes": {
+        "text": 13,
+        "code": 14
+      },
+      "families": {
+        "text": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
+        "code": "\"Consolas\", \"Courier New\", monospace"
+      },
+      "weight": "normal",
+      "lineHeight": 0
+    },
+    "schemaVersion": "1.0",
+    "themeKind": "high-contrast",
+    "nonceConfigured": false,
+    "ok": true,
+    "error": null
+  },
+  "bridgeMarker": "1",
+  "darkAttribute": true,
+  "themeSource": "dark",
+  "colorScheme": "dark",
+  "tokens": {
+    "bgBase": "#000000",
+    "labelPrimary": "#ffffff",
+    "borderL1": "#6fc3df",
+    "sidebarFill": "#000000",
+    "brandPrimary": "#2fb39c",
+    "menu": "#000000",
+    "bubble": "#0c141f",
+    "codeBlock": "#000000"
+  },
+  "fonts": {
+    "content": "13px",
+    "code": "14px",
+    "familyText": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
+    "familyCode": "\"Consolas\", \"Courier New\", monospace"
+  },
+  "bodyBackground": "rgb(0, 0, 0)",
+  "bodyColor": "rgb(255, 255, 255)",
+  "innerWidth": 474,
+  "innerHeight": 798,
+  "clientWidth": 474,
+  "clientHeight": 798,
+  "scrollWidth": 474,
+  "scrollHeight": 798,
+  "overflowX": false,
+  "composer": {
+    "w": 432,
+    "h": 52,
+    "top": 400,
+    "bottom": 452
+  },
+  "composerControl": {
+    "kind": "composer",
+    "w": 432,
+    "h": 52,
+    "top": 400,
+    "bottom": 452
+  },
+  "session": "{}",
+  "timeOrigin": 1796709320968,
+  "transcriptTail": "Workspaces\nInto the Unknown\nPreview\nChoose workspace\nStandard mode\nChoose a workspace to start"
+}

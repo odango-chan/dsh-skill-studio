@@ -1,0 +1,18 @@
+{
+  "before": {
+    "content": "13px",
+    "code": "14px",
+    "terminal": "13px",
+    "familyText": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
+    "familyCode": "\"Consolas\", \"Courier New\", monospace",
+    "familyTerminal": ""
+  },
+  "after": {
+    "content": "13px",
+    "code": "16px",
+    "terminal": "13px",
+    "familyText": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
+    "familyCode": "\"Consolas\", \"Courier New\", monospace",
+    "familyTerminal": ""
+  }
+}

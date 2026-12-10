@@ -1,0 +1,493 @@
+{
+  "schemaVersion": 1,
+  "kind": "before",
+  "capturedAt": "2026-12-08T14:04:02.553843+08:00",
+  "baseline": {
+    "product": "SKILL Studio VS Code extension",
+    "version": "0.4.0",
+    "pullRequest": "#14",
+    "gitCommit": "66508db3fb66593b434ced0b548d8d4f9da83123",
+    "worktree": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\worktrees\\feat-unified-studio-suite\\vscode-extension",
+    "vsix": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-before\\skill-studio-baseline-0.4.0.vsix",
+    "vsixBytes": 77799,
+    "builtAtLocal": "2026-12-08T13:23:50+08:00",
+    "buildCommand": "npx vsce package --no-dependencies -o <scratch>\\skill-studio-baseline-0.4.0.vsix"
+  },
+  "versions": {
+    "vscode": "1.149.0",
+    "extension": "0.4.0",
+    "dsh": "0.2.2-rc.5",
+    "dshLauncher": "C:\\Users\\z00587616\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\dsh.cmd"
+  },
+  "machine": "Windows 11, real VS Code Desktop 1.149.0, isolated profile",
+  "profiles": {
+    "liveCapture": {
+      "userDataDir": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-before\\user-data",
+      "extensionsDir": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-before\\extensions",
+      "workspaceCopy": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-before\\workspace",
+      "cdpPort": 9434
+    },
+    "baselineGuiRun": {
+      "note": "Same baseline commit and same VSIX class, captured into .agents/worktrees/feat-unified-studio-suite/docs/evidence/vscode/ on 2026-12-08 by the repository's own acceptance harness.",
+      "evidenceDir": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\worktrees\\feat-unified-studio-suite\\docs\\evidence\\vscode"
+    }
+  },
+  "window": {
+    "screenLogical": "1536x960 (1920x1200 @ 125%)",
+    "outer": {
+      "width": 1440,
+      "height": 900
+    },
+    "inner": {
+      "w": 1426,
+      "h": 894,
+      "dpr": 1.25
+    },
+    "theme": "SKILL Studio Light",
+    "editorFontSize": 14
+  },
+  "theme": {
+    "name": "SKILL Studio Light",
+    "kind": "light",
+    "workbenchBackground": "#ffffff",
+    "workbenchForeground": "#20314a",
+    "dshTokensLive": {
+      "bgBase": "#ffffff",
+      "labelPrimary": "#20314a",
+      "borderL1": "#e1e7ef",
+      "brandPrimary": "#087e72"
+    },
+    "dshTokensBaselineHarness": {
+      "bgBase": "#ffffff",
+      "labelPrimary": "#20314a",
+      "borderL1": "#e1e7ef",
+      "sidebarFill": "#ffffff",
+      "brandPrimary": "#087e72",
+      "menu": "#ffffff",
+      "bubble": "#f0f6f4",
+      "codeBlock": "#edf3f9"
+    },
+    "themeCommandExecuted": true
+  },
+  "connected": {
+    "source": "live capture (this session)",
+    "screenshot": "01-before-chat-connected.png",
+    "auxBarWidth": 477,
+    "webviewIframeRect": {
+      "x": 946,
+      "y": 63,
+      "w": 474,
+      "h": 793
+    },
+    "dshFrameViewport": {
+      "width": 434,
+      "height": 768
+    },
+    "dshThemeTokens": {
+      "bgBase": "#ffffff",
+      "labelPrimary": "#20314a",
+      "borderL1": "#e1e7ef",
+      "brandPrimary": "#087e72"
+    },
+    "dshInstance": {
+      "instanceId": "496ab0575c49a6db77989b2f",
+      "pid": 10088,
+      "port": 57367,
+      "authority": "127.0.0.1:57367",
+      "stateAtCapture": "running",
+      "dshVersion": "0.2.2-rc.5",
+      "extensionVersion": "0.4.0",
+      "dshHome": "c:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-before\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\496ab0575c49a6db77989b2f\\home",
+      "stateAfterWindowClosed": "dormant",
+      "heartbeatAt": "2026-12-08T06:01:02.997Z"
+    },
+    "auxViewTitleActionItems": {
+      "count": 8,
+      "labels": [
+        "Chat",
+        "DSH Chat",
+        "Reconnect DSH Chat",
+        "Open DSH in Browser",
+        "Show DSH Chat Diagnostics",
+        "",
+        "",
+        ""
+      ],
+      "actionLabels": [
+        "Chat (Ctrl+Alt+I)",
+        "DSH Chat",
+        "Reconnect DSH Chat",
+        "Open DSH in Browser",
+        "Show DSH Chat Diagnostics",
+        "",
+        "Maximize Secondary Side Bar",
+        "Hide Secondary Side Bar (Ctrl+Alt+B)"
+      ]
+    },
+    "shellHeader": {
+      "present": true,
+      "liveDomReadable": false,
+      "note": "VS Code 1.149 exposes the webview only as a wrapper target (body empty; nested fake.html), so the 26px shell header was not DOM-measured in the live run. The header is visible in the screenshots and is declared min-height:26px in vscode-extension/chat/shell.js; the baseline acceptance run asserts the same header before these captures.",
+      "declaredHeightPx": 26
+    }
+  },
+  "widths": [
+    {
+      "requestedPx": 600,
+      "auxBarWidth": 600,
+      "dshFrameViewportWidth": 558,
+      "expectedLossFromAuxToFramePx": 42,
+      "composer": {
+        "w": 516,
+        "h": 52
+      },
+      "overflowX": false,
+      "scrollWidth": 558,
+      "screenshot": "04-before-narrow-600.png",
+      "source": "baseline GUI harness run, narrow.json (same baseline commit)"
+    },
+    {
+      "requestedPx": 400,
+      "auxBarWidth": 400,
+      "dshFrameViewportWidth": 358,
+      "expectedLossFromAuxToFramePx": 42,
+      "composer": {
+        "w": 316,
+        "h": 52
+      },
+      "overflowX": false,
+      "scrollWidth": 358,
+      "screenshot": "03-before-narrow-400.png",
+      "source": "baseline GUI harness run, narrow.json (same baseline commit)"
+    },
+    {
+      "requestedPx": 300,
+      "auxBarWidth": 300,
+      "dshFrameViewportWidth": 258,
+      "expectedLossFromAuxToFramePx": 42,
+      "composer": {
+        "w": 216,
+        "h": 52
+      },
+      "overflowX": false,
+      "scrollWidth": 258,
+      "screenshot": "02-before-narrow-300.png",
+      "source": "baseline GUI harness run, narrow.json (same baseline commit)"
+    }
+  ],
+  "widthsLiveRun": {
+    "note": "Live run reached only the default 477px state before the window exited; no width drag was captured live.",
+    "defaultState": {
+      "auxBarWidth": 477,
+      "dshFrameViewport": {
+        "width": 434,
+        "height": 768
+      }
+    }
+  },
+  "markdown": {
+    "captured": false,
+    "reason": "The isolated VS Code window exited (CDP port closed) before the Markdown phase; no editor-title / preview screenshots were produced. Nothing is extrapolated.",
+    "codeFact": {
+      "source": "VS Code 1.149.0 built-in markdown-language-features package.json + package.nls.json (code inspection, NOT a GUI capture)",
+      "resolvedCommandTitles": [
+        {
+          "command": "markdown.showPreview",
+          "paletteTitle": "Markdown: Open Preview"
+        },
+        {
+          "command": "markdown.showPreviewToSide",
+          "paletteTitle": "Markdown: Open Preview to the Side"
+        },
+        {
+          "command": "markdown.showLockedPreviewToSide",
+          "paletteTitle": "Markdown: Open Locked Preview to the Side"
+        },
+        {
+          "command": "markdown.reopenAsPreview",
+          "paletteTitle": "Markdown: Open as Preview"
+        },
+        {
+          "command": "markdown.togglePreview",
+          "paletteTitle": "Markdown: Toggle Preview"
+        }
+      ],
+      "note": "These are the real command contributions and resolved English palette titles in this VS Code build. They prove the commands exist; they do NOT prove the GUI behaviour (SKILL.md opens as text only, editor-title action, side preview, live update on edit, close) — that part is uncaptured."
+    }
+  },
+  "errorState": {
+    "captured": false,
+    "reason": "Not reached: the window exited before the Reconnect/error phase. Feasibility was never tested live, so no error-state claim is made."
+  },
+  "screenshots": {
+    "01-before-chat-connected.png": "Live capture: full 1440x900 VS Code window, SKILL Studio Light, DSH Chat open in the Secondary Side Bar at 477px, managed DSH 0.2.2-rc.5 frame loaded (434x768) with the extension shell header above it.",
+    "02-before-narrow-300.png": "Baseline GUI run (same commit): Secondary Side Bar at 300px, DSH frame 258px, no horizontal overflow, composer 216x52.",
+    "03-before-narrow-400.png": "Baseline GUI run (same commit): Secondary Side Bar at 400px, DSH frame 358px, composer 316x52.",
+    "04-before-narrow-600.png": "Baseline GUI run (same commit): Secondary Side Bar at 600px, DSH frame 558px, composer 516x52."
+  },
+  "pixelVerification": {
+    "tool": "Python Pillow 12.3.0",
+    "rule": "each PNG must have >100 unique sampled colors and green-channel std-dev > 8, otherwise it is a flat/blank render",
+    "files": {
+      "01-before-chat-connected.png": {
+        "size": [
+          1783,
+          1117
+        ],
+        "uniqueColors": 1317,
+        "meanBrightness": 252.2,
+        "stdDev": 10.6,
+        "nonBlank": true
+      },
+      "02-before-narrow-300.png": {
+        "size": [
+          1920,
+          1140
+        ],
+        "uniqueColors": 1312,
+        "meanBrightness": 252.5,
+        "stdDev": 10,
+        "nonBlank": true
+      },
+      "03-before-narrow-400.png": {
+        "size": [
+          1920,
+          1140
+        ],
+        "uniqueColors": 1393,
+        "meanBrightness": 252.4,
+        "stdDev": 10.3,
+        "nonBlank": true
+      },
+      "04-before-narrow-600.png": {
+        "size": [
+          1920,
+          1140
+        ],
+        "uniqueColors": 1397,
+        "meanBrightness": 252.3,
+        "stdDev": 10.3,
+        "nonBlank": true
+      }
+    },
+    "baselineOwnPixelCheck": {
+      "02-chat-light.png": {
+        "exists": true,
+        "size": [
+          1920,
+          1140
+        ],
+        "unique_colors": 2793,
+        "mean_brightness": 252.4,
+        "dominant": [
+          {
+            "rgb": [
+              255,
+              255,
+              255
+            ],
+            "share": 0.8979
+          },
+          {
+            "rgb": [
+              245,
+              247,
+              251
+            ],
+            "share": 0.0338
+          },
+          {
+            "rgb": [
+              242,
+              242,
+              242
+            ],
+            "share": 0.0243
+          },
+          {
+            "rgb": [
+              221,
+              224,
+              227
+            ],
+            "share": 0.0048
+          },
+          {
+            "rgb": [
+              254,
+              254,
+              254
+            ],
+            "share": 0.0036
+          }
+        ],
+        "palette_ok": true
+      },
+      "07-narrow-300.png": {
+        "exists": true,
+        "size": [
+          1920,
+          1140
+        ],
+        "unique_colors": 2696,
+        "mean_brightness": 252.6,
+        "dominant": [
+          {
+            "rgb": [
+              255,
+              255,
+              255
+            ],
+            "share": 0.9056
+          },
+          {
+            "rgb": [
+              245,
+              247,
+              251
+            ],
+            "share": 0.0328
+          },
+          {
+            "rgb": [
+              242,
+              242,
+              242
+            ],
+            "share": 0.0243
+          },
+          {
+            "rgb": [
+              221,
+              224,
+              227
+            ],
+            "share": 0.0047
+          },
+          {
+            "rgb": [
+              254,
+              254,
+              254
+            ],
+            "share": 0.0025
+          }
+        ],
+        "palette_ok": true
+      },
+      "07-narrow-400.png": {
+        "exists": true,
+        "size": [
+          1920,
+          1140
+        ],
+        "unique_colors": 2812,
+        "mean_brightness": 252.5,
+        "dominant": [
+          {
+            "rgb": [
+              255,
+              255,
+              255
+            ],
+            "share": 0.9017
+          },
+          {
+            "rgb": [
+              245,
+              247,
+              251
+            ],
+            "share": 0.0329
+          },
+          {
+            "rgb": [
+              242,
+              242,
+              242
+            ],
+            "share": 0.0243
+          },
+          {
+            "rgb": [
+              221,
+              224,
+              227
+            ],
+            "share": 0.0047
+          },
+          {
+            "rgb": [
+              254,
+              254,
+              254
+            ],
+            "share": 0.0031
+          }
+        ],
+        "palette_ok": true
+      },
+      "07-narrow-600.png": {
+        "exists": true,
+        "size": [
+          1920,
+          1140
+        ],
+        "unique_colors": 2807,
+        "mean_brightness": 252.4,
+        "dominant": [
+          {
+            "rgb": [
+              255,
+              255,
+              255
+            ],
+            "share": 0.8914
+          },
+          {
+            "rgb": [
+              245,
+              247,
+              251
+            ],
+            "share": 0.0354
+          },
+          {
+            "rgb": [
+              242,
+              242,
+              242
+            ],
+            "share": 0.0243
+          },
+          {
+            "rgb": [
+              221,
+              224,
+              227
+            ],
+            "share": 0.0048
+          },
+          {
+            "rgb": [
+              254,
+              254,
+              254
+            ],
+            "share": 0.0045
+          }
+        ],
+        "palette_ok": true
+      }
+    }
+  },
+  "artifactsWritten": [
+    "only .agents/tmp/ui-round-before/**, .agents/worktrees/feat-vscode-ui-round/docs/evidence/vscode/ui-round/before/** and the scratch VSIX"
+  ],
+  "notes": [
+    "Live capture ran on a fresh isolated profile: workspace copy, extensions dir, user-data dir and CDP port 9434.",
+    "The live window was force-closed by the harness after the chat capture; the remaining narrow-width screenshots are the real baseline-commit captures from the repository's own Windows GUI acceptance run, not reconstructions.",
+    "No product code, tracked test file or document outside the evidence directory was modified.",
+    "Pre-launch DSH Desktop process ids recorded before the extension started anything: 4812, 17572, 21232, 24100, 30820, 31568, 32096"
+  ]
+}

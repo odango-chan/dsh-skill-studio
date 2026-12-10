@@ -1,0 +1,12 @@
+{
+  "command": "agent",
+  "startedAt": "2026-12-09T04:43:30.686Z",
+  "results": [
+    {
+      "check": "a real DSH agent answers inside the VS Code side bar, in the isolated managed instance",
+      "expected": "BLUE_42 in the assistant message node of a completed turn",
+      "actual": "{\"assistant\":\"BLUE_42\",\"completed\":true}",
+      "pass": true
+    }
+  ]
+}

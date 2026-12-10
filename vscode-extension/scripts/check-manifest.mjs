@@ -1,5 +1,6 @@
 import { readFile, access, stat } from "node:fs/promises";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -44,6 +45,20 @@ if (manifest.capabilities?.untrustedWorkspaces?.supported !== true) {
 }
 if (manifest.capabilities?.virtualWorkspaces?.supported !== true) {
   fail("capabilities.virtualWorkspaces.supported must be true so the Web target keeps loading.");
+}
+
+// `autoStartCommand` is a path to an executable the extension spawns. A workspace
+// must never be able to point the extension at a binary through
+// `.vscode/settings.json`, so the setting is machine-scoped; the extension also
+// refuses to start it while the workspace is in Restricted Mode.
+const AUTO_START_COMMAND = "skillStudio.dshChat.autoStartCommand";
+const autoStartCommand = manifest.contributes?.configuration?.properties?.[AUTO_START_COMMAND];
+if (!autoStartCommand) fail(`The configuration property ${AUTO_START_COMMAND} is missing.`);
+if (autoStartCommand.scope !== "machine") {
+  fail(
+    `The configuration property ${AUTO_START_COMMAND} must declare "scope": "machine"; ` +
+      "otherwise a cloned workspace's .vscode/settings.json could choose the executable the extension spawns.",
+  );
 }
 
 // The DSH Chat must live where the product promises it: the Secondary Side Bar
@@ -188,10 +203,28 @@ const keybindings = manifest.contributes?.keybindings ?? [];
 if (!keybindings.some((binding) => binding.command === "skillStudio.openDshChat")) {
   fail("skillStudio.openDshChat needs a default keybinding for the unified Chat entry.");
 }
-// The view title bar entry must be contributed through a real menu id.
+// The view title bar must stay empty: the Chat shell has no header of its own and
+// reconnect/browser/diagnostics are Command Palette commands now. Re-adding a
+// view/title entry would put the duplicate status/actions back on the DSH panel.
 const viewTitle = manifest.contributes?.menus?.["view/title"] ?? [];
-if (!viewTitle.some((item) => item.when === "view == skillStudio.dshChat")) {
-  fail('The DSH Chat view needs a "view/title" menu entry scoped to view == skillStudio.dshChat.');
+if (viewTitle.some((item) => String(item.when ?? "").includes("skillStudio.dshChat"))) {
+  fail('The DSH Chat view must not contribute "view/title" actions; they duplicate the shell buttons this remediation removed.');
+}
+// A contributed command is in the Command Palette by default; a `when: true`
+// entry is redundant at best and can only drift from the command list.
+const commandPalette = manifest.contributes?.menus?.commandPalette ?? [];
+for (const item of commandPalette) {
+  if (item.when === true || item.when === "true") {
+    fail(`The redundant Command Palette entry for ${item.command} (when: true) must be removed; contributed commands show there by default.`);
+  }
+}
+// Markdown preview is supplied by the built-in Markdown extension. This manifest
+// must not duplicate its editor/title action or add a second preview surface.
+const editorTitle = manifest.contributes?.menus?.["editor/title"] ?? [];
+for (const item of editorTitle) {
+  if (/markdown|preview/iu.test(String(item.command ?? ""))) {
+    fail(`Do not duplicate the built-in Markdown preview action (found editor/title entry ${item.command}).`);
+  }
 }
 
 // The launcher, the instance manager and the theme modules must be in the bundle
@@ -224,6 +257,13 @@ const NODE_MODULE_MARKERS = [
   "themeSyncActive",
   "unsupported-dsh",
   "stopped-verified",
+  // The verified-stop policy (probe -> kill|cleanup|leave) and the workspace-trust
+  // gate around the machine-scoped autoStartCommand.
+  "stopVerified",
+  "janitorDecision",
+  "workspace-restricted",
+  // Retracting an applied palette must travel on the unified clear message type.
+  "theme-clear",
 ];
 
 // esbuild replaces the define in the non-minified bundle as `true ? "node" :
@@ -283,17 +323,30 @@ for (const marker of ["SameSite=Strict", "dsh web:", "overrideTokens", "node:chi
 }
 
 // The theme bridge companion is what lets an extension-started DSH host use the
-// official `ctx.theme` service. It ships as four files that must stay together
+// official `ctx.theme` service. It ships as five files that must stay together
 // and must not be excluded from the VSIX: without them the auto-started host
 // falls back to the custom-property path.
 const ignoreRulesText = await readFile(resolve(root, ".vscodeignore"), "utf8");
-const COMPANION = ["dsh-companion/package.json", "dsh-companion/index.js", "dsh-companion/client.js", "dsh-companion/cordis.patch.yml"];
+const COMPANION = [
+  "dsh-companion/package.json",
+  "dsh-companion/index.js",
+  "dsh-companion/client.js",
+  "dsh-companion/contract.cjs",
+  "dsh-companion/cordis.patch.yml",
+];
 for (const file of COMPANION) {
   await access(resolve(root, file)).catch(() => fail(`The theme bridge companion file ${file} is missing.`));
   const pattern = file.replaceAll("/", "\\/");
   if (ignoreRulesText.split(/\r?\n/u).some((line) => new RegExp(`^${pattern}$`, "u").test(line.trim()))) {
     fail(`.vscodeignore must not exclude the companion file ${file}.`);
   }
+}
+// The generated client template is source-only; shipping it would imply a second
+// editable copy of the bundle.
+if (ignoreRulesText.split(/\r?\n/u).some((line) => line.trim() === "dsh-companion/client.template.js")) {
+  // expected: it is listed as excluded
+} else {
+  fail(".vscodeignore must exclude dsh-companion/client.template.js (source-only template).");
 }
 // The overlay must parse the way the DSH loader expects: a YAML sequence whose
 // first document is the insert list. A comment-only preamble separated from the
@@ -306,8 +359,20 @@ if (!/name: \.\/index\.js/u.test(overlay)) {
 // The client half must speak the module-loader contract and use the official API,
 // not DOM styling, for colors.
 const companionClient = await readFile(resolve(root, "dsh-companion/client.js"), "utf8");
-for (const marker of ["__ModuleLoader__.load", "overrideTokens", "skill-studio/theme"]) {
+for (const marker of ["__ModuleLoader__.load", "overrideTokens", "skill-studio/theme", "skill-studio/theme-clear"]) {
   if (!companionClient.includes(marker)) fail(`The companion client is missing the marker "${marker}".`);
+}
+// The companion listens for one clear command literal; the shell sends the same
+// one (unit-tested). The retired "theme-reset" spelling had no receiver, so a
+// disabled theme sync kept the last palette applied.
+if (companionClient.includes("theme-reset")) {
+  fail('The companion client still uses the retired "theme-reset" message; use "skill-studio/theme-clear".');
+}
+if (!nodeBundle.includes("skill-studio/theme-clear")) {
+  fail('The Node bundle must carry the "skill-studio/theme-clear" message type so disabling theme sync retracts the palette.');
+}
+if (nodeBundle.includes("theme-reset")) {
+  fail('The Node bundle still references the retired "theme-reset" message type.');
 }
 // It must never write DSH preferences: `setFontSize`/`setFontFamily` persist into
 // the user's real DSH profile, which an embedding extension must not cause.
@@ -322,9 +387,56 @@ if (!companionClient.includes("window.parent !== window")) {
   fail("The companion client must require a real ancestor frame, not just event.source === window.parent.");
 }
 // The companion must validate the payload contract (schema, source, revision,
-// known fields) and must be able to restore DSH's native theme on dispose.
-for (const marker of ["SCHEMA_VERSION", "stale-revision", "schemaVersion", "clearFonts", "theme-bridge-ready"]) {
+// known fields) and restore DSH's native theme on dispose. Font cleanup must be
+// the ownership snapshot/restore path, never an unconditional delete of DSH's
+// own presenter variables.
+for (const marker of ["SCHEMA_VERSION", "stale-revision", "schemaVersion", "fontOwnership", "restoreFonts", "theme-bridge-ready"]) {
   if (!companionClient.includes(marker)) fail(`The companion client must validate the payload contract (missing "${marker}").`);
+}
+if (companionClient.includes("clearFonts")) {
+  fail("The companion client must not keep the retired unconditional clearFonts() cleanup path.");
+}
+if (!companionClient.includes("getPropertyPriority")) {
+  fail("The companion client must snapshot the original font priority before overriding it.");
+}
+// The nonce must come from the supported Host→page channel when DSH does not
+// deliver the Loader row config to the client half.
+if (!companionClient.includes("dshSkillStudioThemeBridgeNonce")) {
+  fail("The companion client must read the index-injected per-instance nonce global.");
+}
+// P2-07 / P3-02: every inbound frame message — the apply request AND the clear
+// request — must pass the same envelope validation before it can touch the
+// theme, and the expected parent origin must come from the browser's ancestor
+// record (`location.ancestorOrigins`), never from the message's own declaration.
+// Managed mode is fail-closed when no nonce was configured.
+for (const marker of ["validateEnvelope", "nonce-unconfigured", "refused", "trustedParentOrigin", "origin-unverifiable", "ancestorOrigins"]) {
+  if (!companionClient.includes(marker)) {
+    fail(`The companion client must gate apply and clear through the shared envelope validation (missing "${marker}").`);
+  }
+}
+// A bypass would look like the old dispatch: a clear branch reached without the
+// envelope check. The listener must resolve the browser-anchored origin and call
+// the validator before either dispatch branch.
+{
+  const envelopeCall = companionClient.indexOf("const envelope = validateEnvelope(data, expectedNonce, expectedParentOrigin)");
+  const trustedCall = companionClient.indexOf("trustedParentOrigin();");
+  const clearDispatch = companionClient.indexOf("data.type === CLEAR_TYPE");
+  const applyDispatch = companionClient.indexOf("applyTheme(data)");
+  if (!(envelopeCall >= 0 && trustedCall >= 0 && trustedCall < envelopeCall && clearDispatch > envelopeCall && applyDispatch > envelopeCall)) {
+    fail("The companion client listener must resolve the browser ancestor origin and validate the envelope before dispatching a message type.");
+  }
+}
+// P2-08: the per-instance nonce authenticates frame messages, so its generator
+// must use a CSPRNG and never Math.random. Web Crypto is required because the
+// extension ships a Web Worker target where `node:crypto` does not exist.
+const diagnosticsSource = await readFile(resolve(root, "diagnostics.js"), "utf8");
+if (/Math\.random\s*\(/u.test(diagnosticsSource)) {
+  fail("diagnostics.js must not use Math.random for the message nonce; use the platform CSPRNG.");
+}
+for (const marker of ["getRandomValues", "NONCE_BYTES"]) {
+  if (!diagnosticsSource.includes(marker)) {
+    fail(`diagnostics.js must generate the nonce from a cryptographically secure source (missing "${marker}").`);
+  }
 }
 // Its package version is the deployment version the extension checks before using
 // it; the two are shipped together, so they must not drift.
@@ -334,6 +446,43 @@ if (companionManifest.version !== manifest.version) {
     `The companion version ${companionManifest.version} must equal the extension version ${manifest.version}; ` +
       "the extension fails closed when they differ.",
   );
+}
+
+// The theme definition has exactly ONE source: `dsh-companion/contract.cjs`.
+// The VS Code side consumes the generated `theme/dsh-theme-contract.cjs` copy
+// (never hand-edited — `build-theme.mjs --check` enforces byte equality) and the
+// shipped client bundle inlines the same contract. This keeps the VS Code
+// extension an integrator instead of a second palette owner (Issue #19).
+const contractSource = await readFile(resolve(root, "dsh-companion/contract.cjs"), "utf8");
+const contractCopy = await readFile(resolve(root, "theme/dsh-theme-contract.cjs"), "utf8").catch(() =>
+  fail("The generated theme contract theme/dsh-theme-contract.cjs is missing. Run `npm run build:theme`."),
+);
+if (contractCopy !== contractSource) {
+  fail(
+    "theme/dsh-theme-contract.cjs is not the generated copy of dsh-companion/contract.cjs; " +
+      "run `npm run build:theme` and never hand-edit the copy.",
+  );
+}
+{
+  const require = createRequire(import.meta.url);
+  const themeContract = require(resolve(root, "theme/dsh-theme-contract.cjs"));
+  if (!Array.isArray(themeContract.TOKEN_RULES) || themeContract.TOKEN_RULES.length < 60) {
+    fail("The DSH Theme contract must define the full token-rule set (>= 60 rules).");
+  }
+  if (!Array.isArray(themeContract.DSH_TOKEN_NAMES) || themeContract.DSH_TOKEN_NAMES.length < 150) {
+    fail("The DSH Theme contract must carry the verified DSH 0.2.2-rc.5 allow-list (>= 150 names).");
+  }
+  for (const forbidden of ["--dsw-alias-scrollbar-thumb-l1", "--dsw-alias-scrollbar-thumb-hover-l1"]) {
+    if (themeContract.DSH_TOKEN_NAMES.includes(forbidden)) {
+      fail(`The allow-list contains the nonexistent token ${forbidden}; scrollbar overrides would be inert.`);
+    }
+  }
+  if (!companionClient.includes("standaloneOverrides")) {
+    fail("The shipped companion must apply its brand defaults standalone (no VS Code dependency).");
+  }
+  if (!companionClient.includes("contractVersion")) {
+    fail("The shipped companion must expose the DSH Theme contract version for diagnostics.");
+  }
 }
 
 // Appearance must come from the official DSH theme service only. No DOM/CSS
@@ -352,8 +501,13 @@ if (ignoreRulesText.split(/\r?\n/u).some((line) => /^resources\/(?:\*\*|\*|reap-
   fail(".vscodeignore must not exclude resources/reap-instance.ps1.");
 }
 const reaperSource = await readFile(resolve(root, "resources/reap-instance.ps1"), "utf8");
-for (const marker of ["dormant", "processCreationTime", "taskkill"]) {
+for (const marker of ["dormant", "processCreationTime", "executablePath", "taskkill"]) {
   if (!reaperSource.includes(marker)) fail(`The instance reaper is missing its "${marker}" guard.`);
+}
+// A record without a creation time must never be killed (the old script skipped the
+// comparison when the field was empty and killed on PID alone).
+if (!reaperSource.includes("-not $record.processCreationTime")) {
+  fail("The instance reaper must refuse to kill when the record has no processCreationTime.");
 }
 
 const ignoreRules = await readFile(resolve(root, ".vscodeignore"), "utf8");

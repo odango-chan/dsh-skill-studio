@@ -1,0 +1,36 @@
+{
+  "command": "fontToggle",
+  "startedAt": "2026-12-09T02:17:53.002Z",
+  "results": [
+    {
+      "check": "followFontSize on applies the VS Code editor size (clamped) to the DSH code role",
+      "expected": "code 16px, text 13px",
+      "actual": "{\"content\":\"13px\",\"code\":\"16px\",\"terminal\":\"13px\",\"familyText\":\"\\\"Segoe WPC\\\", \\\"Segoe UI\\\", sans-serif\",\"familyCode\":\"\\\"Consolas\\\", \\\"Courier New\\\", monospace\",\"familyTerminal\":\"\"}",
+      "pass": true
+    },
+    {
+      "check": "followFontSize off restores DSH's own typography instead of leaving the bridge override",
+      "expected": "code is neither the bridged 16px nor empty; text is neither 13px nor empty",
+      "actual": "{\"content\":\"14px\",\"code\":\"11px\",\"terminal\":\"13px\",\"familyText\":\"\",\"familyCode\":\"\",\"familyTerminal\":\"\"}",
+      "pass": true
+    },
+    {
+      "check": "the DSH-owned terminal typography is never touched by the font bridge",
+      "expected": "terminal size/family identical in both states",
+      "actual": "{\"on\":{\"terminal\":\"13px\",\"family\":\"\"},\"off\":{\"terminal\":\"13px\",\"family\":\"\"}}",
+      "pass": true
+    },
+    {
+      "check": "followFontSize back on re-applies the bridge typography",
+      "expected": "code 16px again",
+      "actual": "{\"content\":\"13px\",\"code\":\"16px\",\"terminal\":\"13px\",\"familyText\":\"\\\"Segoe WPC\\\", \\\"Segoe UI\\\", sans-serif\",\"familyCode\":\"\\\"Consolas\\\", \\\"Courier New\\\", monospace\",\"familyTerminal\":\"\"}",
+      "pass": true
+    },
+    {
+      "check": "the restore is idempotent: a second off cycle lands on the same DSH values",
+      "expected": "identical fonts in off1 and off2",
+      "actual": "{\"off1\":{\"content\":\"14px\",\"code\":\"11px\",\"terminal\":\"13px\",\"familyText\":\"\",\"familyCode\":\"\",\"familyTerminal\":\"\"},\"off2\":{\"content\":\"14px\",\"code\":\"11px\",\"terminal\":\"13px\",\"familyText\":\"\",\"familyCode\":\"\",\"familyTerminal\":\"\"}}",
+      "pass": true
+    }
+  ]
+}

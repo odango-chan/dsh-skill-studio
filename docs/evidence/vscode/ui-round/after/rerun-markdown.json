@@ -1,0 +1,48 @@
+{
+  "command": "markdown",
+  "startedAt": "2026-12-08T06:49:34.472Z",
+  "results": [
+    {
+      "check": "SKILL.md opens as the plain Markdown text editor: one group, no preview column, no auto-opened preview",
+      "expected": "one editor group with a Monaco text editor and zero preview webviews",
+      "actual": "{\"groups\":[{\"left\":353,\"top\":36,\"width\":601,\"height\":537,\"visible\":true,\"hasTextEditor\":true,\"hasWebview\":false,\"active\":true}],\"tabs\":[{\"label\":\"SKILL.md\",\"title\":\"SKILL.md\",\"active\":true,\"visible\":true,\"groupIndex\":0,\"close\":null,\"left\":353,\"top\":36,\"width\":135,\"height\":31}],\"breadcrumbs\":[],\"previews\":0}",
+      "pass": true
+    },
+    {
+      "check": "the native Markdown extension exposes its preview action in the editor title",
+      "expected": "\"Open Preview to the Side\" among the editor title actions",
+      "actual": "[\"Views and More Actions...\",\"Open Preview to the Side (Ctrl+K V)\\n[Alt] Open Preview\",\"Open Changes\",\"Open as Preview\",\"Split Editor Right (Ctrl+\\\\)\\n[Alt] Split Editor Down\",\"More Actions...\",\"Clear Output\",\"Turn Auto Scrolling Off\",\"Views and More Actions...\",\"\"]",
+      "pass": true
+    },
+    {
+      "check": "the built-in preview opens to the side as a second editor group",
+      "expected": "two groups: source text editor left, native preview webview right",
+      "actual": "{\"preview\":true,\"groups\":[{\"left\":353,\"top\":36,\"width\":300,\"height\":537,\"visible\":true,\"hasTextEditor\":true,\"hasWebview\":false,\"active\":false},{\"left\":653,\"top\":36,\"width\":301,\"height\":537,\"visible\":true,\"hasTextEditor\":false,\"hasWebview\":false,\"active\":true}],\"tabs\":[{\"label\":\"SKILL.md\",\"title\":\"SKILL.md\",\"active\":true,\"visible\":true,\"groupIndex\":0,\"close\":null,\"left\":353,\"top\":36,\"width\":135,\"height\":31},{\"label\":\"[Preview] SKILL.md\",\"title\":\"[Preview] SKILL.md, Editor Group 2\",\"active\":true,\"visible\":true,\"groupIndex\":1,\"close\":null,\"left\":653,\"top\":36,\"width\":166,\"height\":31}],\"previewTabsInSide\":[{\"label\":\"[Preview] SKILL.md\",\"title\":\"[Preview] SKILL.md, Editor Group 2\",\"active\":true,\"visible\":true,\"groupIndex\":1,\"close\":null,\"left\":653,\"top\":36,\"width\":166,\"height\":31}]}",
+      "pass": true
+    },
+    {
+      "check": "invoking the preview command again does not duplicate the panel",
+      "expected": "still one preview webview and two editor groups",
+      "actual": "{\"previews\":1,\"groups\":2}",
+      "pass": true
+    },
+    {
+      "check": "the native preview updates live when the Markdown is edited in the editor",
+      "expected": "the preview document contains AcceptancePreviewMarkerMXECAWYP without a reload",
+      "actual": "{\"marker\":\"AcceptancePreviewMarkerMXECAWYP\",\"previewBeforeEdit\":\"equest: dict) -> bool:\\n    \\\"\\\"\\\"Precondition: the request asks for an echo.\\\"\\\"\\\"\\n    return request.get(\\\"intent\\\") == \\\"echo\\\"\\n\",\"tail\":\"servation\\n  - postconditions\\n\\ndef when(request: dict) -> bool:\\n    \\\"\\\"\\\"Precondition: the request asks for an echo.\\\"\\\"\\\"\\n    return request.get(\\\"intent\\\") == \\\"echo\\\"\\n\"}",
+      "pass": true
+    },
+    {
+      "check": "closing the preview restores a single editor group",
+      "expected": "one editor group with the Markdown text editor and no preview webview",
+      "actual": "{\"groups\":[{\"left\":353,\"top\":36,\"width\":601,\"height\":537,\"visible\":true,\"hasTextEditor\":true,\"hasWebview\":false,\"active\":true}],\"previews\":0}",
+      "pass": true
+    },
+    {
+      "check": "a non-Markdown file (.py) shows no Markdown preview action",
+      "expected": "no editor title action matching Open Preview to the Side",
+      "actual": "{\"tabs\":[{\"label\":\"SKILL.md\",\"title\":\"SKILL.md\",\"active\":false,\"visible\":true,\"groupIndex\":0,\"close\":null,\"left\":353,\"top\":36,\"width\":123,\"height\":31},{\"label\":\"procedure.py\",\"title\":\"procedure.py\",\"active\":true,\"visible\":true,\"groupIndex\":0,\"close\":null,\"left\":476,\"top\":36,\"width\":147,\"height\":31}],\"breadcrumbs\":[],\"actions\":[\"Views and More Actions...\",\"Open Changes\",\"Split Editor Right (Ctrl+\\\\)\\n[Alt] Split Editor Down\",\"More Actions...\",\"Clear Output\",\"Turn Auto Scrolling Off\",\"Views and More Actions...\",\"\"]}",
+      "pass": true
+    }
+  ]
+}

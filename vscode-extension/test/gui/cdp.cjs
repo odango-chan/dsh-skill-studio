@@ -33,6 +33,8 @@ const VIRTUAL_KEYS = {
   TAB: 9,
   SPACE: 32,
   BACKSPACE: 8,
+  END: 35,
+  HOME: 36,
   ARROWDOWN: 40,
   ARROWUP: 38,
 };
@@ -146,19 +148,81 @@ async function connect(webSocketDebuggerUrl) {
   return api;
 }
 
-/** The workbench page target. */
+/**
+ * Every workbench page target (one per VS Code window).
+ *
+ * A window opened with `File: New Window` adds a second page target; the order
+ * of `/json/list` is not stable, so every helper must agree on which window is
+ * the primary one. `setPrimaryTitleMatcher` supplies that preference.
+ */
+async function workbenchPages() {
+  const list = await listTargets();
+  return list.filter((entry) => entry.type === "page" && (entry.url || "").startsWith("vscode-file://"));
+}
+
+let primaryTitleMatcher = null;
+
+/**
+ * Prefer the page whose title matches this predicate (the workspace window).
+ *
+ * @param {(title: string) => boolean} matcher
+ */
+function setPrimaryTitleMatcher(matcher) {
+  primaryTitleMatcher = typeof matcher === "function" ? matcher : null;
+}
+
+function matchesPrimaryTitle(page) {
+  if (!primaryTitleMatcher) return false;
+  try {
+    return primaryTitleMatcher(String((page && page.title) || ""));
+  } catch {
+    return false;
+  }
+}
+
+/** The workspace workbench page target (never a second, empty window). */
 async function workbenchTarget() {
   for (let attempt = 0; attempt < 60; attempt += 1) {
     try {
-      const list = await listTargets();
-      const page = list.find((entry) => entry.type === "page" && (entry.url || "").startsWith("vscode-file://"));
-      if (page) return page;
+      const pages = await workbenchPages();
+      if (pages.length > 0) {
+        const preferred = pages.find((page) => matchesPrimaryTitle(page));
+        return preferred || pages[0];
+      }
     } catch {
       // still booting
     }
     await sleep(500);
   }
   throw new Error(`no VS Code workbench page on CDP port ${PORT}`);
+}
+
+/**
+ * Any workbench page whose title satisfies `predicate` (used to target the
+ * *second* window of a two-window check without relying on list order).
+ *
+ * @param {(title: string) => boolean} predicate
+ * @param {number} [timeoutMs]
+ */
+async function workbenchTargetByTitle(predicate, timeoutMs = 30000) {
+  const deadline = Date.now() + timeoutMs;
+  do {
+    try {
+      const pages = await workbenchPages();
+      const match = pages.find((page) => {
+        try {
+          return predicate(String(page.title || ""));
+        } catch {
+          return false;
+        }
+      });
+      if (match) return match;
+    } catch {
+      // target list temporarily unavailable
+    }
+    await sleep(500);
+  } while (Date.now() < deadline);
+  return null;
 }
 
 /**
@@ -197,7 +261,9 @@ const FRAME_SCAN = `(() => {
     try { origin = new URL(el.src).origin; } catch {}
     const rect = el.getBoundingClientRect();
     frames.push({ src: (el.src || "").slice(0, 200), origin,
-      visible: rect.width > 0 && rect.height > 0, width: Math.round(rect.width), height: Math.round(rect.height) });
+      visible: rect.width > 0 && rect.height > 0,
+      width: Math.round(rect.width), height: Math.round(rect.height),
+      left: Math.round(rect.left), top: Math.round(rect.top) });
   }
   const part = document.getElementById("workbench.parts.auxiliarybar");
   const labels = Array.from(document.querySelectorAll(".auxiliarybar .composite.title .label-name, .auxiliarybar .composite.title .actions-container .action-label"))
@@ -303,6 +369,157 @@ async function runCommandPalette(title) {
   }
 }
 
+/**
+ * The webview documents that are their own CDP targets.
+ *
+ * A VS Code Webview (the DSH Chat shell, a Markdown preview) is an out-of-process
+ * iframe served from `vscode-webview://`; its document is therefore a separate
+ * target, not part of the workbench page. The DSH document inside the shell is a
+ * third target with the loopback adapter origin (`dshFrame` above).
+ */
+async function webviewTargets() {
+  const list = await listTargets();
+  return list.filter(
+    (entry) => (entry.type === "iframe" || entry.type === "page") && (entry.url || "").startsWith("vscode-webview://"),
+  );
+}
+
+/**
+ * Connect to the first webview document whose own DOM satisfies `probe`.
+ *
+ * A `vscode-webview://` CDP target is VS Code's webview *wrapper*: its main
+ * document only contains `<iframe id="active-frame">`. The extension's shell or
+ * a Markdown preview is a **child frame** of that wrapper, so the probe has to
+ * run inside every execution context the target reports, not on the wrapper's
+ * main context.
+ *
+ * @param {string} probe a boolean expression evaluated inside a webview context
+ * @param {{ timeoutMs?: number }} [options]
+ * @returns {Promise<{ target: any, contextId: number, evaluate: (expression: string, contextIdArg?: number) => Promise<any>, close: () => void } | null>}
+ */
+async function findWebview(probe, options = {}) {
+  const timeoutMs = Number(options.timeoutMs ?? 20000);
+  const deadline = Date.now() + timeoutMs;
+  do {
+    for (const target of await webviewTargets()) {
+      let connection = null;
+      try {
+        connection = await connect(target.webSocketDebuggerUrl);
+        // `collectContexts` attaches the executionContextCreated listener *before*
+        // it enables Runtime, which is the only way the browser replays contexts.
+        const { contexts } = await collectContexts(connection);
+        let matched = null;
+        for (const context of contexts) {
+          try {
+            if (await connection.evaluate(probe, context.contextId)) {
+              matched = context.contextId;
+              break;
+            }
+          } catch {
+            // this context vanished or is not scriptable: try the next one
+          }
+        }
+        if (matched !== null) {
+          const bound = matched;
+          return {
+            target: { type: target.type, url: target.url },
+            contextId: bound,
+            evaluate: (expression, contextIdArg) =>
+              connection.evaluate(expression, contextIdArg === undefined ? bound : contextIdArg),
+            close: () => connection.close(),
+          };
+        }
+      } catch {
+        // the target closed or reloaded while probing: try the next one
+      }
+      if (connection) connection.close();
+    }
+    await sleep(500);
+  } while (Date.now() < deadline);
+  return null;
+}
+
+/** How many webview wrappers currently host a `body.vscode-body` document. */
+async function countMarkdownPreviewContexts() {
+  let count = 0;
+  for (const target of await webviewTargets()) {
+    let connection = null;
+    try {
+      connection = await connect(target.webSocketDebuggerUrl);
+      // Listener first, then enable — see collectContexts.
+      const { contexts } = await collectContexts(connection);
+      let found = false;
+      for (const context of contexts) {
+        try {
+          if (await connection.evaluate(`Boolean(document.body && document.body.classList.contains("vscode-body"))`, context.contextId)) {
+            found = true;
+            break;
+          }
+        } catch {
+          // not this context
+        }
+      }
+      if (found) count += 1;
+    } catch {
+      // target closed while probing
+    } finally {
+      if (connection) connection.close();
+    }
+  }
+  return count;
+}
+
+
+/** The DSH Chat shell document (recognizable by its `#frame` + `#overlay`). */
+async function webviewShell(options = {}) {
+  return await findWebview(`Boolean(document.getElementById("frame") && document.getElementById("overlay"))`, options);
+}
+
+/** The native Markdown preview webview document (its `<body class="vscode-body">`). */
+async function markdownPreview(options = {}) {
+  return await findWebview(`Boolean(document.body && document.body.classList.contains("vscode-body"))`, options);
+}
+
+/** Evaluate one expression inside the DSH Chat shell document (retry once). */
+async function evaluateInShell(expression) {
+  let lastError = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const shell = await webviewShell({ timeoutMs: 8000 });
+    if (!shell) {
+      lastError = new Error("no DSH Chat shell webview context; the shell document is not reachable over CDP");
+      continue;
+    }
+    try {
+      return await shell.evaluate(expression);
+    } catch (error) {
+      lastError = error;
+    } finally {
+      shell.close();
+    }
+  }
+  throw lastError;
+}
+
+/** Evaluate one expression inside the native Markdown preview document (retry once). */
+async function evaluateInMarkdownPreview(expression) {
+  let lastError = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const preview = await markdownPreview({ timeoutMs: 8000 });
+    if (!preview) {
+      lastError = new Error("no Markdown preview webview context");
+      continue;
+    }
+    try {
+      return await preview.evaluate(expression);
+    } catch (error) {
+      lastError = error;
+    } finally {
+      preview.close();
+    }
+  }
+  throw lastError;
+}
+
 async function screenshot(file) {
   const target = await workbenchTarget();
   const cdp = await connect(target.webSocketDebuggerUrl);
@@ -317,12 +534,21 @@ async function screenshot(file) {
 
 module.exports = {
   connect,
+  countMarkdownPreviewContexts,
   dshFrame,
   evaluateInFrame,
+  evaluateInMarkdownPreview,
+  evaluateInShell,
   inspectPage,
   listTargets,
+  markdownPreview,
   runCommandPalette,
   screenshot,
+  setPrimaryTitleMatcher,
   sleep,
+  webviewShell,
+  webviewTargets,
+  workbenchPages,
   workbenchTarget,
+  workbenchTargetByTitle,
 };

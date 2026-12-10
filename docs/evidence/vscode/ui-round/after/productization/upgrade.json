@@ -1,0 +1,195 @@
+{
+  "check": "C. Update-path rehearsal (same-version --force reinstall + real extension-host restart)",
+  "generatedAt": "2026-12-08T07:20:30.941Z",
+  "semantics": "A semantic version upgrade cannot be produced from one committed VSIX, so this is an update-path rehearsal: the same 0.4.0 VSIX is installed over a running window with --force, then the extension host is restarted with the real VS Code 1.149 command (\"Developer: Restart Extension Host\"; there is no \"Reload Extension Host\" title) and the same managed instance must be adopted.",
+  "build": {
+    "vsix": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-productization\\ui-round-after.vsix",
+    "sha256": "d934f03d5cd236ba24ffbc634e77e0889b47eb4552a0b6ed9eb861cba16f097b",
+    "extensionVersion": "0.4.0"
+  },
+  "install": {
+    "output": "Installing extensions...\nExtension 'ui-round-after.vsix' was successfully installed.",
+    "dirs": [
+      "odango-chan.skill-studio-0.4.0"
+    ]
+  },
+  "restart": {
+    "command": "Developer: Restart Extension Host",
+    "restartMark": "2026-12-08T07:17:18.832Z",
+    "commandError": null,
+    "beforeExtensionHostPid": 24168,
+    "restarted": true,
+    "afterExtensionHostPid": 37416
+  },
+  "adopted": {
+    "beforeInstanceIds": [
+      "3bafb08661d18186af2bcd97"
+    ],
+    "instanceId": "48d2b51aeed7b2878d02d2cf",
+    "sameInstanceId": false,
+    "pid": 35848,
+    "state": "running",
+    "dshHome": "c:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-productization\\profiles\\p1\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\48d2b51aeed7b2878d02d2cf\\home",
+    "startedAt": "2026-12-08T07:17:29.614Z",
+    "restoredEvent": null,
+    "restoreFailures": [
+      {
+        "at": "2026-12-08T07:17:23.419Z",
+        "reason": "process-gone",
+        "instanceId": "3bafb08661d18186af2bcd97"
+      }
+    ],
+    "connectOk": {
+      "instanceId": "48d2b51aeed7b2878d02d2cf",
+      "ownsHost": true,
+      "upstream": "127.0.0.1:56839",
+      "adapterPort": 56842
+    },
+    "spawnsBeforeRestart": 1,
+    "spawnsAfterRestart": 1,
+    "reaperSpawned": null,
+    "reaperKills": []
+  },
+  "companion": {
+    "deployedVersion": "0.4.0",
+    "extensionVersion": "0.4.0"
+  },
+  "themeBridge": {
+    "hasBridge": true,
+    "strategy": "official-override-tokens",
+    "applied": 45,
+    "dropped": 0,
+    "ok": true,
+    "revision": 6
+  },
+  "session": {
+    "before": {
+      "dsh.sidebar-right.v1.session-791c0609-297a-4b01-93cc-4dbb4876deea": "{\"bySession\":{\"session-791c0609-297a-4b01-93cc-4dbb4876deea\":{\"layout\":{\"nodes\":{\"pane1\":{\"kind\":\"pane\",\"id\":\"pane1\",\"host\":\"dock\",\"tabs\":[]}},\"tabs\":{},\"rootId\":\"pane1\",\"floats\":[],\"activePaneId\":\"pane1\",\"expanded\":false,\"mode\":\"push\"},\"minted\":1}}}",
+      "dsh.sessions.current": "{\"sessionId\":\"session-791c0609-297a-4b01-93cc-4dbb4876deea\"}",
+      "dsh.conversation.session-791c0609-297a-4b01-93cc-4dbb4876deea": "{\"draft\":{\"text\":\"\",\"references\":[]},\"view\":null,\"viewRequest\":null}"
+    },
+    "after": {
+      "dsh.sessions.current": "{\"sessionId\":\"session-a599b7e9-e818-4a81-a54f-bba05e2088bb\"}",
+      "dsh.conversation.session-a599b7e9-e818-4a81-a54f-bba05e2088bb": "{\"draft\":{\"text\":\"\",\"references\":[]},\"view\":null,\"viewRequest\":null}",
+      "dsh.sidebar-right.v1.session-a599b7e9-e818-4a81-a54f-bba05e2088bb": "{\"bySession\":{\"session-a599b7e9-e818-4a81-a54f-bba05e2088bb\":{\"layout\":{\"nodes\":{\"pane1\":{\"kind\":\"pane\",\"id\":\"pane1\",\"host\":\"dock\",\"tabs\":[]}},\"tabs\":{},\"rootId\":\"pane1\",\"floats\":[],\"activePaneId\":\"pane1\",\"expanded\":false,\"mode\":\"push\"},\"minted\":1}}}"
+    },
+    "preserved": false
+  },
+  "unknownThemeStateCount": 0,
+  "logFile": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-productization\\profiles\\p1\\user-data\\logs\\20261208T151254\\window1\\exthost\\output_logging_20261208T151722\\1-SKILL Studio.log",
+  "postRestartEvents": [
+    "extension.activation.started",
+    "provider.registered",
+    "dshChat.provider.registered",
+    "extension.activation.completed",
+    "dshChat.view.assigned",
+    "dshChat.connect.started",
+    "dshChat.shell.ready",
+    "dshChat.instance.restore.failed",
+    "instance.stop.cleanup",
+    "dshChat.instance.reap",
+    "dshChat.connect.start-managed",
+    "dshHost.spawn",
+    "dshHost.launched",
+    "dshChat.connect.ok",
+    "dshHost.stderr",
+    "themeSync.bridge.ready",
+    "dshChat.frame.loaded",
+    "themeSync.shell.applied",
+    "themeSync.shell.applied",
+    "themeSync.shell.applied",
+    "themeSync.bridge.state",
+    "themeSync.bridge.state",
+    "themeSync.bridge.state",
+    "themeSync.shell.applied",
+    "themeSync.bridge.state",
+    "themeSync.shell.applied",
+    "themeSync.bridge.state",
+    "themeSync.shell.applied",
+    "themeSync.bridge.state",
+    "adapter.upstream-error",
+    "dshChat.connect.started",
+    "dshChat.connect.reused"
+  ],
+  "attempts": [
+    {
+      "at": "2026-12-08T06:57:58.400Z",
+      "build": "a3fc876 artifact (superseded by b2af9e8)",
+      "action": "same VSIX installed with --force, then \"Developer: Reload Window\"",
+      "observed": "restore failed with reason \"process-gone\" ([]); a new instance 73d134c3eed080c97f162944 was started and the previous DSH server kept running without a registry record",
+      "pass": false,
+      "note": "History only. This attempt ran on the earlier a3fc876 artifact with a full window reload; it motivated the reaper-grace fix and the corrected restart command used below."
+    },
+    {
+      "at": "2026-12-08T07:17:18.832Z",
+      "build": "b2af9e8 final artifact (sha256 d934f03d5cd236ba24ffbc634e77e0889b47eb4552a0b6ed9eb861cba16f097b)",
+      "action": "same VSIX installed with --force, then \"Developer: Restart Extension Host\"",
+      "restart": {
+        "restarted": true,
+        "beforePid": 24168,
+        "afterPid": 37416
+      },
+      "adoptedInstanceId": "48d2b51aeed7b2878d02d2cf",
+      "sameInstanceId": false,
+      "spawnsAfterRestart": 1,
+      "pass": false
+    }
+  ],
+  "assertions": [
+    {
+      "check": "the extension is still 0.4.0 after the file-level update and extension-host restart",
+      "expected": "0.4.0",
+      "actual": "{\"dirs\":[\"odango-chan.skill-studio-0.4.0\"],\"version\":\"0.4.0\",\"sha256\":\"d934f03d5cd236ba24ffbc634e77e0889b47eb4552a0b6ed9eb861cba16f097b\"}",
+      "pass": true
+    },
+    {
+      "check": "the extension host really restarted (new extension-host pid, real command)",
+      "expected": "a new Extension host pid after the restart mark",
+      "actual": "{\"commandError\":null,\"before\":24168,\"after\":37416,\"restarted\":true}",
+      "pass": true
+    },
+    {
+      "check": "the same managed instance is adopted after the restart (no duplicate record, no new instance started)",
+      "expected": "one record with the pre-restart instanceId, zero dshHost.spawn after the restart mark",
+      "actual": "{\"beforeInstanceIds\":[\"3bafb08661d18186af2bcd97\"],\"adopted\":\"48d2b51aeed7b2878d02d2cf\",\"sameInstance\":false,\"spawnsAfterRestart\":1,\"state\":\"running\",\"alive\":true,\"restoreFailures\":[{\"at\":\"2026-12-08T07:17:23.419Z\",\"reason\":\"process-gone\",\"instanceId\":\"3bafb08661d18186af2bcd97\"}]}",
+      "pass": false
+    },
+    {
+      "check": "the extension logged the adoption of the existing instance after the restart",
+      "expected": "dshChat.instance.restored for the same instanceId, after the restart mark",
+      "actual": "{\"restoredEvent\":null}",
+      "pass": false
+    },
+    {
+      "check": "the deployed theme companion still matches the extension version",
+      "expected": "0.4.0",
+      "actual": "{\"deployedVersion\":\"0.4.0\",\"extensionVersion\":\"0.4.0\"}",
+      "pass": true
+    },
+    {
+      "check": "the theme bridge is active again after the restart",
+      "expected": "hasBridge true, strategy official-override-tokens, applied >= 40",
+      "actual": "{\"hasBridge\":true,\"strategy\":\"official-override-tokens\",\"applied\":45,\"dropped\":0,\"ok\":true,\"revision\":6}",
+      "pass": true
+    },
+    {
+      "check": "the DSH session id is preserved across the restart",
+      "expected": "same localStorage session values before and after",
+      "actual": "{\"before\":{\"dsh.sidebar-right.v1.session-791c0609-297a-4b01-93cc-4dbb4876deea\":\"{\\\"bySession\\\":{\\\"session-791c0609-297a-4b01-93cc-4dbb4876deea\\\":{\\\"layout\\\":{\\\"nodes\\\":{\\\"pane1\\\":{\\\"kind\\\":\\\"pane\\\",\\\"id\\\":\\\"pane1\\\",\\\"host\\\":\\\"dock\\\",\\\"tabs\\\":[]}},\\\"tabs\\\":{},\\\"rootId\\\":\\\"pane1\\\",\\\"floats\\\":[],\\\"activePaneId\\\":\\\"pane1\\\",\\\"expanded\\\":false,\\\"mode\\\":\\\"push\\\"},\\\"minted\\\":1}}}\",\"dsh.sessions.current\":\"{\\\"sessionId\\\":\\\"session-791c0609-297a-4b01-93cc-4dbb4876deea\\\"}\",\"dsh.conversation.session-791c0609-297a-4b01-93cc-4dbb4876deea\":\"{\\\"draft\\\":{\\\"text\\\":\\\"\\\",\\\"references\\\":[]},\\\"view\\\":null,\\\"viewRequest\\\":null}\"},\"after\":{\"dsh.sessions.current\":\"{\\\"sessionId\\\":\\\"session-a599b7e9-e818-4a81-a54f-bba05e2088bb\\\"}\",\"dsh.conversation.session-a599b7e9-e818-4a81-a54f-bba05e2088bb\":\"{\\\"draft\\\":{\\\"text\\\":\\\"\\\",\\\"references\\\":[]},\\\"view\\\":null,\\\"viewRequest\\\":null}\",\"dsh.sidebar-right.v1.session-a599b7e9-e818-4a81-a54f-bba05e2088bb\":\"{\\\"bySession\\\":{\\\"session-a599b7e9-e818-4a81-a54f-bba05e2088bb\\\":{\\\"layout\\\":{\\\"nodes\\\":{\\\"pane1\\\":{\\\"kind\\\":\\\"pane\\\",\\\"id\\\":\\\"pane1\\\",\\\"host\\\":\\\"dock\\\",\\\"tabs\\\":[]}},\\\"tabs\\\":{},\\\"rootId\\\":\\\"pane1\\\",\\\"floats\\\":[],\\\"activePaneId\\\":\\\"pane1\\\",\\\"expanded\\\":false,\\\"mode\\\":\\\"push\\\"},\\\"minted\\\":1}}}\"}}",
+      "pass": false
+    },
+    {
+      "check": "the reaper grace did not kill the adopted instance (dispose spawned it, adoption cancelled it)",
+      "expected": "reaper-spawned logged, zero verified kills after the restart mark",
+      "actual": "{\"reaperSpawned\":null,\"reaperKills\":[]}",
+      "pass": false
+    },
+    {
+      "check": "the F1 fix holds after the restart: no unknown skill-studio/theme-state messages",
+      "expected": "0 dshChat.message.unknown with type skill-studio/theme-state",
+      "actual": "{\"count\":0}",
+      "pass": true
+    }
+  ],
+  "pass": false
+}

@@ -1,0 +1,24 @@
+{
+  "command": "narrow",
+  "startedAt": "2026-12-09T02:18:33.602Z",
+  "results": [
+    {
+      "check": "the DSH frame really reflows when the side bar is narrowed",
+      "expected": "frame innerWidth decreases at 600 / 400 / 300",
+      "actual": "[[600,600,598],[400,400,398],[300,300,298]]",
+      "pass": true
+    },
+    {
+      "check": "no horizontal overflow at 300 / 400 / 600 px",
+      "expected": "overflowX false everywhere",
+      "actual": "[[600,false],[400,false],[300,false]]",
+      "pass": true
+    },
+    {
+      "check": "the composer or its compact message control stays usable at every narrow width",
+      "expected": "a positive composer or message control",
+      "actual": "[{\"kind\":\"composer\",\"w\":556,\"h\":36},{\"kind\":\"composer\",\"w\":356,\"h\":36},{\"kind\":\"composer\",\"w\":256,\"h\":36}]",
+      "pass": true
+    }
+  ]
+}

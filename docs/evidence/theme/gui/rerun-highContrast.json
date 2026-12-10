@@ -1,0 +1,12 @@
+{
+  "command": "highContrast",
+  "startedAt": "2026-12-09T02:18:14.491Z",
+  "results": [
+    {
+      "check": "High Contrast follows: pure black canvas, white text, the contrast border",
+      "expected": "#000000 canvas, #ffffff text",
+      "actual": "{\"dark\":true,\"tokens\":{\"bgBase\":\"#000000\",\"labelPrimary\":\"#ffffff\",\"borderL1\":\"#6fc3df\",\"sidebarFill\":\"#000000\",\"brandPrimary\":\"#000000\",\"menu\":\"#000000\",\"bubble\":\"#0c141f\",\"codeBlock\":\"#000000\"},\"bodyBg\":\"rgb(0, 0, 0)\"}",
+      "pass": true
+    }
+  ]
+}

@@ -172,43 +172,6 @@
         "when": "!terminalFocus"
       }
     ],
-    "menus": {
-      "commandPalette": [
-        {
-          "command": "skillStudio.restoreDshChat",
-          "when": "true"
-        },
-        {
-          "command": "skillStudio.openDshChat",
-          "when": "true"
-        },
-        {
-          "command": "skillStudio.restartDsh",
-          "when": "true"
-        },
-        {
-          "command": "skillStudio.stopDsh",
-          "when": "true"
-        }
-      ],
-      "view/title": [
-        {
-          "command": "skillStudio.reconnectDshChat",
-          "when": "view == skillStudio.dshChat",
-          "group": "navigation@1"
-        },
-        {
-          "command": "skillStudio.openDshChatInBrowser",
-          "when": "view == skillStudio.dshChat",
-          "group": "navigation@2"
-        },
-        {
-          "command": "skillStudio.dshChatDiagnostics",
-          "when": "view == skillStudio.dshChat",
-          "group": "navigation@3"
-        }
-      ]
-    },
     "viewsContainers": {
       "activitybar": [
         {
@@ -251,12 +214,13 @@
           "default": 0,
           "minimum": 0,
           "maximum": 65535,
-          "markdownDescription": "Preferred loopback port for the local DSH connection bridge. `0` picks a free port. A taken port silently falls back to a free one."
+          "markdownDescription": "Preferred loopback port for the local DSH connection bridge. `0` uses the instance's remembered port (or a free port for a new instance) so the DSH origin and its current session survive an extension-host restart. A port still held by the previous host is retried for a short grace period before falling back to a free port."
         },
         "skillStudio.dshChat.autoStartCommand": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Optional absolute path of the DSH launcher. Leave empty to use the DSH Desktop launcher, then `dsh` on PATH. The extension starts one isolated DSH instance per VS Code window and never reuses a DSH you started yourself."
+          "scope": "machine",
+          "markdownDescription": "Optional absolute path of the DSH launcher. Leave empty to use the DSH Desktop launcher, then `dsh` on PATH. Machine scope: a workspace's `.vscode/settings.json` cannot set it (and it is never started in Restricted Mode). The extension starts one isolated DSH instance per VS Code window and never reuses a DSH you started yourself."
         },
         "skillStudio.dshChat.autoStartTimeoutMs": {
           "type": "number",
@@ -308,7 +272,7 @@
     "build:node": "node scripts/build.mjs node",
     "build:web": "node scripts/build.mjs web",
     "build:test": "node scripts/build-tests.mjs",
-    "check": "node scripts/check-manifest.mjs",
+    "check": "node scripts/build-theme.mjs --check && node scripts/check-manifest.mjs",
     "test:unit": "node test/unit/all.cjs",
     "test:web": "npm run build && npm run check && npm run build:test && vscode-test-web --browserType=chromium --extensionDevelopmentPath=. --extensionTestsPath=./dist/web/test/suite/index.js --headless",
     "test:desktop": "npm run build && npm run check && node scripts/run-desktop-tests.mjs",
@@ -316,7 +280,10 @@
     "package:vsix": "vsce package",
     "serve:sideload": "node scripts/serve-sideload.mjs",
     "test:unit:transport": "node test/unit/run.cjs",
-    "test:unit:appearance": "node test/unit/appearance.cjs"
+    "test:unit:appearance": "node test/unit/appearance.cjs",
+    "test:windows": "node test/windows/instance-lifecycle.cjs",
+    "build:theme": "node scripts/build-theme.mjs",
+    "check:theme": "node scripts/build-theme.mjs --check"
   },
   "devDependencies": {
     "@vscode/test-electron": "2.5.2",

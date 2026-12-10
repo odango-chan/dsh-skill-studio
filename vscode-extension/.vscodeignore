@@ -6,6 +6,7 @@ dist/web/test/**
 dist/node/test/**
 test/**
 scripts/**
+dsh-companion/client.template.js
 docs/**
 extension.js
 web.js

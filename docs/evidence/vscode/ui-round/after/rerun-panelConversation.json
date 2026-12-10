@@ -1,0 +1,24 @@
+{
+  "command": "panelConversation",
+  "startedAt": "2026-12-08T06:50:45.952Z",
+  "results": [
+    {
+      "check": "in an established conversation the composer stays anchored at the bottom of the DSH frame at 300/400/600 px",
+      "expected": "composer control in the lower half, its bottom inside the bottom chrome band (<=100 px above the frame bottom, which includes the model-selector row) and the same offset at every width",
+      "actual": "[{\"requested\":600,\"auxBarWidth\":600,\"frame\":{\"innerWidth\":598,\"innerHeight\":798},\"composer\":{\"kind\":\"composer\",\"w\":556,\"h\":36,\"top\":679,\"bottom\":715}},{\"requested\":400,\"auxBarWidth\":400,\"frame\":{\"innerWidth\":398,\"innerHeight\":798},\"composer\":{\"kind\":\"composer\",\"w\":356,\"h\":36,\"top\":679,\"bottom\":715}},{\"requested\":300,\"auxBarWidth\":300,\"frame\":{\"innerWidth\":298,\"innerHeight\":798},\"composer\":{\"kind\":\"composer\",\"w\":256,\"h\":36,\"top\":679,\"bottom\":715}}]",
+      "pass": true
+    },
+    {
+      "check": "the conversation state has no horizontal overflow at 300/400/600 px",
+      "expected": "overflowX false everywhere",
+      "actual": "[[600,false],[400,false],[300,false]]",
+      "pass": true
+    },
+    {
+      "check": "the connected conversation shows one hidden overlay and no header/status box at every width",
+      "expected": "headers 0, no persistent status, one overlay hidden, body padding/margin 0 for all three widths",
+      "actual": "[{\"headers\":0,\"persistentStatus\":0,\"overlayCount\":1,\"overlayVisible\":false,\"bodyPadding\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"bodyMargin\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"frameRect\":{\"left\":0,\"top\":0,\"width\":598,\"height\":798},\"docClient\":{\"width\":598,\"height\":798}},{\"headers\":0,\"persistentStatus\":0,\"overlayCount\":1,\"overlayVisible\":false,\"bodyPadding\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"bodyMargin\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"frameRect\":{\"left\":0,\"top\":0,\"width\":398,\"height\":798},\"docClient\":{\"width\":398,\"height\":798}},{\"headers\":0,\"persistentStatus\":0,\"overlayCount\":1,\"overlayVisible\":false,\"bodyPadding\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"bodyMargin\":[\"0px\",\"0px\",\"0px\",\"0px\"],\"frameRect\":{\"left\":0,\"top\":0,\"width\":298,\"height\":798},\"docClient\":{\"width\":298,\"height\":798}}]",
+      "pass": true
+    }
+  ]
+}

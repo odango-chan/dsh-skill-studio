@@ -1,7 +1,8 @@
 "use strict";
 
 /**
- * Instance identity, ownership verification and the persisted instance registry.
+ * Instance identity, ownership verification, verified stops and the persisted
+ * instance registry.
  *
  * Product rule this module exists to enforce: **this extension only ever reuses a
  * DSH process it started for this VS Code window.** A DSH the user started (the
@@ -23,6 +24,27 @@
  *    redeems at that authority. This is the strongest proof: the token is
  *    printed once by the child this process started and is bound to that exact
  *    authority.
+ *
+ * ## Stopping is always identity-verified
+ *
+ * The registry lives on disk and survives an extension-host reload, so a PID in a
+ * record may be hours old by the time a later activation reads it. Reusing the
+ * PID alone would let the extension force-kill an unrelated process (including a
+ * DSH the user started). Every stop therefore goes through `stopVerified`:
+ *
+ *  - re-probe PID, creation time and executable path first;
+ *  - only a **verified** identity may be killed (`taskkill /T /F`);
+ *  - a **gone** process just loses its now-meaningless record/secret;
+ *  - a **mismatch** (recycled PID) or an **unknown** probe is never killed; the
+ *    record is marked stale and left for inspection.
+ *
+ * ## Windows and cross-window ownership
+ *
+ * A record also carries the id of the VS Code window that wrote it (`windowId`)
+ * and that window's extension-host process id (`windowProcessId`). The janitor and
+ * adoption only ever touch a record this window owns, or a foreign record whose
+ * owning window process is **provably dead**; a live other window's instance is
+ * never killed or stolen. Any uncertainty about liveness means "do nothing".
  *
  * The registry is one small JSON file per instance under the extension's global
  * storage, so an extension-host reload can find and re-verify what the previous
@@ -48,6 +70,45 @@ const INSTANCE_ENV = "DSH_SKILL_STUDIO_INSTANCE";
 const STALE_HEARTBEAT_MS = 90_000;
 /** How often a live owner refreshes its heartbeat. */
 const HEARTBEAT_INTERVAL_MS = 15_000;
+/**
+ * Grace period (seconds) before the detached reaper may stop a dormant instance.
+ *
+ * Must be comfortably longer than a real VS Code extension-host reload: the reload
+ * has to start the new extension host, restore the Chat view and adopt the record
+ * (which rewrites its state/heartbeat and cancels the reaper). 20 s was shorter
+ * than a slow reload under load, so the reaper killed the instance before adoption
+ * and the DSH session was lost. The cost of the larger window is that a real window
+ * close is cleaned up after up to ~2 minutes instead of 20 s; adoption inside the
+ * window still cancels the reaper immediately.
+ */
+const REAPER_GRACE_SECONDS = 120;
+/** DSH series this build was verified against; theme sync fails closed elsewhere. */
+const SUPPORTED_DSH_SERIES = "0.2.2";
+
+/** Identity states a stop/adoption decision is based on. */
+const PROCESS_IDENTITY = Object.freeze({
+  VERIFIED: "verified",
+  GONE: "gone",
+  MISMATCH: "mismatch",
+  UNKNOWN: "unknown",
+});
+
+/** Actions `stopVerified` may take. `kill` is only ever returned for VERIFIED. */
+const STOP_ACTION = Object.freeze({
+  KILL: "kill",
+  CLEANUP: "cleanup",
+  LEAVE: "leave",
+});
+
+/**
+ * Sentinel returned by process probes when the probe itself failed.
+ *
+ * It is deliberately NOT `null`: `null` means "the process does not exist"
+ * (`MISSING`), which legitimately decides cleanup/stop, while a failed probe must
+ * be treated as UNKNOWN so a transient PowerShell error, timeout or unparseable
+ * answer can never delete the record of a live instance or authorise a kill.
+ */
+const PROBE_FAILED = Object.freeze({ probeFailed: true });
 
 /** Token used by the extension-diagnostics code to name a launch token secret. */
 function launchSecretKey(instanceId) {
@@ -79,18 +140,31 @@ function workspaceKey(folders) {
  * PowerShell CIM API because `wmic` is removed from current Windows 11 builds and
  * `tasklist` does not expose a creation time.
  *
+ * Three outcomes are distinct: a process object (identity facts), `null` (the PID
+ * does not exist — `MISSING`), and `PROBE_FAILED` (the probe itself failed:
+ * exec error, timeout or unparseable output). Only `null` may lead to cleanup;
+ * `PROBE_FAILED` must map to UNKNOWN.
+ *
+ * `includeCommandLine` adds the command line to the answer. It is opt-in because
+ * the command line is diagnostic/ownership evidence, not part of the minimal
+ * PID identity, and because older unit fakes answer with the three-field form.
+ *
  * @param {number} pid
- * @param {{ execFile?: Function, timeoutMs?: number }} [options]
- * @returns {Promise<{ pid: number, creationTime: string, executablePath: string } | null>}
+ * @param {{ execFile?: Function, timeoutMs?: number, platform?: NodeJS.Platform, includeCommandLine?: boolean }} [options]
+ * @returns {Promise<{ pid: number, creationTime: string, executablePath: string, commandLine?: string } | null | { probeFailed: true }>}
  */
 async function probeWindowsProcess(pid, options = {}) {
   if (!Number.isInteger(pid) || pid <= 0) return null;
   if (options.platform && options.platform !== "win32") return null;
   const execFile = options.execFile ?? require("node:child_process").execFile;
+  const includeCommandLine = options.includeCommandLine === true;
+  const fields = includeCommandLine
+    ? `$p.CreationDate.ToUniversalTime().ToString('o')+'||'+$p.ExecutablePath+'||'+$p.CommandLine`
+    : `$p.CreationDate.ToUniversalTime().ToString('o')+'|'+$p.ExecutablePath`;
   const script =
     `$ErrorActionPreference='Stop'; ` +
     `$p=Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}'; ` +
-    `if($p){ Write-Output ($p.CreationDate.ToUniversalTime().ToString('o')+'|'+$p.ExecutablePath) } else { Write-Output 'MISSING' }`;
+    `if($p){ Write-Output (${fields}) } else { Write-Output 'MISSING' }`;
   const output = await new Promise((resolve) => {
     execFile(
       "powershell.exe",
@@ -99,22 +173,215 @@ async function probeWindowsProcess(pid, options = {}) {
       (error, stdout) => resolve({ error, stdout: String(stdout ?? "") }),
     );
   });
+  // An exec error / timeout means the process state is unknown, not gone.
+  if (output.error) return PROBE_FAILED;
   const text = output.stdout.trim();
-  if (text === "" || text === "MISSING") return null;
+  if (text === "MISSING") return null;
+  if (includeCommandLine) {
+    const parts = text.split("||");
+    if (parts.length < 2) return PROBE_FAILED;
+    return {
+      pid,
+      creationTime: parts[0],
+      executablePath: parts[1],
+      commandLine: parts.slice(2).join("||"),
+    };
+  }
   const separator = text.lastIndexOf("|");
-  if (separator < 0) return null;
+  if (separator < 0) return PROBE_FAILED;
   return { pid, creationTime: text.slice(0, separator), executablePath: text.slice(separator + 1) };
 }
 
-/** Whether a process with this PID is still alive, by creation time. */
-async function processMatches(record, options = {}) {
-  if (!record || typeof record.pid !== "number") return null;
-  const probe = options.probeProcess ?? probeWindowsProcess;
-  const current = await probe(record.pid, options);
-  if (!current) return null;
-  if (record.processCreationTime && current.creationTime !== record.processCreationTime) return null;
-  if (record.executablePath && current.executablePath && !samePath(record.executablePath, current.executablePath)) return null;
-  return current;
+/** Normalise a filesystem path for command-line containment checks. */
+function normalizePathText(value) {
+  return String(value ?? "").replaceAll("/", "\\").replaceAll("\\\\", "\\").toLowerCase();
+}
+
+/** Whether a command line embeds one exact filesystem directory (our instance home). */
+function commandLineMentionsPath(commandLine, directory) {
+  const text = normalizePathText(commandLine);
+  const wanted = normalizePathText(directory);
+  return wanted !== "" && text.includes(wanted);
+}
+
+/**
+ * Find the process that owns a loopback listening port.
+ *
+ * This is what makes the **service** identity recoverable. The extension starts
+ * `dsh.cmd` through `cmd.exe` on Windows, so the `ChildProcess` handle is the
+ * `cmd.exe` wrapper, not the Electron/Node process that actually runs DSH. The
+ * wrapper can disappear (extension-host teardown, `cmd.exe` deciding the batch is
+ * done) while the server keeps serving, and a record carrying the wrapper PID then
+ * looks "gone" even though the session and port are alive. The listening socket
+ * owner is the server itself, and its command line embeds the unique instance
+ * directory (the `--patch` paths), so it is both the real service PID and a
+ * per-instance ownership fact.
+ *
+ * Outcomes: a process object; `null` (nothing listens on that port — definitely
+ * no service); `PROBE_FAILED` (the probe itself failed → unknown).
+ *
+ * @param {number} port
+ * @param {{ execFile?: Function, timeoutMs?: number, platform?: NodeJS.Platform }} [options]
+ * @returns {Promise<{ pid: number, creationTime: string, executablePath: string, commandLine: string } | null | { probeFailed: true }>}
+ */
+async function probeWindowsListener(port, options = {}) {
+  if (!Number.isInteger(port) || port <= 0) return null;
+  if ((options.platform ?? process.platform) !== "win32") return null;
+  const execFile = options.execFile ?? require("node:child_process").execFile;
+  const script =
+    `$ErrorActionPreference='Stop'; ` +
+    // Port-only: DSH is launched with `--host 127.0.0.1`, but a forced/legacy
+    // wildcard bind must still be found instead of silently looking "gone".
+    `$c=Get-NetTCPConnection -State Listen -LocalPort ${port} -ErrorAction SilentlyContinue | Select-Object -First 1; ` +
+    `if($c){ ` +
+    `  $p=Get-CimInstance Win32_Process -Filter ('ProcessId='+$c.OwningProcess); ` +
+    `  if($p){ Write-Output ([string]$p.ProcessId+'||'+$p.CreationDate.ToUniversalTime().ToString('o')+'||'+$p.ExecutablePath+'||'+$p.CommandLine) } ` +
+    `  else { Write-Output 'MISSING' } ` +
+    `} else { Write-Output 'MISSING' }`;
+  const output = await new Promise((resolve) => {
+    execFile(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", script],
+      { windowsHide: true, timeout: options.timeoutMs ?? 8000, maxBuffer: 256 * 1024 },
+      (error, stdout) => resolve({ error, stdout: String(stdout ?? "") }),
+    );
+  });
+  if (output.error) return PROBE_FAILED;
+  const text = output.stdout.trim();
+  if (text === "MISSING") return null;
+  const parts = text.split("||");
+  const pid = Number.parseInt(parts[0], 10);
+  if (!Number.isInteger(pid) || pid <= 0 || parts.length < 3) return PROBE_FAILED;
+  return {
+    pid,
+    creationTime: parts[1],
+    executablePath: parts[2],
+    commandLine: parts.slice(3).join("||"),
+  };
+}
+
+/**
+ * Classify what currently serves a recorded loopback authority.
+ *
+ * - `match`: a listener exists and its command line embeds our instance directory;
+ * - `foreign`: something else owns the port (never kill or adopt it);
+ * - `none`: nothing is listening (the service is definitely gone);
+ * - `unknown`: the probe failed, so no decision may be made.
+ *
+ * @param {{ port: number, instanceDirectory?: string | null }} record
+ * @param {{ probeListener?: Function, platform?: NodeJS.Platform }} [options]
+ * @returns {Promise<{ status: "match" | "foreign" | "none" | "unknown", process?: object }>}
+ */
+async function inspectAuthority(record, options = {}) {
+  const probeListener = options.probeListener ?? probeWindowsListener;
+  if (!record || !Number.isInteger(record.port) || record.port <= 0) return { status: "none" };
+  let listener;
+  try {
+    listener = await probeListener(record.port, options);
+  } catch {
+    return { status: "unknown" };
+  }
+  if (listener && listener.probeFailed === true) return { status: "unknown" };
+  if (!listener) return { status: "none" };
+  // A record without the per-instance directory cannot prove that this listener is
+  // ours. Treat it as unknown, never as a match: this result authorizes kills.
+  if (!record.instanceDirectory) return { status: "unknown", process: listener, reason: "no-instance-directory" };
+  if (!commandLineMentionsPath(listener.commandLine, record.instanceDirectory)) {
+    return { status: "foreign", process: listener };
+  }
+  return { status: "match", process: listener };
+}
+
+/** The service identity stored in a record, or null for a legacy wrapper-only record. */
+function recordedService(record) {
+  const service = record && record.service;
+  if (!service || !Number.isInteger(service.pid) || service.pid <= 0) return null;
+  return service;
+}
+
+/**
+ * Build the v2 record identity for the real service process.
+ *
+ * @param {object} listener answer from `probeWindowsListener`
+ * @param {{ port: number, authority: string, instanceDirectory: string }} extra
+ * @returns {object}
+ */
+function serviceRecordFields(listener, extra) {
+  const service = {
+    pid: listener.pid,
+    creationTime: listener.creationTime ?? null,
+    executablePath: listener.executablePath ?? null,
+    commandLine: listener.commandLine ?? null,
+    port: extra.port,
+    authority: extra.authority,
+  };
+  return {
+    schema: 2,
+    pid: service.pid,
+    processCreationTime: service.creationTime,
+    executablePath: service.executablePath,
+    serviceCommandLine: service.commandLine,
+    instanceDirectory: extra.instanceDirectory,
+    port: extra.port,
+    authority: extra.authority,
+    service,
+  };
+}
+
+/**
+ * Whether a process with this PID is alive, as a tri-state answer.
+ *
+ * `true` proves a process owns the PID; `false` proves none does (so the owning
+ * window is gone); `null` means the answer is unavailable and a caller must treat
+ * liveness as unknown. A recycled PID can only produce a false `true` here (it
+ * looks alive), which can delay cleanup but can never authorize a kill.
+ *
+ * @param {number} pid
+ * @param {{ execFile?: Function, platform?: NodeJS.Platform, timeoutMs?: number }} [options]
+ * @returns {Promise<boolean | null>}
+ */
+async function probeProcessAlive(pid, options = {}) {
+  if (!Number.isInteger(pid) || pid <= 0) return null;
+  if ((options.platform ?? process.platform) !== "win32") return null;
+  const execFile = options.execFile ?? require("node:child_process").execFile;
+  const script =
+    `$ErrorActionPreference='Stop'; ` +
+    `$p=Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}'; ` +
+    `if($p){ Write-Output 'ALIVE' } else { Write-Output 'MISSING' }`;
+  const output = await new Promise((resolve) => {
+    execFile(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", script],
+      { windowsHide: true, timeout: options.timeoutMs ?? 8000, maxBuffer: 64 * 1024 },
+      (error, stdout) => resolve({ error, stdout: String(stdout ?? "") }),
+    );
+  });
+  if (output.error) return null;
+  const text = output.stdout.trim();
+  if (text === "ALIVE") return true;
+  if (text === "MISSING") return false;
+  return null;
+}
+
+/**
+ * Kill one process tree. This is the **only** taskkill call site in the extension;
+ * policy (whether a kill is allowed at all) lives in `stopVerified`/`decideStop`.
+ *
+ * @param {number} pid
+ * @param {{ execFile?: Function, timeoutMs?: number }} [options]
+ * @returns {Promise<boolean>} whether taskkill was invoked
+ */
+async function killProcessTree(pid, options = {}) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  const execFile = options.execFile ?? require("node:child_process").execFile;
+  return await new Promise((resolve) => {
+    execFile(
+      "taskkill",
+      ["/pid", String(pid), "/T", "/F"],
+      { windowsHide: true, timeout: options.timeoutMs ?? 10_000 },
+      (error) => resolve(!error),
+    );
+  });
 }
 
 function samePath(left, right) {
@@ -123,35 +390,484 @@ function samePath(left, right) {
 }
 
 /**
- * Verify that a registry record still describes a live DSH host this extension
- * started. Returns the authentication material to talk to it, or a reason.
+ * Re-probe one record's process and classify the identity.
+ *
+ * The record is only `verified` when the live process's creation time matches the
+ * recorded one (a recycled PID cannot pass) and the executable path agrees. A
+ * record without a recorded creation time can never be proven, so it is
+ * `unknown` — and therefore never authorised for a kill.
+ *
+ * @param {object} record
+ * @param {{ probeProcess?: Function, platform?: NodeJS.Platform, timeoutMs?: number }} [options]
+ * @returns {Promise<{ status: string, reason: string, process?: object }>}
+ */
+async function probeRecordIdentity(record, options = {}) {
+  if (!record || !Number.isInteger(record.pid) || record.pid <= 0) {
+    return { status: PROCESS_IDENTITY.UNKNOWN, reason: "no-recorded-pid" };
+  }
+  const probe = options.probeProcess ?? probeWindowsProcess;
+  let current;
+  try {
+    current = await probe(record.pid, options);
+  } catch (error) {
+    return {
+      status: PROCESS_IDENTITY.UNKNOWN,
+      reason: "probe-error",
+      error: String(error && error.message ? error.message : error),
+    };
+  }
+  // A failed probe is unknown, never "gone": cleanup/stop decisions must not act
+  // on it, or a transient PowerShell failure would drop a live instance's record.
+  if (current && current.probeFailed === true) {
+    return { status: PROCESS_IDENTITY.UNKNOWN, reason: "probe-error" };
+  }
+  if (!current) return { status: PROCESS_IDENTITY.GONE, reason: "process-gone" };
+  if (!record.processCreationTime) {
+    return { status: PROCESS_IDENTITY.UNKNOWN, reason: "no-recorded-creation-time", process: current };
+  }
+  if (current.creationTime !== record.processCreationTime) {
+    return { status: PROCESS_IDENTITY.MISMATCH, reason: "creation-time-mismatch", process: current };
+  }
+  if (record.executablePath && !current.executablePath) {
+    // The recorded executable is part of the identity; if the probe cannot read
+    // the live path the process cannot be proven, so it must not be killed.
+    return { status: PROCESS_IDENTITY.UNKNOWN, reason: "executable-unknown", process: current };
+  }
+  if (record.executablePath && current.executablePath && !samePath(record.executablePath, current.executablePath)) {
+    return { status: PROCESS_IDENTITY.MISMATCH, reason: "executable-mismatch", process: current };
+  }
+  return { status: PROCESS_IDENTITY.VERIFIED, reason: "verified", process: current };
+}
+
+/** Allow `stopVerified(record, probe)` as well as `stopVerified(record, options)`. */
+function normalizeStopOptions(options) {
+  return typeof options === "function" ? { probeProcess: options } : options ?? {};
+}
+
+/**
+ * Decide what may be done to a recorded process. Pure apart from the injected
+ * probe, so the whole security policy is unit-testable without an OS or `vscode`.
+ *
+ * @param {object} record
+ * @param {object | Function} [options] stop options, or just the process probe
+ * @returns {Promise<{ action: string, status: string, reason: string, process?: object }>}
+ */
+async function decideStop(record, options = {}) {
+  const resolved = normalizeStopOptions(options);
+  const identity = await probeRecordIdentity(record, resolved);
+  if (identity.status === PROCESS_IDENTITY.VERIFIED) {
+    return { action: STOP_ACTION.KILL, ...identity };
+  }
+  if (identity.status === PROCESS_IDENTITY.GONE) {
+    return { action: STOP_ACTION.CLEANUP, ...identity };
+  }
+  // A recycled PID or an unreadable probe must never authorise a kill.
+  return { action: STOP_ACTION.LEAVE, ...identity };
+}
+
+/** Poll until the verified process is gone (or its PID is provably recycled). */
+async function waitForProcessGone(record, options = {}) {
+  const probe = options.probeProcess ?? probeWindowsProcess;
+  const deadline = Date.now() + (options.goneTimeoutMs ?? 5000);
+  const intervalMs = options.gonePollMs ?? 150;
+  for (;;) {
+    let current = null;
+    let probeFailed = false;
+    try {
+      current = await probe(record.pid, options);
+    } catch {
+      probeFailed = true;
+    }
+    if (probeFailed) return false;
+    if (current && current.probeFailed === true) return false;
+    if (!current) return true;
+    if (record.processCreationTime && current.creationTime !== record.processCreationTime) return true;
+    if (Date.now() >= deadline) return false;
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+}
+
+/**
+ * Stop one recorded process under the verified identity policy.
+ *
+ * The record and its SecretStorage entry are only removed once the process is
+ * proven gone (either because it already was, or after a verified kill and a
+ * wait). A recycled PID is marked stale instead of killed; an unreadable probe
+ * leaves the record untouched, so no unrelated process can ever be force-killed.
+ *
+ * Callbacks are injected so this module stays `vscode`-free and testable:
+ *  - `removeRecord(record)` removes the registry record;
+ *  - `forgetSecret(instanceId)` deletes the launch-token secret;
+ *  - `markStale(record, decision)` marks an unverifiable record without touching
+ *    the process;
+ *  - `log(event, data)` records what happened.
  *
  * @param {object} record
  * @param {{
  *   probeProcess?: Function,
+ *   killTree?: (pid: number) => Promise<unknown>,
+ *   waitForGone?: (record: object, options: object) => Promise<boolean>,
+ *   removeRecord?: (record: object) => unknown,
+ *   forgetSecret?: (instanceId: string) => unknown,
+ *   markStale?: (record: object, decision: object) => unknown,
+ *   log?: (event: string, data?: object) => void,
+ *   platform?: NodeJS.Platform,
+ *   goneTimeoutMs?: number,
+ *   gonePollMs?: number,
+ * } | Function} [options] stop options, or just the process probe
+ * @returns {Promise<{
+ *   instanceId: string | null,
+ *   pid: number | null,
+ *   action: string,
+ *   status: string,
+ *   reason: string,
+ *   killed: boolean,
+ *   cleaned: boolean,
+ * }>}
+ */
+async function stopVerified(record, options = {}) {
+  const resolved = normalizeStopOptions(options);
+  const log = typeof resolved.log === "function" ? resolved.log : () => {};
+  const decision = await decideStop(record, resolved);
+  const result = {
+    instanceId: record && typeof record.instanceId === "string" ? record.instanceId : null,
+    pid: record && Number.isInteger(record.pid) ? record.pid : null,
+    action: decision.action,
+    status: decision.status,
+    reason: decision.reason,
+    killed: false,
+    cleaned: false,
+  };
+  const cleanup = async () => {
+    if (typeof resolved.removeRecord === "function") {
+      try {
+        await resolved.removeRecord(record);
+      } catch (error) {
+        log("instance.stop.record-remove-failed", { error: String(error && error.message ? error.message : error) });
+      }
+    }
+    if (typeof resolved.forgetSecret === "function" && result.instanceId) {
+      try {
+        await resolved.forgetSecret(result.instanceId);
+      } catch (error) {
+        log("instance.stop.secret-forget-failed", { error: String(error && error.message ? error.message : error) });
+      }
+    }
+    result.cleaned = true;
+  };
+
+  if (decision.action === STOP_ACTION.CLEANUP) {
+    log("instance.stop.cleanup", { instanceId: result.instanceId, reason: decision.reason });
+    await cleanup();
+    return result;
+  }
+
+  if (decision.action === STOP_ACTION.LEAVE) {
+    // Never kill on mismatch/unknown. A recycled PID is marked stale so it can
+    // never be mistaken for a live owned instance again; an unreadable probe is
+    // left exactly as it is, so a transient PowerShell failure can be retried on
+    // the next activation instead of permanently blacklisting a healthy instance.
+    if (decision.status === PROCESS_IDENTITY.MISMATCH && typeof resolved.markStale === "function") {
+      try {
+        await resolved.markStale(record, decision);
+      } catch (error) {
+        log("instance.stop.mark-stale-failed", { error: String(error && error.message ? error.message : error) });
+      }
+    }
+    log("instance.stop.refused", {
+      instanceId: result.instanceId,
+      reason: decision.reason,
+      status: decision.status,
+    });
+    return result;
+  }
+
+  // VERIFIED: the record still describes this exact process, so the kill is safe.
+  const killTree = typeof resolved.killTree === "function" ? resolved.killTree : killProcessTree;
+  const waitForGone = typeof resolved.waitForGone === "function" ? resolved.waitForGone : waitForProcessGone;
+  try {
+    const killResult = await killTree(result.pid);
+    if (killResult === false) {
+      log("instance.stop.kill-failed", { instanceId: result.instanceId, error: "taskkill failed" });
+      return result;
+    }
+    result.killed = true;
+  } catch (error) {
+    log("instance.stop.kill-failed", {
+      instanceId: result.instanceId,
+      error: String(error && error.message ? error.message : error),
+    });
+    return result;
+  }
+  const gone = await waitForGone(record, resolved);
+  if (!gone) {
+    // Keep the record: the process could not be proven gone, so the next attempt
+    // must re-verify it instead of assuming success.
+    log("instance.stop.still-running", { instanceId: result.instanceId });
+    return result;
+  }
+  await cleanup();
+  log("instance.stop.killed", { instanceId: result.instanceId, pid: result.pid });
+  return result;
+}
+
+/**
+ * Resolve the process a verified stop may act on, or refuse.
+ *
+ * - A verified recorded service PID is the target.
+ * - Otherwise the listening socket is inspected. A listener whose command line
+ *   embeds this instance's directory is the same service under a repaired PID and
+ *   becomes the target; a foreign listener or an unreadable probe blocks the stop.
+ * - When nothing listens, the original record is returned so `stopVerified` can
+ *   either kill a still-proven wrapper or clean up a provably gone process.
+ *
+ * This is intentionally separate from `stopVerified` (which never probes the
+ * socket) so the "may I touch this authority?" decision is testable and so a
+ * foreign process can never be killed just because a stale record names its port.
+ *
+ * @param {object} record
+ * @param {{ probeProcess?: Function, probeListener?: Function, platform?: NodeJS.Platform }} [options]
+ * @returns {Promise<{ record?: object, blocked?: string, cleanupOnly?: boolean }>}
+ */
+async function resolveStopTarget(record, options = {}) {
+  if (!record) return { blocked: "no-record" };
+  const service = recordedService(record);
+  let identity = null;
+  if (service) {
+    identity = await probeRecordIdentity(
+      {
+        ...record,
+        pid: service.pid,
+        processCreationTime: service.creationTime,
+        executablePath: service.executablePath,
+      },
+      options,
+    );
+    if (identity.status === PROCESS_IDENTITY.VERIFIED) return { record };
+  } else {
+    identity = await probeRecordIdentity(record, options);
+  }
+  const authority = await inspectAuthority(record, options);
+  if (authority.status === "match") {
+    return {
+      record: {
+        ...record,
+        ...serviceRecordFields(authority.process, {
+          port: record.port,
+          authority: record.authority,
+          instanceDirectory: record.instanceDirectory ?? null,
+        }),
+      },
+    };
+  }
+  if (authority.status === "foreign") {
+    // The recorded process is provably gone; the old port now belongs to an
+    // unrelated process. The record/token are meaningless and may be forgotten,
+    // but the foreign process itself must never be touched.
+    if (identity.status === PROCESS_IDENTITY.GONE || identity.status === PROCESS_IDENTITY.MISMATCH) {
+      return { record, cleanupOnly: true };
+    }
+    return { blocked: "authority-foreign" };
+  }
+  if (authority.status === "unknown") return { blocked: "listener-unknown" };
+  return { record };
+}
+
+/**
+ * Whether a registry record (and its launch-token secret) may be forgotten after a
+ * stop attempt.
+ *
+ * A record may only be dropped once the process it describes is proven gone:
+ *  - `liveChild: true` — this extension host owns the `ChildProcess` handle it just
+ *    stopped/exited, so the handle itself is the proof; or
+ *  - the `stopVerified` result reports `cleaned: true`, i.e. the process was
+ *    already gone or a verified kill was followed by a confirmed exit.
+ *
+ * A verified kill whose wait timed out (`action:"kill", killed:true,
+ * cleaned:false`) keeps the record: dropping it would leave a still-running
+ * process with no identity left to re-verify or stop later (an orphan). The same
+ * applies to a `leave`/unknown decision.
+ *
+ * @param {{ liveChild?: boolean, stop?: { cleaned?: boolean } | null }} [options]
+ * @returns {boolean}
+ */
+function recordSafeToForget(options = {}) {
+  if (options.liveChild === true) return true;
+  return Boolean(options.stop && options.stop.cleaned === true);
+}
+
+/**
+ * Verify that a registry record still describes a live DSH host this extension
+ * started. Returns the authentication material to talk to it, or a reason.
+ *
+ * ## Why the token is the primary service proof
+ *
+ * The launch token is printed once by the child this extension spawned, is stored
+ * only in VS Code's SecretStorage, and is bound to one authority. If it still
+ * redeems at the recorded authority, a service is alive there and it is ours. That
+ * remains true when the recorded **PID** does not: the OS may have recycled the
+ * PID, or the recorded process may have been the `cmd.exe` wrapper while the
+ * server is a different descendant. The process table is therefore used to pick a
+ * safe **kill target** and to repair the record, not to decide whether the instance
+ * itself still exists.
+ *
+ * ## Result states (what the caller may do)
+ *
+ * - `ok: true`, `state: "alive"` — adopt. `recordPatch` carries the service
+ *   identity to migrate a v1/wrapper-only record or to repair a recycled PID.
+ * - `state: "gone"` — the service is definitely not running; cleanup the record
+ *   and it is safe to start a new instance.
+ * - `state: "unverified"` — an unreadable probe, a recycled PID with no token
+ *   proof, a rejected/transport-failed launch token, or an authority owned by
+ *   something we cannot identify. The caller must **not** start a second instance
+ *   and must not kill the live-but-unauthenticated process: that is how a
+ *   duplicate or a lost session would be born. Only an explicit user Stop may
+ *   stop it.
+ *
+ * @param {object} record
+ * @param {{
+ *   probeProcess?: Function,
+ *   probeListener?: Function,
  *   redeem?: (authority: string) => Promise<{ cookie: string, port: number, authority: string } | null>,
  *   platform?: NodeJS.Platform,
+ *   allowReidentify?: boolean,
  * }} [options]
- * @returns {Promise<{ ok: boolean, reason: string, host?: { port: number, authority: string, cookie: string, source: string }, process?: object }>}
+ * @returns {Promise<{
+ *   ok: boolean,
+ *   state: "alive" | "gone" | "unverified",
+ *   reason: string,
+ *   host?: object,
+ *   process?: object,
+ *   recordPatch?: object,
+ * }>}
  */
 async function verifyInstance(record, options = {}) {
-  if (!record || record.owner !== OWNER_ID) return { ok: false, reason: "not-ours" };
-  const process_ = await processMatches(record, options);
-  if (!process_) return { ok: false, reason: "process-gone" };
-  if (!record.authority || !record.port) return { ok: false, reason: "no-authority" };
+  if (!record || record.owner !== OWNER_ID) {
+    return { ok: false, state: "unverified", reason: "not-ours" };
+  }
+  const service = recordedService(record);
+  const target = service
+    ? {
+        ...record,
+        pid: service.pid,
+        processCreationTime: service.creationTime,
+        executablePath: service.executablePath,
+      }
+    : record;
+
+  const identity = await probeRecordIdentity(target, options);
+  if (identity.status === PROCESS_IDENTITY.UNKNOWN) {
+    return { ok: false, state: "unverified", reason: "process-unknown", process: identity.process };
+  }
+  if (!record.authority || !record.port) {
+    return { ok: false, state: "unverified", reason: "no-authority" };
+  }
   const redeem = options.redeem;
-  if (typeof redeem !== "function") return { ok: false, reason: "no-redeemer" };
+  if (typeof redeem !== "function") {
+    return { ok: false, state: "unverified", reason: "no-redeemer" };
+  }
+
+  // A legacy record without a service identity has no listener contract. Keep the
+  // original fail-closed behaviour (a recycled wrapper PID is never adopted) unless
+  // the caller explicitly allows token-based re-identification for migration.
+  if (!service && identity.status === PROCESS_IDENTITY.MISMATCH && options.allowReidentify !== true) {
+    return { ok: false, state: "unverified", reason: "process-mismatch", process: identity.process };
+  }
+
+  const canInspectAuthority = typeof options.probeListener === "function" && (options.platform ?? process.platform) === "win32";
+  const authority = canInspectAuthority ? await inspectAuthority(record, options) : null;
+  const authorityDead = authority !== null && (authority.status === "none" || authority.status === "foreign");
+
   let host = null;
+  let redeemError = null;
   try {
     host = await redeem(record.authority);
   } catch (error) {
-    return { ok: false, reason: `redeem-failed: ${error && error.message ? error.message : String(error)}`, process: process_ };
+    redeemError = error;
   }
-  if (!host) return { ok: false, reason: "launch-token-rejected", process: process_ };
+  if (redeemError) {
+    // A transport failure on a provably gone process/listener is the ordinary
+    // "the service died" case: the caller may clean the record and start a new
+    // instance. If the listener is still ours (or its state is unknown), the
+    // failure says nothing and must stay fail-closed.
+    if ((identity.status === PROCESS_IDENTITY.GONE || identity.status === PROCESS_IDENTITY.MISMATCH) && authorityDead) {
+      return { ok: false, state: "gone", reason: "process-gone", process: identity.process };
+    }
+    return {
+      ok: false,
+      state: "unverified",
+      reason: `redeem-failed: ${redeemError && redeemError.message ? redeemError.message : String(redeemError)}`,
+      process: identity.process,
+    };
+  }
+  if (!host) {
+    // An explicit token rejection. It is not, by itself, evidence that the
+    // instance is dead: a transient HTTP/protocol problem is the caller's to
+    // distinguish, and even a real rejection means "cannot authenticate", not
+    // "kill the live session". Only a proven-gone process with no live listener
+    // may be cleaned up; everything else is fail-closed and left for the user's
+    // explicit Stop.
+    if ((identity.status === PROCESS_IDENTITY.GONE || identity.status === PROCESS_IDENTITY.MISMATCH) && authorityDead) {
+      return { ok: false, state: "gone", reason: "process-gone", process: identity.process };
+    }
+    return { ok: false, state: "unverified", reason: "launch-token-rejected", process: identity.process };
+  }
   if (Number(host.port) !== Number(record.port) || host.authority !== record.authority) {
-    return { ok: false, reason: "authority-mismatch", process: process_ };
+    return { ok: false, state: "unverified", reason: "authority-mismatch", process: identity.process };
   }
-  return { ok: true, reason: "verified", process: process_, host };
+
+  // The token proves the service at this authority. Resolve the process that
+  // actually owns the socket so the record can be repaired/upgraded and so a later
+  // stop has a verified target. Tests that do not inject a listener probe keep the
+  // historical behaviour; a non-Windows host has no `cmd.exe` wrapper to resolve.
+  if (!canInspectAuthority || !authority) {
+    return { ok: true, state: "alive", reason: "verified", process: identity.process, host };
+  }
+  if (authority.status === "unknown") {
+    return { ok: false, state: "unverified", reason: "listener-unknown", process: identity.process };
+  }
+  if (authority.status === "none") {
+    return { ok: false, state: "unverified", reason: "service-listener-missing", process: identity.process };
+  }
+  if (authority.status === "foreign") {
+    return { ok: false, state: "unverified", reason: "service-authority-foreign", process: identity.process };
+  }
+  const listener = authority.process;
+  const recordPatch = serviceRecordFields(listener, {
+    port: record.port,
+    authority: record.authority,
+    instanceDirectory: record.instanceDirectory ?? null,
+  });
+  const sameProcess = identity.status === PROCESS_IDENTITY.VERIFIED && listener.pid === target.pid;
+  return {
+    ok: true,
+    state: "alive",
+    reason: sameProcess ? "verified" : "service-reidentified",
+    process: listener,
+    host,
+    recordPatch,
+  };
+}
+
+/**
+ * Classify an instance record against the DSH series this build was verified
+ * against. Pure so the restore path can re-validate a persisted version.
+ *
+ * @param {string | null | undefined} version
+ * @param {{ supportedSeries?: string, source?: string }} [options]
+ * @returns {{ ok: boolean, reason: string, dshVersion: string | null, supportedSeries: string, source: string }}
+ */
+function dshCompatibility(version, options = {}) {
+  const dshVersion = typeof version === "string" && version.trim() !== "" ? version.trim() : null;
+  const supportedSeries = options.supportedSeries ?? SUPPORTED_DSH_SERIES;
+  const supported = typeof dshVersion === "string" && dshVersion.startsWith(supportedSeries);
+  return {
+    ok: supported,
+    reason: supported ? "supported" : dshVersion === null ? "dsh-version-unknown" : `unsupported-dsh:${dshVersion}`,
+    dshVersion,
+    supportedSeries,
+    source: options.source ?? "probe",
+  };
 }
 
 /**
@@ -255,66 +971,117 @@ class InstanceRegistry {
   }
 }
 
+/** A record whose owning window may still exist (or whose liveness is unknown). */
+function isRetiredState(record) {
+  return record.state === "stopped" || record.state === "stale";
+}
+
+/**
+ * Whether this window may adopt a registry record.
+ *
+ * Only two cases are allowed:
+ *  (a) a record this same window wrote (a Chat reopen, or the previous extension
+ *      host after a reload — `windowId` survives an extension-host reload);
+ *  (b) a foreign record whose owning window process is **provably dead** (a
+ *      crashed window), which would otherwise leak its orphaned instance.
+ *
+ * A live other window's instance is never adopted, and unknown liveness counts as
+ * live.
+ *
+ * @param {object} record
+ * @param {{ windowId?: string, windowAlive?: boolean | null }} [options]
+ * @returns {boolean}
+ */
+function canAdopt(record, options = {}) {
+  if (!record || record.owner !== OWNER_ID) return false;
+  if (typeof record.instanceId !== "string") return false;
+  if (isRetiredState(record)) return false;
+  if (options.windowId && record.windowId === options.windowId) return true;
+  if (options.windowAlive !== false) return false;
+  // A foreign record's dead extension-host PID is not enough during a reload: the
+  // old host is dead but the new one is about to adopt this record. Require the
+  // heartbeat to be stale too, so another window cannot steal a reloading window's
+  // live instance and rewrite its owner mid-reload.
+  const heartbeat = Date.parse(String(record.heartbeatAt ?? record.startedAt ?? ""));
+  const now = options.now ?? Date.now();
+  const staleMs = options.staleMs ?? STALE_HEARTBEAT_MS;
+  return !Number.isFinite(heartbeat) || now - heartbeat > staleMs;
+}
+
 /**
  * Pick the record this window should try to restore.
  *
- * Only records for the same workspace are considered, and a record owned by a
- * different live window (fresh heartbeat) is never stolen. The most recently
- * heartbeated record wins, which is the previous extension host of this same
- * window after a reload.
+ * Candidates are filtered by `canAdopt` (no foreign live window is ever stolen),
+ * then ranked: this window's own record first, then the most recently
+ * heartbeated one (the previous extension host of this same window after a
+ * reload). Ownership is still re-verified before the record is used.
  *
  * @param {object[]} records
- * @param {{ workspaceKey: string, now?: number, staleMs?: number }} options
+ * @param {{
+ *   workspaceKey: string,
+ *   windowId?: string,
+ *   windowAlive?: (record: object) => boolean | null,
+ *   now?: number,
+ *   staleMs?: number,
+ * }} options
  * @returns {object | null}
  */
-function chooseRestorable(records, options) {
-  const now = options.now ?? Date.now();
-  const staleMs = options.staleMs ?? STALE_HEARTBEAT_MS;
+function chooseRestorable(records, options = {}) {
+  const windowId = options.windowId;
+  const windowAliveFor = typeof options.windowAlive === "function" ? options.windowAlive : () => null;
   const candidates = (records ?? [])
     .filter((record) => record && record.owner === OWNER_ID)
     .filter((record) => record.workspaceKey === options.workspaceKey)
-    .filter((record) => record.state !== "stopped")
-    .filter((record) => typeof record.instanceId === "string");
+    .filter((record) => typeof record.instanceId === "string")
+    .filter((record) =>
+      canAdopt(record, {
+        windowId,
+        windowAlive: windowAliveFor(record),
+        now: options.now,
+        staleMs: options.staleMs,
+      }),
+    );
   if (candidates.length === 0) return null;
-  // A fresh heartbeat belonging to a *different* window means the instance is in
-  // use elsewhere; do not steal it.
-  const own = options.windowId
-    ? candidates.filter((record) => record.windowId === options.windowId)
-    : candidates;
-  const pool = own.length > 0 ? own : candidates;
-  const usable = pool.filter((record) => {
-    const heartbeat = Date.parse(String(record.heartbeatAt ?? record.startedAt ?? ""));
-    return Number.isFinite(heartbeat) ? now - heartbeat <= staleMs : true;
-  });
-  const ranked = usable.length > 0 ? usable : pool;
-  ranked.sort((left, right) => {
+  candidates.sort((left, right) => {
+    const ownLeft = windowId && left.windowId === windowId ? 1 : 0;
+    const ownRight = windowId && right.windowId === windowId ? 1 : 0;
+    if (ownLeft !== ownRight) return ownRight - ownLeft;
     const l = Date.parse(String(left.heartbeatAt ?? left.startedAt ?? "")) || 0;
     const r = Date.parse(String(right.heartbeatAt ?? right.startedAt ?? "")) || 0;
     return r - l;
   });
-  return ranked[0] ?? null;
+  return candidates[0] ?? null;
 }
 
 /**
- * Decide what to do with a record found at activation.
+ * Decide whether the stale-heartbeat janitor may act on one record.
+ *
+ * The janitor may only touch a record this window owns, or a foreign record whose
+ * owning window process is provably dead. A live other window's record — or one
+ * whose liveness cannot be established — is never touched. The returned action
+ * only authorises a **verified** stop; the process identity is re-probed inside
+ * `stopVerified`, so even a stale own record cannot be killed by PID alone.
  *
  * @param {object} record
- * @param {{ now?: number, staleMs?: number, windowId?: string }} [options]
- * @returns {"adopt" | "reap" | "ignore"}
+ * @param {{
+ *   windowId?: string,
+ *   windowAlive?: boolean | null,
+ *   now?: number,
+ *   staleMs?: number,
+ * }} [options]
+ * @returns {"stop" | "skip"}
  */
-function classifyRecord(record, options = {}) {
-  if (!record || record.owner !== OWNER_ID) return "ignore";
+function janitorDecision(record, options = {}) {
+  if (!record || record.owner !== OWNER_ID) return "skip";
+  if (typeof record.instanceId !== "string" || isRetiredState(record)) return "skip";
   const now = options.now ?? Date.now();
   const staleMs = options.staleMs ?? STALE_HEARTBEAT_MS;
   const heartbeat = Date.parse(String(record.heartbeatAt ?? record.startedAt ?? ""));
   const stale = !Number.isFinite(heartbeat) || now - heartbeat > staleMs;
-  if (!stale) {
-    // A live window still owns it. Only this same window may adopt it.
-    return record.windowId === options.windowId ? "adopt" : "ignore";
-  }
-  // The owning window stopped heartbeating: it closed (or crashed). Its process
-  // is ours, so a verified one may be reaped.
-  return "reap";
+  if (!stale) return "skip";
+  const own = typeof options.windowId === "string" && record.windowId === options.windowId;
+  if (!own && options.windowAlive !== false) return "skip";
+  return "stop";
 }
 
 module.exports = {
@@ -323,15 +1090,34 @@ module.exports = {
   OWNER_ENV,
   OWNER_ID,
   OWNER_VALUE,
+  PROBE_FAILED,
+  PROCESS_IDENTITY,
+  REAPER_GRACE_SECONDS,
   STALE_HEARTBEAT_MS,
+  STOP_ACTION,
+  SUPPORTED_DSH_SERIES,
   InstanceRegistry,
+  canAdopt,
   chooseRestorable,
-  classifyRecord,
   commandFingerprint,
+  commandLineMentionsPath,
   createInstanceId,
+  decideStop,
+  dshCompatibility,
+  inspectAuthority,
+  janitorDecision,
+  killProcessTree,
   launchSecretKey,
-  processMatches,
+  probeProcessAlive,
+  probeRecordIdentity,
+  probeWindowsListener,
   probeWindowsProcess,
+  recordSafeToForget,
+  recordedService,
+  resolveStopTarget,
+  serviceRecordFields,
+  stopVerified,
   verifyInstance,
+  waitForProcessGone,
   workspaceKey,
 };

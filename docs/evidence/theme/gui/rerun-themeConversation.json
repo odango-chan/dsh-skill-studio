@@ -1,0 +1,12 @@
+{
+  "command": "themeConversation",
+  "startedAt": "2026-12-08T10:28:05.524Z",
+  "results": [
+    {
+      "check": "a real conversation renders with the brand intact in SKILL Studio Light",
+      "expected": "BRAND_7 in the assistant message and brand #087E72",
+      "actual": "{\"completed\":true,\"assistant\":\"BRAND_7\"}",
+      "pass": true
+    }
+  ]
+}

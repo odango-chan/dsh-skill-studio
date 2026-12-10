@@ -1,0 +1,141 @@
+{
+  "check": "B. Fresh install",
+  "generatedAt": "2026-12-08T07:15:08.799Z",
+  "profile": {
+    "extensionsDir": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-productization\\profiles\\p1\\extensions",
+    "userDataDir": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-productization\\profiles\\p1\\user-data"
+  },
+  "install": {
+    "vsix": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-productization\\ui-round-after.vsix",
+    "output": "Installing extensions...\nExtension 'ui-round-after.vsix' was successfully installed.",
+    "listed": "odango-chan.skill-studio@0.4.0",
+    "extensionDir": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-productization\\profiles\\p1\\extensions\\odango-chan.skill-studio-0.4.0"
+  },
+  "extensionVersion": "0.4.0",
+  "connect": {
+    "reason": "command",
+    "instanceId": "3bafb08661d18186af2bcd97",
+    "pid": 17928,
+    "home": "c:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-productization\\profiles\\p1\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\3bafb08661d18186af2bcd97\\home",
+    "port": 50199,
+    "adapterPort": 50203,
+    "upstream": "127.0.0.1:50199",
+    "ownsHost": true,
+    "elapsedMs": 5932,
+    "companionVersion": "0.4.0",
+    "companionReason": "deployed",
+    "dshVersion": "0.2.2-rc.5",
+    "themeCompatibility": {
+      "ok": true,
+      "reason": "supported",
+      "dshVersion": "0.2.2-rc.5",
+      "supportedSeries": "0.2.2",
+      "source": "probe"
+    },
+    "launchedPid": 17928
+  },
+  "instanceRecord": {
+    "instanceId": "3bafb08661d18186af2bcd97",
+    "state": "running",
+    "pid": 17928,
+    "dshHome": "c:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-productization\\profiles\\p1\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\3bafb08661d18186af2bcd97\\home",
+    "port": 50199,
+    "authority": "127.0.0.1:50199",
+    "extensionVersion": "0.4.0",
+    "dshVersion": "0.2.2-rc.5",
+    "startedAt": "2026-12-08T07:13:09.515Z",
+    "heartbeatAt": "2026-12-08T07:14:54.585Z",
+    "workspaceKey": "185332478a297294be90b591",
+    "profile": "skillstudio"
+  },
+  "themeBridge": {
+    "hasBridge": true,
+    "strategy": "official-override-tokens",
+    "applied": 45,
+    "dropped": 0,
+    "ok": true,
+    "revision": 6,
+    "typography": {
+      "sizes": {
+        "text": 13,
+        "code": 14
+      },
+      "families": {
+        "text": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
+        "code": "\"Consolas\", \"Courier New\", monospace"
+      },
+      "weight": "normal",
+      "lineHeight": 0
+    }
+  },
+  "tokens": {
+    "bgBase": "#121314",
+    "labelPrimary": "#bfbfbf",
+    "borderL1": "#2a2b2c"
+  },
+  "session": {
+    "dsh.sidebar-right.v1.session-791c0609-297a-4b01-93cc-4dbb4876deea": "{\"bySession\":{\"session-791c0609-297a-4b01-93cc-4dbb4876deea\":{\"layout\":{\"nodes\":{\"pane1\":{\"kind\":\"pane\",\"id\":\"pane1\",\"host\":\"dock\",\"tabs\":[]}},\"tabs\":{},\"rootId\":\"pane1\",\"floats\":[],\"activePaneId\":\"pane1\",\"expanded\":false,\"mode\":\"push\"},\"minted\":1}}}",
+    "dsh.sessions.current": "{\"sessionId\":\"session-791c0609-297a-4b01-93cc-4dbb4876deea\"}",
+    "dsh.conversation.session-791c0609-297a-4b01-93cc-4dbb4876deea": "{\"draft\":{\"text\":\"\",\"references\":[]},\"view\":null,\"viewRequest\":null}"
+  },
+  "unknownMessages": [],
+  "unknownThemeStateCount": 0,
+  "logFile": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-productization\\profiles\\p1\\user-data\\logs\\20261208T151254\\window1\\exthost\\output_logging_20261208T151257\\1-SKILL Studio.log",
+  "assertions": [
+    {
+      "check": "fresh install puts exactly one SKILL Studio extension directory in the isolated profile",
+      "expected": "exactly one odango-chan.skill-studio-0.4.0 directory",
+      "actual": "{\"dirs\":[\"odango-chan.skill-studio-0.4.0\"],\"listed\":\"odango-chan.skill-studio@0.4.0\"}",
+      "pass": true
+    },
+    {
+      "check": "the installed extension version is 0.4.0",
+      "expected": "0.4.0",
+      "actual": "0.4.0",
+      "pass": true
+    },
+    {
+      "check": "the Chat connected to a managed DSH instance (dshChat.connect.ok)",
+      "expected": "ownsHost true + instanceId + upstream",
+      "actual": "{\"instanceId\":\"3bafb08661d18186af2bcd97\",\"ownsHost\":true,\"upstream\":\"127.0.0.1:50199\"}",
+      "pass": true
+    },
+    {
+      "check": "exactly one instance record exists and it is running with a live owned process",
+      "expected": "one registry record, state running, recorded pid alive",
+      "actual": "{\"records\":[{\"instanceId\":\"3bafb08661d18186af2bcd97\",\"state\":\"running\",\"pid\":17928}],\"alive\":true}",
+      "pass": true
+    },
+    {
+      "check": "the recorded instance identity is an isolated DSH_HOME inside this profile",
+      "expected": "C:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-productization\\profiles\\p1\\user-data\\User\\globalStorage\\...\\dsh-instances\\<id>\\home",
+      "actual": "c:\\Users\\z00587616\\Documents\\ConnectionAgent\\dsh-skill-studio\\.agents\\tmp\\ui-round-productization\\profiles\\p1\\user-data\\User\\globalStorage\\odango-chan.skill-studio\\dsh-instances\\3bafb08661d18186af2bcd97\\home",
+      "pass": true
+    },
+    {
+      "check": "the deployed theme companion version equals the extension version",
+      "expected": "0.4.0",
+      "actual": "{\"deployed\":\"0.4.0\",\"extension\":\"0.4.0\",\"logged\":\"0.4.0\"}",
+      "pass": true
+    },
+    {
+      "check": "the theme companion bridge is active with the official strategy and >= 40 applied tokens",
+      "expected": "strategy official-override-tokens, applied >= 40",
+      "actual": "{\"hasBridge\":true,\"strategy\":\"official-override-tokens\",\"applied\":45,\"dropped\":0,\"ok\":true,\"revision\":6,\"typography\":{\"sizes\":{\"text\":13,\"code\":14},\"families\":{\"text\":\"\\\"Segoe WPC\\\", \\\"Segoe UI\\\", sans-serif\",\"code\":\"\\\"Consolas\\\", \\\"Courier New\\\", monospace\"},\"weight\":\"normal\",\"lineHeight\":0}}",
+      "pass": true
+    },
+    {
+      "check": "the real DSH document is rendered inside the frame",
+      "expected": "non-zero frame width and a body",
+      "actual": "{\"innerWidth\":290,\"background\":\"rgb(18, 19, 20)\",\"transcriptTail\":\"nto the Unknown\\nPreview\\nDefault workspace\\nStandard mode\\nDescribe what you want to build, / commands, @ files or sessions\"}",
+      "pass": true
+    },
+    {
+      "check": "the F1 fix holds: no unknown skill-studio/theme-state messages in the final log",
+      "expected": "0 dshChat.message.unknown with type skill-studio/theme-state",
+      "actual": "{\"unknownThemeStateCount\":0,\"unknownMessages\":[]}",
+      "pass": true
+    }
+  ],
+  "pass": true
+}

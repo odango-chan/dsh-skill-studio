@@ -1,0 +1,159 @@
+{
+  "cause": "the empty 'New session' hero centers the composer; this step measures an established conversation, where DSH pins the composer to the bottom of the content area.",
+  "seededConversation": false,
+  "afterFix": [
+    {
+      "requested": 600,
+      "auxBarWidth": 600,
+      "frame": {
+        "innerWidth": 598,
+        "innerHeight": 798
+      },
+      "composer": {
+        "w": 556,
+        "h": 36,
+        "top": 679,
+        "bottom": 715
+      },
+      "composerControl": {
+        "kind": "composer",
+        "w": 556,
+        "h": 36,
+        "top": 679,
+        "bottom": 715
+      },
+      "overflowX": false,
+      "conversation": true,
+      "shell": {
+        "headers": 0,
+        "persistentStatus": 0,
+        "overlayCount": 1,
+        "overlayVisible": false,
+        "bodyPadding": [
+          "0px",
+          "0px",
+          "0px",
+          "0px"
+        ],
+        "bodyMargin": [
+          "0px",
+          "0px",
+          "0px",
+          "0px"
+        ],
+        "frameRect": {
+          "left": 0,
+          "top": 0,
+          "width": 598,
+          "height": 798
+        },
+        "docClient": {
+          "width": 598,
+          "height": 798
+        }
+      }
+    },
+    {
+      "requested": 400,
+      "auxBarWidth": 400,
+      "frame": {
+        "innerWidth": 398,
+        "innerHeight": 798
+      },
+      "composer": {
+        "w": 356,
+        "h": 36,
+        "top": 679,
+        "bottom": 715
+      },
+      "composerControl": {
+        "kind": "composer",
+        "w": 356,
+        "h": 36,
+        "top": 679,
+        "bottom": 715
+      },
+      "overflowX": false,
+      "conversation": true,
+      "shell": {
+        "headers": 0,
+        "persistentStatus": 0,
+        "overlayCount": 1,
+        "overlayVisible": false,
+        "bodyPadding": [
+          "0px",
+          "0px",
+          "0px",
+          "0px"
+        ],
+        "bodyMargin": [
+          "0px",
+          "0px",
+          "0px",
+          "0px"
+        ],
+        "frameRect": {
+          "left": 0,
+          "top": 0,
+          "width": 398,
+          "height": 798
+        },
+        "docClient": {
+          "width": 398,
+          "height": 798
+        }
+      }
+    },
+    {
+      "requested": 300,
+      "auxBarWidth": 300,
+      "frame": {
+        "innerWidth": 298,
+        "innerHeight": 798
+      },
+      "composer": {
+        "w": 256,
+        "h": 36,
+        "top": 679,
+        "bottom": 715
+      },
+      "composerControl": {
+        "kind": "composer",
+        "w": 256,
+        "h": 36,
+        "top": 679,
+        "bottom": 715
+      },
+      "overflowX": false,
+      "conversation": true,
+      "shell": {
+        "headers": 0,
+        "persistentStatus": 0,
+        "overlayCount": 1,
+        "overlayVisible": false,
+        "bodyPadding": [
+          "0px",
+          "0px",
+          "0px",
+          "0px"
+        ],
+        "bodyMargin": [
+          "0px",
+          "0px",
+          "0px",
+          "0px"
+        ],
+        "frameRect": {
+          "left": 0,
+          "top": 0,
+          "width": 298,
+          "height": 798
+        },
+        "docClient": {
+          "width": 298,
+          "height": 798
+        }
+      }
+    }
+  ]
+}

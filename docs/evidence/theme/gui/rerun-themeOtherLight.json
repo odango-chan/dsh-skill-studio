@@ -1,0 +1,12 @@
+{
+  "command": "themeOtherLight",
+  "startedAt": "2026-12-08T10:28:18.678Z",
+  "results": [
+    {
+      "check": "with another VS Code light theme the base appearance follows the editor but the SKILL Studio brand does not",
+      "expected": "same brand #087E72, a different editor canvas/text",
+      "actual": "{\"before\":{\"brand\":\"#087E72\",\"bg\":\"#ffffff\",\"text\":\"#20314a\"},\"after\":{\"brand\":\"#087E72\",\"bg\":\"#ffffff\",\"text\":\"#3b3b3b\"}}",
+      "pass": true
+    }
+  ]
+}
