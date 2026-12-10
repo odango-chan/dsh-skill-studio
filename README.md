@@ -1,6 +1,6 @@
 # SKILL Studio — 旧仓库归档交接入口
 
-> **状态：准备归档（Archive-ready）。** 本仓库保留旧版实现、设计讨论、PR、Issue 与验证证据；不再作为后续重构的开发基线。
+> **状态：准备归档（Archive-ready）。** 已无开放 PR，所有远端分支均与 main 指向同一提交；GitHub Archive 开关尚未启用。本仓库保留旧版实现、设计讨论、PR、Issue 与验证证据，不再作为开发基线。
 
 **后续唯一开发仓库：** [odango-chan/skill-studio-next](https://github.com/odango-chan/skill-studio-next)
 
