@@ -1,9 +1,19 @@
 import { readFile, access, stat } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const manifest = JSON.parse(await readFile(resolve(root, "package.json"), "utf8"));
+
+/** Synchronous read helper for the small bundle-marker checks below. */
+function readFileSyncSafe(file) {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+}
 
 const NODE_ENTRY = "./dist/node/extension.js";
 const WEB_ENTRY = "./dist/web/extension.js";
@@ -62,9 +72,17 @@ const COMMANDS = [
   "skillStudio.showDiagnostics",
   "skillStudio.retryView",
   "skillStudio.openDshChat",
+  "skillStudio.restoreDshChat",
   "skillStudio.reconnectDshChat",
+  "skillStudio.restartDsh",
+  "skillStudio.startDsh",
+  "skillStudio.stopDsh",
   "skillStudio.openDshChatInBrowser",
   "skillStudio.dshChatDiagnostics",
+  "skillStudio.applySkillStudioThemeLight",
+  "skillStudio.applySkillStudioThemeDark",
+  "skillStudio.applySkillStudioFileIcons",
+  "skillStudio.showThemeSyncDiagnostics",
 ];
 for (const command of COMMANDS) {
   if (!manifest.contributes?.commands?.some((entry) => entry.command === command)) {
@@ -79,6 +97,134 @@ for (const view of ["skillStudio.welcome", "skillStudio.dshChat"]) {
     fail(`Activation event onView:${view} is missing.`);
   }
 }
+
+// ---------------------------------------------------------------- theme surface
+//
+// One extension ships the whole SKILL Studio surface: both color themes, the file
+// icon theme, the Markdown preview style and the DSH Chat. VS Code reads each
+// `contributes` key through its own extension point, so the combination is legal
+// (proven against the built-in `copilot`, `references-view`, `theme-defaults` and
+// `js-debug` manifests). Splitting the theme into a second VSIX would mean two
+// install entries and two theme asset sources for no user-visible benefit.
+const THEME_UI_VALUES = ["vs", "vs-dark", "hc-black", "hc-light"];
+const themes = manifest.contributes?.themes;
+if (!Array.isArray(themes) || themes.length !== 2) {
+  fail("The extension must contribute exactly two colour themes (SKILL Studio Light and SKILL Studio Dark).");
+}
+const themeIds = themes.map((theme) => theme.id);
+for (const expected of ["SKILL Studio Light", "SKILL Studio Dark"]) {
+  if (!themeIds.includes(expected)) fail(`Colour theme "${expected}" is not contributed.`);
+}
+for (const theme of themes) {
+  if (!theme.path) fail(`Colour theme "${theme.id}" has no path.`);
+  if (!THEME_UI_VALUES.includes(theme.uiTheme)) {
+    fail(`Colour theme "${theme.id}" has an invalid uiTheme "${theme.uiTheme}".`);
+  }
+  const file = resolve(root, theme.path);
+  await access(file).catch(() => fail(`Colour theme file ${theme.path} is missing.`));
+  const document = JSON.parse(await readFile(file, "utf8"));
+  if (!Array.isArray(document.tokenColors) && typeof document.tokenColors !== "object") {
+    fail(`Colour theme ${theme.path} has no tokenColors.`);
+  }
+  if (!document.colors || typeof document.colors !== "object") {
+    fail(`Colour theme ${theme.path} has no colors.`);
+  }
+  // A historical CA-SL authoring vocabulary must not survive as theme tokens: no
+  // language in VS Code emits those selectors, so keeping them would freeze a
+  // retired spec.
+  for (const name of Object.keys(document.semanticTokenColors ?? {})) {
+    if (/^skill[A-Z]/u.test(name)) fail(`Colour theme ${theme.path} still declares the obsolete semantic token "${name}".`);
+  }
+  for (const key of Object.keys(document.colors)) {
+    if (key.startsWith("statusBar.offline")) {
+      fail(`Colour theme ${theme.path} uses the Theia-only colour id "${key}"; VS Code spells it statusBarItem.offline*.`);
+    }
+  }
+}
+
+// The light and dark themes must be a matched pair, so switching is coherent.
+const [lightColors, darkColors] = await Promise.all(
+  themes.map(async (theme) => Object.keys(JSON.parse(await readFile(resolve(root, theme.path), "utf8")).colors).sort()),
+);
+if (JSON.stringify(lightColors) !== JSON.stringify(darkColors)) {
+  fail("The SKILL Studio Light and Dark themes must cover the same colour ids.");
+}
+
+const iconThemes = manifest.contributes?.iconThemes;
+if (!Array.isArray(iconThemes) || iconThemes.length !== 1) {
+  fail("The extension must contribute exactly one file icon theme.");
+}
+if (!iconThemes[0].id) fail("The file icon theme needs an id.");
+await access(resolve(root, iconThemes[0].path)).catch(() => fail(`Icon theme ${iconThemes[0].path} is missing.`));
+const iconDocument = JSON.parse(await readFile(resolve(root, iconThemes[0].path), "utf8"));
+const iconRoot = dirname(resolve(root, iconThemes[0].path));
+for (const [id, definition] of Object.entries(iconDocument.iconDefinitions ?? {})) {
+  const file = resolve(iconRoot, definition.iconPath);
+  await access(file).catch(() => fail(`Icon "${id}" points at a missing file: ${definition.iconPath}`));
+}
+
+const previewStyles = manifest.contributes?.["markdown.previewStyles"];
+if (!Array.isArray(previewStyles) || previewStyles.length === 0) {
+  fail('The Markdown preview style must be contributed through "markdown.previewStyles", not only shipped.');
+}
+for (const style of previewStyles) {
+  await access(resolve(root, style)).catch(() => fail(`Markdown preview style ${style} is missing.`));
+  const css = await readFile(resolve(root, style), "utf8");
+  if (/color-scheme\s*:\s*light/u.test(css.replace(/\/\*[\s\S]*?\*\//gu, ""))) {
+    fail(`Markdown preview style ${style} pins the document to the light colour scheme.`);
+  }
+}
+
+// Applying the theme must be opt-in: no configurationDefault may force it.
+if (manifest.contributes?.configurationDefaults?.["workbench.colorTheme"] !== undefined) {
+  fail("The extension must not force its colour theme through configurationDefaults.");
+}
+if (manifest.contributes?.configurationDefaults?.["workbench.iconTheme"] !== undefined) {
+  fail("The extension must not force its file icon theme through configurationDefaults.");
+}
+
+// A default keybinding is part of the unified Chat entry.
+const keybindings = manifest.contributes?.keybindings ?? [];
+if (!keybindings.some((binding) => binding.command === "skillStudio.openDshChat")) {
+  fail("skillStudio.openDshChat needs a default keybinding for the unified Chat entry.");
+}
+// The view title bar entry must be contributed through a real menu id.
+const viewTitle = manifest.contributes?.menus?.["view/title"] ?? [];
+if (!viewTitle.some((item) => item.when === "view == skillStudio.dshChat")) {
+  fail('The DSH Chat view needs a "view/title" menu entry scoped to view == skillStudio.dshChat.');
+}
+
+// The launcher, the instance manager and the theme modules must be in the bundle
+// too: a Node bundle that lost them would still render a frame that never starts
+// its own host and never follows VS Code.
+const NODE_MODULE_MARKERS = [
+  "dsh-auth-",
+  "__DSH_BOOT__",
+  "dsh web:",
+  "themeKind",
+  "--dsw-alias-bg-base",
+  // Ownership and isolation: the extension must run its own isolated instance per
+  // window and prove ownership before adopting one.
+  "DSH_SKILL_STUDIO_OWNER",
+  "DSH_SKILL_STUDIO_INSTANCE",
+  "processCreationTime",
+  "commandFingerprint",
+  "from-default-profile",
+  "credentials-local",
+  "reap-instance.ps1",
+  // The adapter's access boundary: browser-set fetch metadata plus the per-start
+  // header secret. A bundle that lost either would proxy unauthenticated clients.
+  "sec-fetch-site",
+  "x-skill-studio-adapter",
+  "skill-studio/theme",
+  // The theme payload contract and the companion deployment.
+  "schemaVersion",
+  "cordis.patch.yml",
+  // Fail-closed theme gating and the verified stop path for a restored instance.
+  "themeSyncActive",
+  "unsupported-dsh",
+  "stopped-verified",
+];
 
 // esbuild replaces the define in the non-minified bundle as `true ? "node" :
 // "source"`, so the bundled entry kind is visible without executing the code.
@@ -121,11 +267,93 @@ for (const [label, entry, kind] of [
   }
 }
 
-// The Node bundle must really contain the DSH adapter: a Node build that lost it
-// would render an empty right sidebar with no error.
+// The Node bundle must really contain the DSH adapter, the launcher and the
+// appearance bridge: a Node build that lost them would render a right sidebar
+// that never starts a host and never follows VS Code.
 const nodeBundle = await readFile(resolve(root, NODE_ENTRY), "utf8");
-for (const marker of ["browser-session", "dsh-auth-", "__DSH_BOOT__", "discoverDshHost"]) {
-  if (!nodeBundle.includes(marker)) fail(`The Node bundle ${NODE_ENTRY} is missing the DSH adapter marker "${marker}".`);
+for (const marker of NODE_MODULE_MARKERS) {
+  if (!nodeBundle.includes(marker)) fail(`The Node bundle ${NODE_ENTRY} is missing the marker "${marker}".`);
+}
+// The Web bundle must not carry the Node-only subsystems: it cannot run them, and
+// shipping them would mean two behaviours in one package.
+for (const marker of ["SameSite=Strict", "dsh web:", "overrideTokens", "node:child_process"]) {
+  if (readFileSyncSafe(resolve(root, WEB_ENTRY)).includes(marker)) {
+    fail(`The Web bundle ${WEB_ENTRY} must not contain the Desktop-only marker "${marker}".`);
+  }
+}
+
+// The theme bridge companion is what lets an extension-started DSH host use the
+// official `ctx.theme` service. It ships as four files that must stay together
+// and must not be excluded from the VSIX: without them the auto-started host
+// falls back to the custom-property path.
+const ignoreRulesText = await readFile(resolve(root, ".vscodeignore"), "utf8");
+const COMPANION = ["dsh-companion/package.json", "dsh-companion/index.js", "dsh-companion/client.js", "dsh-companion/cordis.patch.yml"];
+for (const file of COMPANION) {
+  await access(resolve(root, file)).catch(() => fail(`The theme bridge companion file ${file} is missing.`));
+  const pattern = file.replaceAll("/", "\\/");
+  if (ignoreRulesText.split(/\r?\n/u).some((line) => new RegExp(`^${pattern}$`, "u").test(line.trim()))) {
+    fail(`.vscodeignore must not exclude the companion file ${file}.`);
+  }
+}
+// The overlay must parse the way the DSH loader expects: a YAML sequence whose
+// first document is the insert list. A comment-only preamble separated from the
+// sequence by content the loader's reader rejects makes DSH fail to boot.
+const overlay = await readFile(resolve(root, "dsh-companion/cordis.patch.yml"), "utf8");
+if (!/^- insert:/mu.test(overlay)) fail("The companion overlay must begin its document with an `- insert:` sequence.");
+if (!/name: \.\/index\.js/u.test(overlay)) {
+  fail("The companion overlay must insert the directory-relative host half `./index.js`.");
+}
+// The client half must speak the module-loader contract and use the official API,
+// not DOM styling, for colors.
+const companionClient = await readFile(resolve(root, "dsh-companion/client.js"), "utf8");
+for (const marker of ["__ModuleLoader__.load", "overrideTokens", "skill-studio/theme"]) {
+  if (!companionClient.includes(marker)) fail(`The companion client is missing the marker "${marker}".`);
+}
+// It must never write DSH preferences: `setFontSize`/`setFontFamily` persist into
+// the user's real DSH profile, which an embedding extension must not cause.
+for (const forbidden of ["setFontSize(", "setFontFamily("]) {
+  if (companionClient.includes(forbidden)) {
+    fail(`The companion client must not call ${forbidden} — that writes a durable DSH user setting.`);
+  }
+}
+// And it must refuse a top-level self-post: `window.parent === window` is the
+// check that keeps a non-embedded page inert.
+if (!companionClient.includes("window.parent !== window")) {
+  fail("The companion client must require a real ancestor frame, not just event.source === window.parent.");
+}
+// The companion must validate the payload contract (schema, source, revision,
+// known fields) and must be able to restore DSH's native theme on dispose.
+for (const marker of ["SCHEMA_VERSION", "stale-revision", "schemaVersion", "clearFonts", "theme-bridge-ready"]) {
+  if (!companionClient.includes(marker)) fail(`The companion client must validate the payload contract (missing "${marker}").`);
+}
+// Its package version is the deployment version the extension checks before using
+// it; the two are shipped together, so they must not drift.
+const companionManifest = JSON.parse(await readFile(resolve(root, "dsh-companion/package.json"), "utf8"));
+if (companionManifest.version !== manifest.version) {
+  fail(
+    `The companion version ${companionManifest.version} must equal the extension version ${manifest.version}; ` +
+      "the extension fails closed when they differ.",
+  );
+}
+
+// Appearance must come from the official DSH theme service only. No DOM/CSS
+// injection into the DSH document is allowed, so the bundle must not carry the
+// retired injection helpers.
+for (const forbidden of ["injectFrameHtml", "data-skill-studio-boot", "discoverDshHost", "__dshSkillStudioThemeAgent"]) {
+  if (nodeBundle.includes(forbidden)) {
+    fail(`The Node bundle still references the retired appearance path "${forbidden}".`);
+  }
+}
+
+// The reaper that cleans up a closed window's own instance ships as a resource
+// (scripts/ is excluded from the VSIX) and must not be ignored.
+await access(resolve(root, "resources/reap-instance.ps1")).catch(() => fail("The instance reaper resources/reap-instance.ps1 is missing."));
+if (ignoreRulesText.split(/\r?\n/u).some((line) => /^resources\/(?:\*\*|\*|reap-instance\.ps1)$/u.test(line.trim()))) {
+  fail(".vscodeignore must not exclude resources/reap-instance.ps1.");
+}
+const reaperSource = await readFile(resolve(root, "resources/reap-instance.ps1"), "utf8");
+for (const marker of ["dormant", "processCreationTime", "taskkill"]) {
+  if (!reaperSource.includes(marker)) fail(`The instance reaper is missing its "${marker}" guard.`);
 }
 
 const ignoreRules = await readFile(resolve(root, ".vscodeignore"), "utf8");

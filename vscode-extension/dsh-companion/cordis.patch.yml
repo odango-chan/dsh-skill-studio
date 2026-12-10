@@ -1,0 +1,17 @@
+# Loader overlay for the SKILL Studio theme bridge companion.
+#
+# The SKILL Studio VS Code extension passes this file to the DSH Web host it
+# starts (`dsh --profile web --patch <abs>/cordis.patch.yml --no-open --port 0`),
+# so the companion's client half joins the DSH client graph and can use the
+# official `ctx.theme` service. Nothing is written into the DSH profile, and no
+# DSH core file is modified: this is a per-process user-layer overlay.
+#
+# A relative `name` in an inserted row is anchored beside this patch file, which
+# is what lets the extension ship both files in its own directory.
+#
+# Keep the comment block contiguous and start the document with the sequence:
+# the loader's YAML reader rejects a comment-only preamble separated from the
+# sequence by a blank line.
+- insert:
+    - id: skill-studio-theme-bridge
+      name: ./index.js

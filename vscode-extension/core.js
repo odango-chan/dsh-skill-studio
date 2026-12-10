@@ -3,11 +3,17 @@
 /**
  * Shared activation logic for both extension entries.
  *
- * VS Code Desktop loads the Node entry, which can run the loopback adapter that
- * carries the real DSH Web UI. VS Code for the Web loads the browser entry,
- * which has no Node runtime and therefore cannot read the DSH signing secret or
- * start a local server; that entry keeps the SKILL Studio welcome view and
- * reports the limitation instead of pretending to connect.
+ * VS Code Desktop loads the Node entry, which can run the loopback adapter, start
+ * a local DSH host, and read the DSH credential document. VS Code for the Web
+ * loads the browser entry, which has no Node runtime and therefore cannot do any
+ * of that; that entry keeps the SKILL Studio welcome view and reports the
+ * limitation instead of pretending to connect.
+ *
+ * The extension is deliberately **one** extension: the theme assets, the file
+ * icons, the chat webview and the commands live in the same manifest. VS Code
+ * reads every `contributes` key independently (verified against the built-in
+ * `copilot`, `references-view`, `theme-defaults` and `js-debug` manifests), so a
+ * single VSIX is the honest packaging — one install entry, one theme asset source.
  */
 
 const vscode = require("vscode");
@@ -19,6 +25,7 @@ const {
   getDiagnosticsSnapshot,
   renderErrorHtml,
 } = require("./diagnostics.js");
+const themeCommands = require("./theme/commands.js");
 
 const WELCOME_VIEW_ID = "skillStudio.welcome";
 const ACTIVITY_CONTAINER_COMMAND = "workbench.view.extension.skillStudio";
@@ -147,6 +154,7 @@ class SkillStudioViewProvider {
     p { line-height: 1.5; color: var(--vscode-descriptionForeground); }
     .status { margin-top: 18px; padding: 10px; border: 1px solid var(--vscode-panel-border); border-radius: 6px; }
     .dot { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: #0c8e7b; }
+    a { color: var(--vscode-textLink-foreground); }
   </style>
 </head>
 <body>
@@ -155,7 +163,11 @@ class SkillStudioViewProvider {
     <div><h2>SKILL Studio</h2><small>VS Code Extension</small></div>
   </div>
   <p>SKILL Studio is open in this VS Code workspace.</p>
-  <p>The DSH Chat lives in the right Secondary Side Bar — run <strong>SKILL Studio: Open DSH Chat</strong> to show it beside the editor.</p>
+  <p><strong>Chat:</strong> the DSH Chat lives in the right Secondary Side Bar. Run <strong>SKILL Studio: Open DSH Chat</strong>
+  (default <code>Ctrl+Alt+D</code>) and the extension starts one isolated DSH instance for this window.</p>
+  <p><strong>Theme:</strong> this extension contributes the <em>SKILL Studio Light</em> and <em>SKILL Studio Dark</em>
+  color themes, the <em>SKILL Studio File Icons</em> icon theme, and matching Markdown preview styles.
+  It never changes your current theme on its own — pick them in <em>Preferences: Color Theme</em>.</p>
   <div class="status"><span class="dot"></span><span id="status">Waiting for Webview rendering…</span></div>
   <script nonce="${nonce}">
     const vscode = acquireVsCodeApi();
@@ -244,7 +256,7 @@ class SkillStudioViewProvider {
 
 /**
  * Register the web-only DSH Chat fallback: the Web entry has no Node runtime, so
- * it cannot hold the adapter or read the DSH credential document.
+ * it cannot hold the adapter, read the DSH credential document, or start a host.
  *
  * @param {import("vscode").ExtensionContext} context
  * @param {(event: string, data?: object) => object} log
@@ -268,7 +280,7 @@ function registerWebChatFallback(context, log) {
 </style></head>
 <body>
   <h3>DSH Chat 需要 VS Code Desktop</h3>
-  <p>这个窗口运行的是 VS Code for the Web，扩展没有 Node 运行时，无法读取 DSH 会话凭据或启动本机连接桥。</p>
+  <p>这个窗口运行的是 VS Code for the Web，扩展没有 Node 运行时，无法读取 DSH 会话凭据、启动本机连接桥或自动启动 DSH。</p>
   <p>请在本机安装的 VS Code Desktop 中打开同一个 Workspace，然后运行 <code>SKILL Studio: Open DSH Chat</code>。</p>
 </body></html>`;
       log("dshChat.web.fallback-rendered", {});
@@ -362,6 +374,12 @@ function activateCore(context, options = {}) {
       }),
     );
 
+    // Theme contributions are manifest-only; these commands are the explicit,
+    // user-initiated way to apply them. Nothing here changes the theme at
+    // activation time, so installing the extension never overrides the user's
+    // current appearance.
+    themeCommands.registerThemeCommands(context, log);
+
     if (chat) {
       registerChatCommands(context, chat, log, output);
     } else {
@@ -392,6 +410,20 @@ function activateCore(context, options = {}) {
 /**
  * Register the DSH Chat commands that need a real chat view.
  *
+ * The unified Chat entry is built from official pieces only:
+ *  - the Secondary Side Bar container (the same place as the native Chat),
+ *  - `workbench.action.focusAuxiliaryBar` before revealing the view, because
+ *    revealing a container alone leaves the bar collapsed when it is hidden,
+ *  - a default keybinding, a Command Palette entry, and a view title bar menu.
+ *
+ * VS Code 1.149 exposes **no public API** to rebind the built-in Chat title-bar
+ * or Activity Bar entry (verified: zero matches for any titlebar/activitybar
+ * member in `vscode.d.ts`, and `titleBar`/`agents/titleBar` menu ids are gated
+ * behind the `contribTitleBar` proposal). Replacing the native entry would need a
+ * workbench patch, which this extension does not do. The honest result is: the
+ * DSH Chat is the entry the workspace *uses*, opened with a first-class shortcut,
+ * and the native Chat is left untouched rather than hijacked.
+ *
  * @param {import("vscode").ExtensionContext} context
  * @param {any} chat
  * @param {(event: string, data?: object) => object} log
@@ -421,10 +453,42 @@ function registerChatCommands(context, chat, log, output) {
   );
 
   context.subscriptions.push(
+    vscode.commands.registerCommand("skillStudio.restoreDshChat", async () => {
+      await revealChat();
+      // Restore first: an instance this window still owns is adopted, and only a
+      // missing or unverifiable one is replaced.
+      const result = await chat.connect({ reason: "restore", force: true });
+      return { ...(result ?? {}), view: await chat.diagnostics() };
+    }),
+  );
+
+  context.subscriptions.push(
     vscode.commands.registerCommand("skillStudio.reconnectDshChat", async () => {
       await revealChat();
       const result = await chat.restart();
       return { ...(result ?? {}), view: await chat.diagnostics() };
+    }),
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand("skillStudio.restartDsh", async () => {
+      const result = await chat.restartOwnHost();
+      return { ...(result ?? {}), view: await chat.diagnostics() };
+    }),
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand("skillStudio.startDsh", async () => {
+      await revealChat();
+      const result = await chat.connect({ reason: "start-command", force: true, allowAutoStart: true });
+      return { ...(result ?? {}), view: await chat.diagnostics() };
+    }),
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand("skillStudio.stopDsh", async () => {
+      const result = await chat.stopOwnHost();
+      return { ...result, view: await chat.diagnostics() };
     }),
   );
 
@@ -447,6 +511,16 @@ function registerChatCommands(context, chat, log, output) {
   );
 
   context.subscriptions.push(
+    vscode.commands.registerCommand("skillStudio.showThemeSyncDiagnostics", async () => {
+      const report = await chat.diagnostics();
+      const theme = report && report.themeSync ? report.themeSync : { enabled: false };
+      output.appendLine(`[theme-sync] ${JSON.stringify(theme, null, 2)}`);
+      output.show();
+      return theme;
+    }),
+  );
+
+  context.subscriptions.push(
     vscode.commands.registerCommand("skillStudio.openDshChatInBrowser", async () => {
       const url = chat.browserUrl();
       if (!url) {
@@ -459,6 +533,8 @@ function registerChatCommands(context, chat, log, output) {
       return { opened: true, url };
     }),
   );
+
+  context.subscriptions.push({ dispose: () => void chat.dispose() });
 }
 
 /**
@@ -470,7 +546,7 @@ function registerChatCommands(context, chat, log, output) {
  */
 function registerChatUnavailableCommands(context, output) {
   const explain = () => {
-    const message = "DSH Chat 需要 VS Code Desktop：Web 版扩展没有 Node 运行时，无法连接本机 DSH。";
+    const message = "DSH Chat 需要 VS Code Desktop：Web 版扩展没有 Node 运行时，无法连接或启动本机 DSH。";
     output.appendLine(`[dsh-chat] ${message}`);
     vscode.window.showWarningMessage(message);
     return { available: false, reason: "web-host" };
@@ -478,7 +554,11 @@ function registerChatUnavailableCommands(context, output) {
   for (const command of [
     "skillStudio.openDshChat",
     "skillStudio.reconnectDshChat",
+    "skillStudio.restartDsh",
+    "skillStudio.startDsh",
+    "skillStudio.stopDsh",
     "skillStudio.openDshChatInBrowser",
+    "skillStudio.showThemeSyncDiagnostics",
   ]) {
     context.subscriptions.push(vscode.commands.registerCommand(command, explain));
   }

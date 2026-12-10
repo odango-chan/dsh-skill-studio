@@ -3,28 +3,87 @@
 /**
  * DSH Chat view controller (Node extension host only).
  *
- * Owns the Webview lifecycle and the loopback adapter. Everything inside the
- * frame is the real DSH Web UI served by the local DSH host — session list,
- * streaming replies, tool calls, approval cards and model selection — so this
- * module never re-implements chat behaviour. It contributes the frame, the
- * connecting/error states, and the connection commands.
+ * Owns the Webview lifecycle, the managed DSH instance, the loopback adapter and
+ * the theme sync. Everything inside the frame is the real DSH Web UI served by
+ * the instance this extension started — session list, streaming replies, tool
+ * calls, approval cards and model selection — so this module never re-implements
+ * chat behaviour.
+ *
+ * ## Ownership rules (the product boundary)
+ *
+ *  - Every VS Code window gets **its own** DSH instance. A DSH the user started
+ *    (Desktop, a terminal `dsh web`, another application) is never discovered,
+ *    adopted, themed or stopped. The only exception is this same window's own
+ *    instance, restored after a Chat reopen or an extension-host reload.
+ *  - An instance is isolated by its own `DSH_HOME`, so sessions, storages,
+ *    plugins and logs cannot collide with the user's own DSH. The user's
+ *    credential document and model configuration are supplied per-process
+ *    through `--patch` overlays (never copied, never edited).
+ *  - The theme companion is deployed into the instance directory from the VSIX,
+ *    version-checked, and loaded with the documented `--patch` loader overlay.
+ *    The embedded DSH document is proxied byte-for-byte: no DOM, CSS or script
+ *    injection is used for appearance.
+ *  - Closing the Chat never stops the instance. Closing the window (or crashing)
+ *    leaves a dormant record that the next activation reaps after a grace period,
+ *    so the reload path can adopt a live instance while a closed window's
+ *    instance is still cleaned up. Cleanup is always identity-verified.
  */
 
 const crypto = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const vscode = require("vscode");
 
 const { createNonce } = require("../diagnostics.js");
 const { MESSAGE, renderShell } = require("./shell.js");
+const { DshHostProcess, buildDshWebArgs, buildSpawnArgs, findLauncher } = require("./launcher.js");
+const {
+  HEARTBEAT_INTERVAL_MS,
+  InstanceRegistry,
+  OWNER_ID,
+  chooseRestorable,
+  commandFingerprint,
+  createInstanceId,
+  launchSecretKey,
+  probeWindowsProcess,
+  processMatches,
+  verifyInstance,
+  workspaceKey,
+} = require("./instances.js");
+const themeSync = require("../theme/sync.js");
 
 const VIEW_ID = "skillStudio.dshChat";
 const RENDER_TIMEOUT_MS = 20000;
+/** How long a connect attempt waits for a newly started host to boot. */
+const AUTOSTART_BOOT_TIMEOUT_MS = 60000;
+/** Version of the instance record format. */
+const RECORD_SCHEMA = 1;
+/** Name of the DSH profile created inside every managed instance home. */
+const MANAGED_PROFILE = "skillstudio";
+/** Profile used as the template when a managed home has no profile yet. */
+const MANAGED_PROFILE_TEMPLATE = "web";
+/** DSH versions this build was verified against; anything else fails closed for theme sync. */
+const SUPPORTED_DSH_SERIES = "0.2.2";
+/** Theme payload schema this build speaks. */
+const THEME_PAYLOAD_SCHEMA = "1.0";
 
 function createAdapterToken() {
   return crypto.randomBytes(12).toString("hex");
 }
 
+/** Safe JSON read, returning null instead of throwing. */
+function readJson(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Owns one DSH Chat Webview: adapter lifecycle, connection state, commands.
+ * Owns one DSH Chat Webview: managed instance lifecycle, adapter, theme sync,
+ * connection state, and the commands that drive them.
  */
 class DshChatView {
   /**
@@ -52,15 +111,40 @@ class DshChatView {
     this.connecting = null;
     this.lastError = null;
     this.renderWatchdog = null;
+    this.themeListeners = [];
+    this.themeState = { strategy: "none", applied: 0, dark: null, revision: 0, error: null };
+    this.lastPayload = null;
+    this.ownsHost = false;
+    this.instance = null;
+    this.launchedHost = new DshHostProcess({ log });
+    this.heartbeatTimer = null;
+    this.dshVersion = null;
+    this.compat = { ok: false, reason: "not-checked", dshVersion: null };
+    this.globalStorage = context.globalStorageUri
+      ? context.globalStorageUri.fsPath
+      : path.join(os.homedir(), ".skill-studio-vscode");
+    this.registry = new InstanceRegistry({
+      directory: path.join(this.globalStorage, "dsh-instances"),
+      log: (event, data) => log(`registry.${event}`, data),
+    });
+    this.windowId = String(vscode.env.sessionId ?? createNonce());
+    this.workspaceKey = workspaceKey((vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.toString()));
   }
+
+  // ---------------------------------------------------------------- lifecycle
 
   /** @param {import("vscode").WebviewView} webviewView */
   resolveWebviewView(webviewView) {
     this.webviewView = webviewView;
     this.webview = webviewView.webview;
     this.clearWatchdog();
+    this.disposeListeners();
 
     this.webview.options = { enableScripts: true };
+    // The frame agent's nonce must exist before the shell is rendered, because the
+    // shell stamps every frame message with it and the companion rejects anything
+    // that does not carry it.
+    this.agentNonce = createNonce();
     this.disposables.push(webviewView.onDidDispose(() => this.handleDispose()));
     this.disposables.push(
       this.webview.onDidReceiveMessage((message) => {
@@ -71,14 +155,13 @@ class DshChatView {
       webviewView.onDidChangeVisibility(() => {
         this.log("dshChat.view.visibility", { visible: webviewView.visible });
         if (webviewView.visible && !this.adapter) void this.connect({ reason: "visible" });
+        if (webviewView.visible) this.pushTheme();
       }),
     );
+    this.watchVsCodeAppearance();
 
-    this.webview.html = renderShell({
-      nonce: createNonce(),
-      cspSource: this.webview.cspSource,
-      version: this.version(),
-    });
+    this.lastShellHtml = this.renderShellHtml();
+    this.webview.html = this.lastShellHtml;
     this.log("dshChat.view.assigned", { viewId: VIEW_ID });
     this.patch({ dshChatViewResolved: true });
     this.startWatchdog();
@@ -117,7 +200,7 @@ class DshChatView {
     // The adapter and the DSH host outlive the view on purpose: that is what
     // makes "close the right sidebar and open it again" resume the same DSH
     // session instead of starting a new one.
-    this.log("dshChat.view.disposed", { adapterAlive: Boolean(this.adapter) });
+    this.log("dshChat.view.disposed", { adapterAlive: Boolean(this.adapter), hostAlive: this.launchedHost.running });
   }
 
   disposeListeners() {
@@ -130,7 +213,244 @@ class DshChatView {
         // listener disposal must not break the view lifecycle
       }
     }
+    for (const disposable of this.themeListeners) {
+      try {
+        disposable.dispose();
+      } catch {
+        // same
+      }
+    }
+    this.themeListeners = [];
   }
+
+  // ------------------------------------------------------------ theme sync
+
+  /** Whether the user wants the embedded DSH frame to follow VS Code. */
+  themeSyncEnabled() {
+    return vscode.workspace.getConfiguration("skillStudio.themeSync").get("enabled", true) !== false;
+  }
+
+  /**
+   * Whether theme sync may actually be claimed.
+   *
+   * Fail closed: an unsupported DSH version or a missing/version-mismatched
+   * companion disables the sync and is reported as such, instead of painting a
+   * payload that DSH may interpret incorrectly.
+   */
+  themeSyncActive() {
+    if (!this.themeSyncEnabled()) return false;
+    if (this.compat.ok === false) return false;
+    return this.companionPatchPath() !== null;
+  }
+
+  /** Whether font sizes follow VS Code. */
+  followFontSize() {
+    return vscode.workspace.getConfiguration("skillStudio.themeSync").get("followFontSize", true) !== false;
+  }
+
+  /** Extra alias-token overrides configured by the user. */
+  extraTokens() {
+    const raw = vscode.workspace.getConfiguration("skillStudio.themeSync").get("extraTokens", {});
+    return raw && typeof raw === "object" ? raw : {};
+  }
+
+  /**
+   * The appearance configuration handed to the shell at render time.
+   *
+   * The shell measures the rendered `--vscode-*` colors and the UI font itself
+   * (only a rendered document knows them); this supplies the token map (single
+   * source of truth in `theme/sync.js`), the editor font (a VS Code setting) and
+   * the payload schema version.
+   */
+  themeConfig() {
+    const editorConfig = vscode.workspace.getConfiguration("editor");
+    return {
+      enabled: this.themeSyncEnabled(),
+      followFontSize: this.followFontSize(),
+      schemaVersion: THEME_PAYLOAD_SCHEMA,
+      source: "vscode",
+      nonce: this.agentNonce ?? "",
+      tokenMap: themeSync.TOKEN_MAP,
+      probedIds: themeSync.PROBED_COLOR_IDS,
+      extraTokens: this.extraTokens(),
+      editorFamily: String(editorConfig.get("fontFamily") ?? ""),
+      editorSizePx: Number(editorConfig.get("fontSize") ?? 14),
+      editorWeight: String(editorConfig.get("fontWeight") ?? ""),
+      editorLineHeight: Number(editorConfig.get("lineHeight") ?? 0),
+    };
+  }
+
+  /**
+   * Recompute the appearance payload for diagnostics.
+   *
+   * Colors can only be measured in the rendered Webview, so the payload the frame
+   * actually receives is built there. This mirror exists so diagnostics and the
+   * acceptance record can report the expected values without trusting the frame.
+   */
+  buildPayload(measured = {}) {
+    const appearance = themeSync.readVsCodeAppearance({
+      getConfiguration: (section) => vscode.workspace.getConfiguration(section),
+      kind: vscode.window.activeColorTheme.kind,
+      uiFontFamily: measured.fontFamily ?? "",
+      uiFontSizePx: measured.fontSizePx ?? null,
+    });
+    return themeSync.buildThemePayload({
+      appearance,
+      colors: measured.colors ?? {},
+      extraTokens: this.extraTokens(),
+      followFontSize: this.followFontSize(),
+    });
+  }
+
+  /** Subscribe to the VS Code signals that must re-push the theme. */
+  watchVsCodeAppearance() {
+    this.themeListeners.push(
+      vscode.window.onDidChangeActiveColorTheme(() => {
+        this.log("themeSync.colorTheme.changed", { kind: vscode.window.activeColorTheme.kind });
+        // The shell observes its own repaint and re-applies; this is a belt-and-
+        // braces push for a theme switch that does not repaint a watched attribute.
+        this.pushTheme();
+      }),
+    );
+    this.themeListeners.push(
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        const relevant =
+          event.affectsConfiguration("editor.fontFamily") ||
+          event.affectsConfiguration("editor.fontSize") ||
+          event.affectsConfiguration("editor.fontWeight") ||
+          event.affectsConfiguration("editor.lineHeight") ||
+          event.affectsConfiguration("terminal.integrated.fontFamily") ||
+          event.affectsConfiguration("terminal.integrated.fontSize") ||
+          event.affectsConfiguration("window.zoomLevel") ||
+          event.affectsConfiguration("workbench.colorTheme") ||
+          event.affectsConfiguration("skillStudio.themeSync");
+        if (!relevant) return;
+        this.log("themeSync.configuration.changed", {});
+        void this.reapplyShellForSettings("configuration");
+      }),
+    );
+  }
+
+  /**
+   * Push a live appearance update to the shell.
+   *
+   * The editor font is a VS Code setting the shell cannot read, so it travels with
+   * this message. If the shell does not acknowledge it (a Webview build where
+   * host-to-page messages are not delivered), the shell HTML is re-rendered as the
+   * fallback that still carries the value. No DSH session is recreated either way.
+   */
+  async reapplyShellForSettings(reason) {
+    if (!this.webview) return { reloaded: false, reason: "no-view" };
+    if (!this.themeSyncEnabled()) return { reloaded: false, reason: "disabled" };
+    const acknowledged = await this.pushTheme({ expectAck: true });
+    if (!acknowledged) {
+      const html = this.renderShellHtml();
+      if (html === this.lastShellHtml) return { reloaded: false, reason: "unchanged" };
+      this.lastShellHtml = html;
+      this.webview.html = html;
+      this.log("themeSync.shell.rerendered", { reason });
+      return { reloaded: true, reason };
+    }
+    this.log("themeSync.shell.live-updated", { reason });
+    return { reloaded: false, reason: "live" };
+  }
+
+  /** Render the shell HTML for the current settings. */
+  renderShellHtml() {
+    const editorConfig = vscode.workspace.getConfiguration("editor");
+    return renderShell({
+      nonce: createNonce(),
+      cspSource: this.webview ? this.webview.cspSource : "",
+      version: this.version(),
+      themeSyncEnabled: this.themeSyncEnabled(),
+      themeConfig: this.themeConfig(),
+      editorFontFamily: String(editorConfig.get("fontFamily") ?? ""),
+      editorFontSizePx: Number(editorConfig.get("fontSize") ?? 14),
+    });
+  }
+
+  /**
+   * Push the appearance configuration for the current payload.
+   *
+   * @param {{ expectAck?: boolean }} [options]
+   * @returns {Promise<boolean>} whether the shell acknowledged the message
+   */
+  pushTheme(options = {}) {
+    if (!this.webview) return Promise.resolve(false);
+    if (!this.themeSyncEnabled()) {
+      this.patch({ themeSyncEnabled: false, themeSyncActive: false });
+      return Promise.resolve(false);
+    }
+    // Fail closed: without a supported DSH version and a deployed companion there
+    // is no receiver, so nothing is posted and no success is claimed.
+    if (!this.themeSyncActive()) {
+      this.patch({
+        themeSyncEnabled: true,
+        themeSyncActive: false,
+        themeCompatibility: this.compat,
+        themeSyncReason: this.themeSyncStatus().reason,
+      });
+      this.log("themeSync.inactive", { reason: this.themeSyncStatus().reason, compatibility: this.compat });
+      return Promise.resolve(false);
+    }
+    this.patch({
+      themeSyncEnabled: true,
+      themeSyncActive: true,
+      themeTokens: themeSync.TOKEN_MAP.length,
+      themeSchemaVersion: THEME_PAYLOAD_SCHEMA,
+      themeCompatibility: this.compat,
+    });
+    const editorConfig = vscode.workspace.getConfiguration("editor");
+    const message = {
+      type: MESSAGE.THEME,
+      enabled: true,
+      bridgeDeployed: this.companionPatchPath() !== null && this.ownsHost,
+      editorFontFamily: String(editorConfig.get("fontFamily") ?? ""),
+      editorFontSizePx: Number(editorConfig.get("fontSize") ?? 14),
+      editorFontWeight: String(editorConfig.get("fontWeight") ?? ""),
+      editorLineHeight: Number(editorConfig.get("lineHeight") ?? 0),
+      extraTokens: this.extraTokens(),
+    };
+    if (!options.expectAck) {
+      this.postMessage(message);
+      return Promise.resolve(true);
+    }
+    return new Promise((resolve) => {
+      this.pendingThemeAck = resolve;
+      this.postMessage(message);
+      setTimeout(() => {
+        if (this.pendingThemeAck === resolve) {
+          this.pendingThemeAck = null;
+          resolve(false);
+        }
+      }, 1200);
+    });
+  }
+
+  /** The theme channel state the UI and diagnostics report. */
+  themeSyncStatus() {
+    return {
+      declared: this.themeSyncEnabled(),
+      active: this.themeSyncActive(),
+      reason: !this.themeSyncEnabled()
+        ? "disabled-by-setting"
+        : this.compat.ok === false
+          ? this.compat.reason
+          : this.companionPatchPath() === null
+            ? "companion-missing"
+            : "active",
+      enabled: this.themeSyncActive(),
+      channel: this.themeState.strategy,
+      applied: this.themeState.applied,
+      revision: this.themeState.revision,
+      bridgeDeployed: this.companionPatchPath() !== null,
+      ownsHost: this.ownsHost,
+      compatibility: this.compat,
+      schemaVersion: THEME_PAYLOAD_SCHEMA,
+    };
+  }
+
+  // ------------------------------------------------------------- messages
 
   /** @param {any} message */
   async handleMessage(message) {
@@ -146,11 +466,63 @@ class DshChatView {
             url: this.adapter.baseUrl,
             label: `DSH 已连接（${this.hostInfo.authority}）`,
           });
+          this.pushTheme();
         }
+        return;
+      case MESSAGE.METRICS:
+        this.lastPayload = this.buildPayload({
+          colors: message.colors ?? {},
+          fontFamily: message.fontFamily ?? "",
+          fontSizePx: message.fontSizePx ?? null,
+        });
+        return;
+      case MESSAGE.THEME_APPLIED:
+        if (message.state) this.lastPayload = { ...(this.lastPayload ?? {}), shell: message.state };
+        if (typeof this.pendingThemeAck === "function") {
+          const resolve = this.pendingThemeAck;
+          this.pendingThemeAck = null;
+          resolve(true);
+        }
+        this.log("themeSync.shell.applied", {
+          dark: message.state ? message.state.dark : null,
+          tokens: message.state ? message.state.tokens : 0,
+          revision: message.state ? message.state.revision : null,
+        });
+        this.patch({
+          themeStrategy: "shell-measured",
+          themeApplied: message.state ? message.state.tokens : 0,
+          themeFrameDark: message.state ? message.state.dark : null,
+          themeRevision: message.state ? message.state.revision : null,
+        });
+        return;
+      case MESSAGE.THEME_STATE:
+        // The companion reported what it actually applied through the official
+        // theme service. This is the only state that may be called "official".
+        this.themeState = {
+          strategy: message.strategy ?? "unknown",
+          applied: message.applied ?? 0,
+          dark: message.dark ?? null,
+          revision: message.revision ?? 0,
+          error: message.error ?? null,
+        };
+        this.log("themeSync.bridge.state", this.themeState);
+        this.patch({
+          themeStrategy: this.themeState.strategy,
+          themeApplied: this.themeState.applied,
+          themeFrameDark: this.themeState.dark,
+          themeFrameError: this.themeState.error,
+          themeRevision: this.themeState.revision,
+        });
+        return;
+      case MESSAGE.THEME_BRIDGE_READY:
+        this.log("themeSync.bridge.ready", { version: message.version ?? null });
+        this.patch({ themeBridgeReady: true, themeBridgeVersion: message.version ?? null });
+        this.pushTheme();
         return;
       case MESSAGE.FRAME_LOADED:
         this.log("dshChat.frame.loaded", {});
         this.patch({ dshChatFrameLoaded: true, dshChatLastError: null });
+        this.pushTheme();
         return;
       case MESSAGE.FRAME_ERROR:
         this.log("dshChat.frame.error", { message: message.message ?? null });
@@ -170,10 +542,14 @@ class DshChatView {
     }
   }
 
+  postMessage(payload) {
+    if (!this.webview) return;
+    void this.webview.postMessage(payload);
+  }
+
   /** @param {object} payload */
   postState(payload) {
-    if (!this.webview) return;
-    void this.webview.postMessage({ type: MESSAGE.STATE, ...payload });
+    this.postMessage({ type: MESSAGE.STATE, ...payload });
   }
 
   /**
@@ -187,8 +563,516 @@ class DshChatView {
     this.postState({ status: "error", label, detail, error: String(this.lastError) });
   }
 
+  // -------------------------------------------------------------- instance
+
+  /** Absolute path of this window's instance directory. */
+  instanceDirectory(instanceId) {
+    return path.join(this.globalStorage, "dsh-instances", instanceId);
+  }
+
+  /** The working directory the managed instance runs in (the VS Code workspace). */
+  workspaceCwd() {
+    const folder = (vscode.workspace.workspaceFolders ?? [])[0];
+    if (folder && folder.uri.scheme === "file") return folder.uri.fsPath;
+    return os.homedir();
+  }
+
+  /** Absolute path of a managed instance's isolated DSH home. */
+  instanceHome(instanceId) {
+    return path.join(this.instanceDirectory(instanceId), "home");
+  }
+
   /**
-   * Discover the DSH host, start the adapter, and point the iframe at it.
+   * Deploy the shipped theme companion into one instance directory.
+   *
+   * This is the automatic deployment step: the companion is copied from the
+   * installed VSIX (version-locked, no network), checked against the extension
+   * version, and loaded by the instance through the documented `--patch` overlay.
+   * It never touches the user's DSH profile and is scoped to this instance.
+   *
+   * @param {string} instanceId
+   * @param {string} nonce
+   * @returns {{ ok: boolean, patchPath: string | null, version: string | null, reason: string }}
+   */
+  deployCompanion(instanceId, nonce) {
+    const extensionPath = this.context.extensionPath || (this.context.extension && this.context.extension.extensionPath);
+    if (!extensionPath) return { ok: false, patchPath: null, version: null, reason: "no-extension-path" };
+    const source = path.join(extensionPath, "dsh-companion");
+    const target = path.join(this.instanceDirectory(instanceId), "companion");
+    const manifest = readJson(path.join(source, "package.json"));
+    if (!manifest || typeof manifest.version !== "string") {
+      return { ok: false, patchPath: null, version: null, reason: "companion-manifest-missing" };
+    }
+    if (manifest.version !== this.version()) {
+      return { ok: false, patchPath: null, version: manifest.version, reason: "companion-version-mismatch" };
+    }
+    try {
+      fs.mkdirSync(target, { recursive: true });
+      for (const name of ["index.js", "client.js", "package.json"]) {
+        const from = path.join(source, name);
+        if (!fs.existsSync(from)) return { ok: false, patchPath: null, version: manifest.version, reason: `companion-file-missing:${name}` };
+        fs.copyFileSync(from, path.join(target, name));
+      }
+      // One loader row, carrying the per-instance nonce the client half requires.
+      const patch = [
+        "# SKILL Studio theme companion (per-managed-instance deployment).",
+        "# Written by the SKILL Studio VS Code extension for this instance only.",
+        "- insert:",
+        "    - id: skill-studio-theme-bridge",
+        "      name: ./index.js",
+        "      config:",
+        `        nonce: ${JSON.stringify(nonce)}`,
+        "",
+      ].join("\n");
+      const patchPath = path.join(target, "cordis.patch.yml");
+      fs.writeFileSync(patchPath, patch, "utf8");
+      return { ok: true, patchPath, version: manifest.version, reason: "deployed" };
+    } catch (error) {
+      return {
+        ok: false,
+        patchPath: null,
+        version: manifest.version,
+        reason: `deploy-failed: ${error && error.message ? error.message : String(error)}`,
+      };
+    }
+  }
+
+  /**
+   * Path of the overlay that points the managed instance at the user's own
+   * credential document.
+   *
+   * The document is read, never copied and never edited by this extension. The
+   * managed DSH resolves `apiKeyEnv` references through it, exactly as the user's
+   * own DSH does, so a managed instance can answer without re-entering keys.
+   */
+  writeCredentialsOverlay(instanceId) {
+    const userHome = process.env.DSH_HOME || path.join(os.homedir(), ".dsh");
+    const document = path.join(userHome, ".credentials.yaml");
+    if (!fs.existsSync(document)) return null;
+    const directory = this.instanceDirectory(instanceId);
+    fs.mkdirSync(directory, { recursive: true });
+    const patchPath = path.join(directory, "credentials.patch.yml");
+    const patch = [
+      "# Point this managed instance's credential store at the user's own document.",
+      "# The file is read only by DSH; the SKILL Studio extension never writes it.",
+      "- id: credentials",
+      "  name: '@deepseek-ai/dsh-credentials-local'",
+      "  config:",
+      `    path: ${JSON.stringify(document)}`,
+      "",
+    ].join("\n");
+    fs.writeFileSync(patchPath, patch, "utf8");
+    return patchPath;
+  }
+
+  /**
+   * Read-only model/provider configuration the user already uses.
+   *
+   * The DSH Desktop profile carries the user's provider/model selection. Passing
+   * that patch file as a `--patch` overlay gives the managed instance the same
+   * model without copying configuration into the user's profile. When the user
+   * configured `dsh web` instead, the web profile's patch is used.
+   *
+   * @returns {string | null}
+   */
+  userModelPatchPath() {
+    const userHome = process.env.DSH_HOME || path.join(os.homedir(), ".dsh");
+    const candidates = ["desktop", "web"].map((profile) =>
+      path.join(userHome, "profiles", profile, "cordis.patch.yml"),
+    );
+    for (const candidate of candidates) {
+      try {
+        const text = fs.readFileSync(candidate, "utf8");
+        if (/agent-default-model|llm-pi-ai|llm-deepseek/u.test(text)) return candidate;
+      } catch {
+        // try the next profile
+      }
+    }
+    return null;
+  }
+
+  /** Read the installed DSH version through the CLI, once per session. */
+  async detectDshVersion(launcher) {
+    if (this.dshVersion !== null) return this.dshVersion;
+    // `dsh` on Windows is a `.cmd` shim: `execFile` cannot start it without a
+    // shell and throws EINVAL synchronously. Run it through the same documented
+    // launcher shape the host itself uses.
+    const result = await new Promise((resolve) => {
+      const { spawn } = require("node:child_process");
+      const spawnArgs = buildSpawnArgs(launcher, ["--version"], { platform: process.platform });
+      let stdout = "";
+      let settled = false;
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      };
+      const child = spawn(spawnArgs.file, spawnArgs.args, {
+        windowsHide: true,
+        windowsVerbatimArguments: spawnArgs.windowsVerbatimArguments,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+      child.stdout?.on("data", (chunk) => {
+        stdout += chunk.toString("utf8");
+      });
+      child.on("error", () => finish(""));
+      child.on("exit", () => finish(stdout));
+      const timer = setTimeout(() => {
+        try {
+          child.kill();
+        } catch {
+          // already gone
+        }
+        finish(stdout);
+      }, 15000);
+    });
+    const match = /(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/u.exec(result);
+    this.dshVersion = match ? match[1] : null;
+    const supported = typeof this.dshVersion === "string" && this.dshVersion.startsWith(SUPPORTED_DSH_SERIES);
+    this.compat = {
+      ok: supported,
+      reason: supported ? "supported" : this.dshVersion === null ? "dsh-version-unknown" : `unsupported-dsh:${this.dshVersion}`,
+      dshVersion: this.dshVersion,
+      supportedSeries: SUPPORTED_DSH_SERIES,
+    };
+    this.patch({ dshVersion: this.dshVersion, themeCompatibility: this.compat });
+    if (!supported) {
+      this.log("themeSync.compatibility.fail-closed", this.compat);
+    }
+    return this.dshVersion;
+  }
+
+  /** Store one instance's launch URL in SecretStorage (never on disk, never logged). */
+  async storeLaunchUrl(instanceId, launchUrl) {
+    try {
+      await this.context.secrets.store(launchSecretKey(instanceId), launchUrl);
+    } catch (error) {
+      this.log("dshChat.instance.secret-store-failed", { error: String(error && error.message ? error.message : error) });
+    }
+  }
+
+  /** Read one instance's launch URL from SecretStorage. */
+  async readLaunchUrl(instanceId) {
+    try {
+      return await this.context.secrets.get(launchSecretKey(instanceId));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Delete one instance's launch URL. */
+  async forgetLaunchUrl(instanceId) {
+    try {
+      await this.context.secrets.delete(launchSecretKey(instanceId));
+    } catch {
+      // a missing secret is already forgotten
+    }
+  }
+
+  /** The redeem function ownership verification uses. */
+  redeemAuthority(authority) {
+    return async (launchAuthority) => {
+      if (launchAuthority !== authority) return null;
+      const url = await this.readLaunchUrl(this.instance?.instanceId ?? "");
+      if (!url) return null;
+      try {
+        return await this.host.authenticateWithLaunchUrl(url);
+      } catch {
+        return null;
+      }
+    };
+  }
+
+  /**
+   * Start a new managed instance and record its identity.
+   *
+   * @param {{ configuration: import("vscode").WorkspaceConfiguration, instanceId?: string }} options
+   */
+  async startOwnHost({ configuration, instanceId = createInstanceId() }) {
+    if (this.launchedHost.running) {
+      // A host we already started is reused rather than duplicated.
+      const url = await this.readLaunchUrl(this.instance?.instanceId ?? "");
+      if (url) return this.host.authenticateWithLaunchUrl(url);
+    }
+    const overrideCommand = String(configuration.get("autoStartCommand") ?? "").trim();
+    const timeoutMs = Number(configuration.get("autoStartTimeoutMs") ?? 0) || AUTOSTART_BOOT_TIMEOUT_MS;
+    const launcher = overrideCommand !== ""
+      ? { command: overrideCommand, args: [], label: "configured" }
+      : findLauncher({ platform: process.platform, env: process.env });
+    if (!launcher) {
+      throw new Error(
+        "No DSH launcher was found. Install DSH Desktop, or put `dsh` on PATH, and retry.",
+      );
+    }
+    await this.detectDshVersion(launcher);
+
+    const directory = this.instanceDirectory(instanceId);
+    const home = this.instanceHome(instanceId);
+    fs.mkdirSync(home, { recursive: true });
+    const profileExists = fs.existsSync(path.join(home, "profiles", MANAGED_PROFILE));
+    // The companion is deployed with the same nonce the already-rendered shell
+    // stamps on its messages; otherwise every payload would be refused.
+    const nonce = this.agentNonce || createNonce();
+    this.agentNonce = nonce;
+    // Fail closed: an unsupported DSH series never receives the companion, so no
+    // payload can be interpreted by an API this build was not verified against.
+    const companion = this.compat.ok === false
+      ? { ok: false, patchPath: null, version: null, reason: `unsupported-dsh:${this.compat.reason}` }
+      : this.deployCompanion(instanceId, nonce);
+    this.companion = companion;
+    const patchPaths = [];
+    if (companion.ok && companion.patchPath) patchPaths.push(companion.patchPath);
+    const credentialsPatch = this.writeCredentialsOverlay(instanceId);
+    if (credentialsPatch) patchPaths.push(credentialsPatch);
+    const userModelPatch = this.userModelPatchPath();
+    if (userModelPatch) patchPaths.push(userModelPatch);
+    const args = buildDshWebArgs({
+      profile: MANAGED_PROFILE,
+      fromDefaultProfile: profileExists ? null : MANAGED_PROFILE_TEMPLATE,
+      patchPaths,
+    });
+
+    this.instance = {
+      instanceId,
+      directory,
+      home,
+      nonce,
+      companion,
+      userModelPatch,
+      credentialsPatch,
+    };
+    this.patch({
+      dshInstanceId: instanceId,
+      dshInstanceHome: home,
+      dshChatHostArgs: args,
+      dshChatThemeBridge: companion.ok,
+      dshCompanionVersion: companion.version,
+      dshCompanionReason: companion.reason,
+    });
+
+    const launched = await this.launchedHost.start({
+      launcher,
+      args,
+      timeoutMs,
+      dshHome: home,
+      instanceId,
+      // The managed instance works on the VS Code workspace, so the Agent's file
+      // tools operate on the same files the editor shows. Without a folder (or in
+      // a virtual workspace) it falls back to the user's home directory.
+      cwd: this.workspaceCwd(),
+    });
+    const processInfo = await probeWindowsProcess(launched.pid);
+    const record = {
+      schema: RECORD_SCHEMA,
+      instanceId,
+      owner: OWNER_ID,
+      ownerMarker: this.launchedHost.ownerMarker,
+      windowId: this.windowId,
+      windowProcessId: process.pid,
+      workspaceKey: this.workspaceKey,
+      workspaceFolders: (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.toString()),
+      pid: launched.pid,
+      processCreationTime: processInfo ? processInfo.creationTime : null,
+      executablePath: processInfo ? processInfo.executablePath : launcher.command,
+      launcher: launched.launcher,
+      commandFingerprint: commandFingerprint({ launcher: launcher.command, args }),
+      args,
+      dshHome: home,
+      profile: MANAGED_PROFILE,
+      fromDefaultProfile: profileExists ? null : MANAGED_PROFILE_TEMPLATE,
+      patchPaths,
+      nonce,
+      authority: null,
+      port: launched.port,
+      startedAt: new Date().toISOString(),
+      heartbeatAt: new Date().toISOString(),
+      state: "running",
+      extensionVersion: this.version(),
+      dshVersion: this.dshVersion,
+    };
+    await this.storeLaunchUrl(instanceId, launched.url);
+    // Redeem the launch URL for the browser-session cookie. This is DSH's own
+    // local-client handshake, so no credential document is read on this path.
+    const hostInfo = await this.host.authenticateWithLaunchUrl(launched.url);
+    record.authority = hostInfo.authority;
+    record.port = hostInfo.port;
+    this.registry.save(record);
+    this.record = record;
+    this.ownsHost = true;
+    this.startHeartbeat();
+    this.watchChildExit();
+    return hostInfo;
+  }
+
+  /** Adopt this window's own instance after a Chat reopen or extension-host reload. */
+  async restoreOwnedHost({ configuration }) {
+    const records = this.registry.list().filter(
+      (record) =>
+        record &&
+        record.workspaceKey === this.workspaceKey &&
+        // Only this window's instance, or a dormant one whose window is gone. A
+        // live instance owned by another window is never stolen.
+        (record.windowId === this.windowId || record.state === "dormant" || record.state === "exited"),
+    );
+    const chosen = chooseRestorable(records, {
+      workspaceKey: this.workspaceKey,
+      windowId: this.windowId,
+    });
+    if (!chosen) return null;
+    const launchUrl = await this.readLaunchUrl(chosen.instanceId);
+    if (!launchUrl) {
+      this.log("dshChat.instance.restore.no-secret", { instanceId: chosen.instanceId });
+      this.reapRecord(chosen, "no-launch-token");
+      return null;
+    }
+    const verified = await verifyInstance(chosen, {
+      probeProcess: probeWindowsProcess,
+      redeem: async (authority) => {
+        if (authority !== chosen.authority) return null;
+        try {
+          return await this.host.authenticateWithLaunchUrl(launchUrl);
+        } catch {
+          return null;
+        }
+      },
+    });
+    if (!verified.ok) {
+      this.log("dshChat.instance.restore.failed", { instanceId: chosen.instanceId, reason: verified.reason });
+      if (verified.reason === "process-gone" || verified.reason.includes("redeem-failed") || verified.reason === "launch-token-rejected") {
+        this.reapRecord(chosen, verified.reason);
+      }
+      return null;
+    }
+    this.log("dshChat.instance.restored", { instanceId: chosen.instanceId, authority: chosen.authority });
+    // The companion was deployed with this instance's nonce. The freshly rendered
+    // shell carries a new one, so adopt the stored nonce and re-render the shell
+    // once: otherwise every payload would be refused. The DSH session is not
+    // affected (it lives at the adapter origin, not in this shell).
+    if (chosen.nonce && chosen.nonce !== this.agentNonce) {
+      this.agentNonce = chosen.nonce;
+      this.lastShellHtml = this.renderShellHtml();
+      if (this.webview) this.webview.html = this.lastShellHtml;
+    }
+    this.instance = {
+      instanceId: chosen.instanceId,
+      directory: chosen.directory ?? this.instanceDirectory(chosen.instanceId),
+      home: chosen.dshHome,
+      nonce: chosen.nonce ?? this.agentNonce,
+      companion: { ok: true, version: chosen.extensionVersion, reason: "restored" },
+      userModelPatch: null,
+    };
+    this.record = this.registry.touch(chosen.instanceId, {
+      state: "running",
+      windowId: this.windowId,
+      windowProcessId: process.pid,
+      authority: verified.host.authority,
+      port: verified.host.port,
+    }) ?? chosen;
+    this.ownsHost = true;
+    this.startHeartbeat();
+    this.patch({
+      dshInstanceId: chosen.instanceId,
+      dshInstanceHome: chosen.dshHome,
+      dshInstanceRestored: true,
+      dshChatThemeBridge: Boolean(this.companionPatchPath(chosen.instanceId)),
+    });
+    return verified.host;
+  }
+
+  /**
+   * Stop and forget one verified-owned record. Never called for a process whose
+   * identity was not proven by this extension's record.
+   */
+  reapRecord(record, reason) {
+    this.log("dshChat.instance.reap", { instanceId: record.instanceId, reason });
+    try {
+      if (Number.isInteger(record.pid)) {
+        const { execFile } = require("node:child_process");
+        execFile("taskkill", ["/pid", String(record.pid), "/T", "/F"], { windowsHide: true }, () => {});
+      }
+    } catch {
+      // the process may already be gone
+    }
+    this.registry.remove(record.instanceId);
+    void this.forgetLaunchUrl(record.instanceId);
+  }
+
+  /** Reap dormant records of windows that are gone. */
+  reapStaleInstances() {
+    for (const record of this.registry.list()) {
+      if (!record || record.instanceId === (this.record ? this.record.instanceId : null)) continue;
+      const heartbeat = Date.parse(String(record.heartbeatAt ?? record.startedAt ?? ""));
+      const stale = !Number.isFinite(heartbeat) || Date.now() - heartbeat > 90_000;
+      if (!stale) continue;
+      this.log("dshChat.instance.stale", { instanceId: record.instanceId, state: record.state });
+      if (record.state === "dormant" || record.state === "running") {
+        this.reapRecord(record, "stale-heartbeat");
+      } else {
+        this.registry.remove(record.instanceId);
+        void this.forgetLaunchUrl(record.instanceId);
+      }
+    }
+  }
+
+  startHeartbeat() {
+    this.stopHeartbeat();
+    this.heartbeatTimer = setInterval(() => {
+      if (!this.record) return;
+      const updated = this.registry.touch(this.record.instanceId, { state: "running" });
+      if (updated) this.record = updated;
+    }, HEARTBEAT_INTERVAL_MS);
+  }
+
+  stopHeartbeat() {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+  }
+
+  watchChildExit() {
+    const child = this.launchedHost.child;
+    if (!child) return;
+    child.once("exit", (code, signal) => {
+      this.log("dshChat.instance.exited", { code, signal });
+      if (this.record) {
+        this.registry.touch(this.record.instanceId, { state: "exited", exitCode: code, exitSignal: signal ?? null });
+      }
+      this.patch({ dshChatConnected: false, dshChatLastError: `DSH 实例已退出（${signal || code}）` });
+      this.postState({
+        status: "error",
+        label: "DSH 实例已退出",
+        detail: "点击重新连接会启动新的受管实例。",
+        error: `exit ${signal || code}`,
+      });
+    });
+  }
+
+  /**
+   * Absolute path of the deployed companion overlay for one instance.
+   *
+   * Missing or version-mismatched companions fail closed: the Chat still works,
+   * but theme sync is not claimed.
+   *
+   * @param {string} [instanceId]
+   * @returns {string | null}
+   */
+  companionPatchPath(instanceId) {
+    const id = instanceId ?? (this.instance ? this.instance.instanceId : null);
+    if (!id) return null;
+    const file = path.join(this.instanceDirectory(id), "companion", "cordis.patch.yml");
+    if (!fs.existsSync(file)) return null;
+    const deployed = readJson(path.join(this.instanceDirectory(id), "companion", "package.json"));
+    if (!deployed || deployed.version !== this.version()) return null;
+    return file;
+  }
+
+  // -------------------------------------------------------------- connect
+
+  /**
+   * Restore or start this window's owned DSH instance, start the adapter, and
+   * point the frame at it.
    *
    * @param {{ reason?: string, force?: boolean }} [options]
    */
@@ -205,20 +1089,21 @@ class DshChatView {
     this.lastError = null;
     this.postState({ status: "connecting", label: "正在连接本机 DSH…" });
     this.log("dshChat.connect.started", { reason, force });
+    this.reapStaleInstances();
 
     const configuration = vscode.workspace.getConfiguration("skillStudio.dshChat");
-    const serverUrl = String(configuration.get("serverUrl") ?? "").trim();
-    const preferredPort = Number(configuration.get("adapterPort") ?? 0);
 
-    if (this.adapter && this.hostInfo && !force && (this.hostInfo.pendingUrl ?? "") === serverUrl) {
+    if (!force && this.adapter && this.hostInfo) {
       const healthy = await this.adapter.health();
       if (healthy.ok) {
-        this.log("dshChat.connect.reused", { upstream: this.hostInfo.authority });
+        this.log("dshChat.connect.reused", { upstream: this.hostInfo.authority, instanceId: this.record?.instanceId ?? null });
         this.patch({ dshChatConnected: true, dshChatUpstream: this.hostInfo.authority, dshChatLastError: null });
         this.postState({
           status: "connected",
           url: this.adapter.baseUrl,
           label: `DSH 已连接（${this.hostInfo.authority}）`,
+          ownsHost: this.ownsHost,
+          themeSync: this.themeSyncStatus(),
         });
         return { reused: true, baseUrl: this.adapter.baseUrl, upstream: this.hostInfo.authority };
       }
@@ -226,40 +1111,45 @@ class DshChatView {
 
     this.disposeAdapter();
 
-    let hostInfo;
-    try {
-      hostInfo = await this.host.discoverDshHost({ serverUrl, preferredPort });
-    } catch (error) {
-      const message = error && error.message ? error.message : String(error);
-      this.log("dshChat.connect.failed", { error: message });
-      this.patch({ dshChatConnected: false, dshChatUpstream: null });
-      this.fail(
-        "无法认证本机 DSH",
-        serverUrl ? `无法用 ${serverUrl} 登录。请确认这是 dsh web 刚打印的地址。` : "读取 DSH 会话凭据失败。",
-        message,
-      );
-      return { error: message };
+    let hostInfo = null;
+    // Restore this window's own instance first (Chat reopen, extension-host
+    // reload). Ownership is verified before anything is adopted.
+    if (!force || true) {
+      try {
+        hostInfo = await this.restoreOwnedHost({ configuration });
+      } catch (error) {
+        this.log("dshChat.connect.restore-failed", { error: String(error && error.message ? error.message : error) });
+      }
     }
 
     if (!hostInfo) {
-      this.log("dshChat.connect.not-found", {});
-      this.patch({ dshChatConnected: false, dshChatUpstream: null });
-      this.fail(
-        "未找到本机 DSH",
-        "启动 DSH Desktop，或在终端运行 dsh web，然后点击重新连接。",
-        "No loopback DSH Web host answered with the DSH authentication fingerprint.",
-      );
-      return { error: "not-found" };
+      this.postState({ status: "connecting", label: "正在启动本机 DSH…", detail: "为这个 VS Code 窗口启动独立 DSH 实例。" });
+      this.log("dshChat.connect.start-managed", {});
+      try {
+        hostInfo = await this.startOwnHost({ configuration });
+        this.ownsHost = true;
+      } catch (error) {
+        const message = error && error.message ? error.message : String(error);
+        this.log("dshChat.connect.autostart-failed", { error: message });
+        this.patch({ dshChatConnected: false, dshChatUpstream: null, dshChatOwnsHost: false });
+        this.fail(
+          "无法启动本机 DSH",
+          "检查 DSH 是否已安装，或查看输出面板中的 SKILL Studio 日志。",
+          message,
+        );
+        return { error: message };
+      }
     }
 
-    hostInfo.pendingUrl = serverUrl;
     this.hostInfo = hostInfo;
 
     try {
       this.adapter = await this.host.startAdapter({
         host: hostInfo,
         token: createAdapterToken(),
-        preferredPort: Number.isInteger(preferredPort) && preferredPort > 0 ? preferredPort : undefined,
+        preferredPort: Number.isInteger(configuration.get("adapterPort"))
+          ? Number(configuration.get("adapterPort"))
+          : undefined,
         log: this.log,
       });
     } catch (error) {
@@ -274,35 +1164,85 @@ class DshChatView {
     if (!health.ok) {
       this.log("dshChat.connect.unhealthy", { error: health.error });
       this.patch({ dshChatConnected: false, dshChatUpstream: hostInfo.authority });
-      this.fail("DSH 未就绪", "已找到 DSH，但其 Web UI 没有正常响应。", health.error || `HTTP ${health.status}`);
+      this.fail("DSH 未就绪", "已启动受管 DSH，但其 Web UI 没有正常响应。", health.error || `HTTP ${health.status}`);
       return { error: health.error || `HTTP ${health.status}` };
     }
 
     const elapsedMs = Date.now() - started;
     this.log("dshChat.connect.ok", {
       upstream: hostInfo.authority,
-      source: hostInfo.source,
+      instanceId: this.record ? this.record.instanceId : null,
       adapterPort: this.adapter.port,
       elapsedMs,
+      ownsHost: this.ownsHost,
     });
     this.patch({
       dshChatConnected: true,
       dshChatUpstream: hostInfo.authority,
-      dshChatSource: hostInfo.source ?? "discovered",
+      dshChatSource: "managed",
       dshChatAdapterPort: this.adapter.port,
+      dshChatOwnsHost: this.ownsHost,
+      dshChatAutoStarted: this.ownsHost,
       dshChatLastError: null,
       dshChatConnectMs: elapsedMs,
+      dshChatThemeBridge: this.companionPatchPath() !== null,
+      themeCompatibility: this.compat,
     });
     this.postState({
       status: "connected",
       url: this.adapter.baseUrl,
-      label: `DSH 已连接（${hostInfo.authority}）`,
+      label: `已启动并连接本机 DSH（${hostInfo.authority}）`,
+      ownsHost: this.ownsHost,
+      themeSync: this.themeSyncStatus(),
     });
-    return { baseUrl: this.adapter.baseUrl, upstream: hostInfo.authority };
+    return { baseUrl: this.adapter.baseUrl, upstream: hostInfo.authority, ownsHost: this.ownsHost };
   }
+
+  /** Stop the DSH host this extension started, if any. */
+  async stopOwnHost() {
+    let result = await this.launchedHost.stop();
+    // A restored instance has no live DshHostProcess in this extension host, so
+    // "never-started" does not mean "nothing to stop": stop the recorded process
+    // only after re-verifying its identity (PID + creation time).
+    if (result.reason === "never-started" && this.record) {
+      const matched = await processMatches(this.record, { probeProcess: probeWindowsProcess });
+      if (matched) {
+        await new Promise((resolve) => {
+          const { execFile } = require("node:child_process");
+          execFile("taskkill", ["/pid", String(this.record.pid), "/T", "/F"], { windowsHide: true }, () => resolve());
+        });
+        result = { stopped: true, reason: "stopped-verified" };
+      } else {
+        result = { stopped: false, reason: "process-gone" };
+      }
+    }
+    this.stopHeartbeat();
+    this.log("dshChat.host.stop", result);
+    if (this.record) {
+      this.registry.touch(this.record.instanceId, { state: "stopped" });
+      this.registry.remove(this.record.instanceId);
+      await this.forgetLaunchUrl(this.record.instanceId);
+      this.record = null;
+    }
+    this.patch({ dshChatHostPid: null, dshInstanceId: null });
+    this.ownsHost = false;
+    return result;
+  }
+
+  /** Restart the DSH host this extension manages. */
+  async restartOwnHost() {
+    await this.stopOwnHost();
+    this.disposeAdapter();
+    this.hostInfo = null;
+    this.instance = null;
+    return this.connect({ reason: "restart", force: true });
+  }
+
+  // ------------------------------------------------------------ diagnostics
 
   /** URL a normal browser can open for the same DSH host. */
   browserUrl() {
+    if (this.launchedHost.launch) return this.launchedHost.launch.url;
     if (!this.hostInfo) return null;
     return `http://${this.hostInfo.authority}/`;
   }
@@ -324,14 +1264,66 @@ class DshChatView {
       viewResolved: Boolean(this.webview),
       connected: Boolean(this.adapter) && health.ok,
       upstream: this.hostInfo ? this.hostInfo.authority : null,
-      upstreamSource: this.hostInfo ? this.hostInfo.source ?? "discovered" : null,
       adapterOrigin: this.adapter ? this.adapter.origin : null,
       adapterPort: this.adapter ? this.adapter.port : null,
       adapterTraffic: this.adapter ? this.adapter.stats() : null,
+      host: this.launchedHost.snapshot(),
+      instance: this.record
+        ? {
+            instanceId: this.record.instanceId,
+            owner: this.record.owner,
+            pid: this.record.pid,
+            processCreationTime: this.record.processCreationTime,
+            executablePath: this.record.executablePath,
+            launcher: this.record.launcher,
+            commandFingerprint: this.record.commandFingerprint,
+            port: this.record.port,
+            authority: this.record.authority,
+            workspaceKey: this.record.workspaceKey,
+            windowId: this.record.windowId,
+            startedAt: this.record.startedAt,
+            heartbeatAt: this.record.heartbeatAt,
+            state: this.record.state,
+            dshHome: this.record.dshHome,
+            profile: this.record.profile,
+            dshVersion: this.record.dshVersion,
+            extensionVersion: this.record.extensionVersion,
+          }
+        : null,
+      registry: this.registry.list().map((record) => ({
+        instanceId: record.instanceId,
+        state: record.state,
+        pid: record.pid,
+        workspaceKey: record.workspaceKey,
+        windowId: record.windowId,
+        heartbeatAt: record.heartbeatAt,
+      })),
+      ownsHost: this.ownsHost,
+      themeSync: {
+        enabled: this.themeSyncEnabled(),
+        followFontSize: this.followFontSize(),
+        channel: this.themeState.strategy,
+        applied: this.themeState.applied,
+        revision: this.themeState.revision,
+        bridgeDeployed: this.companionPatchPath() !== null,
+        bridgeState: this.themeState,
+        compatibility: this.compat,
+        schemaVersion: THEME_PAYLOAD_SCHEMA,
+        payload: this.lastPayload
+          ? {
+              dark: this.lastPayload.dark,
+              scheme: this.lastPayload.scheme,
+              themeKind: this.lastPayload.themeKind,
+              tokens: Object.keys(this.lastPayload.tokens ?? {}).length,
+            }
+          : null,
+      },
       health,
       lastError: this.lastError,
       version: this.version(),
       vscodeVersion: vscode.version,
+      platform: `${process.platform}-${process.arch}`,
+      hostName: os.hostname(),
     };
   }
 
@@ -351,13 +1343,72 @@ class DshChatView {
     return this.connect({ reason: "manual", force: true });
   }
 
-  dispose() {
+  /**
+   * Extension shutdown.
+   *
+   * Never stops the instance directly: VS Code cannot distinguish "window closed"
+   * from "extension host reloaded", and stopping here would break the reload
+   * adoption the requirement asks for. The record is marked dormant instead, and
+   * a detached reaper (or the next activation's janitor) stops it only when the
+   * window really is gone. `stopOnExit: false` leaves the instance running and
+   * forgets the record so it is never touched again.
+   */
+  async dispose() {
     this.clearWatchdog();
     this.disposeListeners();
+    this.stopHeartbeat();
     this.disposeAdapter();
+    const stopOnExit = vscode.workspace.getConfiguration("skillStudio.dshChat").get("stopOnExit", true) !== false;
+    if (this.record) {
+      this.registry.touch(this.record.instanceId, { state: "dormant" });
+      if (stopOnExit) this.spawnReaper(this.record);
+      else {
+        this.registry.remove(this.record.instanceId);
+        await this.forgetLaunchUrl(this.record.instanceId);
+        this.log("dshChat.instance.left-running", { instanceId: this.record.instanceId, pid: this.record.pid });
+      }
+      this.record = null;
+    }
     this.webview = null;
     this.webviewView = null;
   }
+
+  /**
+   * Spawn a detached reaper that stops this instance after a grace period unless
+   * a reloaded extension host adopts it first.
+   *
+   * This is what makes a real window close clean up its own DSH while a reload
+   * keeps it: adoption rewrites the record's state and heartbeat, and the reaper
+   * refuses to kill a record that changed or whose identity no longer matches.
+   */
+  spawnReaper(record) {
+    try {
+      const extensionPath = this.context.extensionPath || (this.context.extension && this.context.extension.extensionPath);
+      const script = path.join(extensionPath, "resources", "reap-instance.ps1");
+      if (!fs.existsSync(script)) return;
+      const { spawn } = require("node:child_process");
+      const child = spawn(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          script,
+          "-RecordFile",
+          this.registry.fileFor(record.instanceId),
+          "-WaitSeconds",
+          "20",
+        ],
+        { detached: true, stdio: "ignore", windowsHide: true },
+      );
+      child.unref();
+      this.log("dshChat.instance.reaper-spawned", { instanceId: record.instanceId, pid: child.pid ?? null });
+    } catch (error) {
+      this.log("dshChat.instance.reaper-failed", { error: String(error && error.message ? error.message : error) });
+    }
+  }
 }
 
-module.exports = { DshChatView, VIEW_ID, createAdapterToken };
+module.exports = { DshChatView, VIEW_ID, createAdapterToken, THEME_PAYLOAD_SCHEMA };

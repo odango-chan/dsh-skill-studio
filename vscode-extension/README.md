@@ -1,107 +1,116 @@
 # SKILL Studio for VS Code
 
-SKILL Studio ships **two bundled entries** from one source tree:
+**One extension ships the whole SKILL Studio surface**: the SKILL Studio Light and Dark colour themes, the
+file icon theme, the Markdown preview style, and the real DeepSeek Harness Chat in the right Secondary Side
+Bar — with an automatically managed, per-window DSH instance and VS Code theme following.
 
-- `dist/node/extension.js` — the Node entry (`main`), used by VS Code Desktop's local extension host. This is the entry that hosts the real DSH Chat.
-- `dist/web/extension.js` — the Web Worker entry (`browser`), used by VS Code for the Web (vscode.dev, github.dev) and by `@vscode/test-web`. It keeps the SKILL Studio welcome view and explains why DSH Chat needs the Desktop host.
+The extension ships **two bundled entries** from one source tree:
 
-> **Why two entries?** Version 0.1.1 shipped only a `browser` entry *and* pinned `extensionKind: ["ui"]`. VS Code Desktop then places the extension in the local **Node** extension host (`pickRunningLocation ... [ui] => LocalProcess`), which has no `main` to load. `activate()` resolves without running any code: no Output Channel, no commands, no Webview view provider, and the sidebar spins forever. Shipping a real Node entry removed that failure mode; the Web entry is still required for vscode.dev.
+- `dist/node/extension.js` — the Node entry (`main`), used by VS Code Desktop's local extension host. This is
+  the entry that hosts the real DSH Chat, starts the managed DSH instance and reads VS Code settings.
+- `dist/web/extension.js` — the Web Worker entry (`browser`), used by VS Code for the Web and by
+  `@vscode/test-web`. It keeps the SKILL Studio welcome view and explains why DSH Chat needs the Desktop host.
 
 ## What it contributes
 
 | Surface | Where | What |
 | --- | --- | --- |
+| **SKILL Studio Light** / **SKILL Studio Dark** | `Preferences: Color Theme` | Matched colour themes (206 colour ids each) |
+| **SKILL Studio File Icons** | `Preferences: File Icon Theme` | The project's own file/folder artwork |
+| Markdown preview style | Markdown preview | The same visual contract as the editor, in both palettes |
 | SKILL Studio | Activity Bar | Welcome view with lifecycle diagnostics |
-| **DSH Chat** | **Secondary Side Bar (right)** | The real DSH Web UI, connected to the local DSH host |
+| **DSH Chat** | **Secondary Side Bar (right)** | The real DSH Web UI, served by this window's managed DSH instance |
 
-The DSH Chat pane embeds the actual DeepSeek Harness client — sessions, streaming
-replies, tool calls, approval cards and model/permission selection all behave as
-they do in a browser, because that is what runs inside the frame. The extension
-contributes the frame, host discovery, authentication and connection state; it
-does not re-implement chat.
+Nothing is forced: installing the extension does not change your current theme or your DSH installation.
 
-Commands (`SKILL Studio` category):
+The DSH Chat pane embeds the actual DeepSeek Harness client — sessions, streaming replies, tool calls,
+approval cards and model/permission selection all behave as they do in a browser, because that is what runs
+inside the frame. The extension contributes the frame, the managed instance lifecycle, authentication,
+connection state and the appearance bridge; it does not re-implement chat.
 
-- `Open DSH Chat` — focus the right sidebar and connect
-- `Reconnect DSH Chat` — re-discover the host and rebuild the connection
-- `Open DSH in Browser` — open the same host in the default browser
-- `Show DSH Chat Diagnostics` — upstream, adapter, traffic counters, last error
-- `Open SKILL Studio` / `Check Status` / `Show Diagnostics` / `Retry View` — the welcome view lifecycle
+## Instance rules
 
-Settings:
+- **Every VS Code window gets its own DSH instance**, started by this extension with its own isolated
+  `DSH_HOME` (sessions, storages, logs and plugins are private to that window).
+- **A DSH you started is never touched.** DSH Desktop, a terminal `dsh web`, another application's DSH and
+  another window's DSH are never discovered, adopted, themed or stopped.
+- Closing the Chat keeps the instance. Reopening reuses it. An extension-host reload restores the same
+  instance after identity verification. A real window close is cleaned up by a verified reaper.
+- Your credential document and model configuration are supplied to the managed instance **read-only** through
+  per-process loader overlays: nothing is copied, and nothing is written to your DSH profile.
 
-- `skillStudio.dshChat.serverUrl` — optional `dsh web` launch URL; empty means auto-detect
-- `skillStudio.dshChat.adapterPort` — preferred loopback port for the connection bridge (`0` = OS-assigned)
+## Theme following
 
-## Requirements
+The DSH Chat follows the active VS Code colour theme, the measured UI font, the editor font and the font
+sizes, and it updates live — switching the theme or changing `editor.fontSize` never reloads the DSH document
+and never recreates a session.
 
-- Node.js 20 or newer, npm
-- VS Code 1.91 or newer (Desktop, for DSH Chat)
-- A local DSH host: the DSH Desktop app, or `dsh web` running in a terminal
+The appearance is applied by a real DSH client plugin (`dsh-companion/`, deployed into the instance from this
+VSIX) through DSH's **official** theme service — `ctx.theme.overrideTokens("skill-studio-theme-bridge", …)`.
+There is no DOM styling, no injected stylesheet, no `!important`. UI text and code are mapped from different
+sources (measured workbench font vs `editor.fontFamily`/`editor.fontSize`). The companion validates the
+payload schema (version, source, revision, token allow-list, font ranges) and restores DSH's native theme on
+disposal.
 
-## Install dependencies and run the automated tests
+## Commands (`SKILL Studio` category)
 
-From this directory:
+| Command | Effect |
+| --- | --- |
+| `Open DSH Chat` (`Ctrl+Alt+D` / `Cmd+Alt+D`) | Focus the right side bar and connect (restoring or starting this window's instance) |
+| `Restore DSH Chat` | Re-verify and restore this window's instance, or start a new one |
+| `Reconnect DSH Chat` | Reconnect the adapter to the same instance |
+| `Restart the DSH Instance Started by This Extension` | Stop and start this window's instance |
+| `Start Local DSH` / `Stop the DSH Instance Started by This Extension` | Explicit process control for the owned instance |
+| `Open DSH in Browser` | Open this window's instance in the default browser |
+| `Show DSH Chat Diagnostics` / `Show Theme Sync Diagnostics` | Instance identity, registry, adapter traffic, theme channel and last error |
+| `Apply SKILL Studio Light/Dark Theme` / `Apply SKILL Studio File Icons` | Apply at workspace scope (never your global settings) |
+| `Open SKILL Studio` / `Check Status` / `Show Diagnostics` / `Retry View` | The welcome view lifecycle |
 
-```sh
+## Settings
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `skillStudio.dshChat.adapterPort` | `0` | Preferred loopback port for the connection bridge (`0` = OS-assigned) |
+| `skillStudio.dshChat.autoStartCommand` | `""` | Optional absolute DSH launcher path; empty uses the DSH Desktop launcher, then `dsh` on PATH |
+| `skillStudio.dshChat.autoStartTimeoutMs` | `45000` | How long to wait for the managed instance's launch URL |
+| `skillStudio.dshChat.stopOnExit` | `true` | Stop this window's instance when the window really closes |
+| `skillStudio.themeSync.enabled` | `true` | Make the DSH Chat follow VS Code's colours and fonts |
+| `skillStudio.themeSync.followFontSize` | `true` | Map UI/editor sizes onto the DSH text/code sizes |
+| `skillStudio.themeSync.extraTokens` | `{}` | Extra DSH alias-token overrides (`{ light, dark }` pairs) |
+
+There is deliberately no "reuse my DSH" setting: adopting a process the extension did not start would mean
+either theming a document it does not own or killing the user's own DSH. Both are refused by design.
+
+## Security boundary
+
+- The managed DSH binds `127.0.0.1` only (`--host 127.0.0.1`) on an OS-assigned port.
+- The extension's loopback adapter admits the frame's own document loads by browser-authored fetch metadata;
+  every other request needs a per-start secret header/protocol token; a foreign `Origin` is refused and no
+  CORS is granted. `__status` exposes health, upstream authority and counters — never a cookie or launch
+  token.
+- The DSH launch URL (its one-shot token) is stored in VS Code SecretStorage, not on disk or in logs.
+
+## Known limits
+
+- Native Chat rebinding is impossible with public VS Code 1.149 APIs; the DSH Chat is a first-class
+  Secondary Side Bar view with a shortcut, palette and view-title entries, and the native Chat is untouched.
+- Full credential isolation would require copying your secret file, which this extension never does; the
+  managed instance shares your `.credentials.yaml` through the documented DSH credentials `path` setting.
+- No IDE bridge (clicking a file in DSH does not open the editor), no Web-host chat, no CA Mode, no WSL.
+- The instance identity probe and reaper are Windows-specific this round; other desktop platforms load the
+  extension but the managed-instance lifecycle is not verified there.
+
+## Develop
+
+```powershell
+cd vscode-extension
 npm install
 npm run build
 npm run check
-npm run test:unit      # Node-side primitives against a fake DSH host, no DSH needed
-
-# Web host: @vscode/test-web in Chromium
-npx playwright install chromium
-npm run test:web
-
-# Desktop host: downloads a VS Code Desktop build and runs the real extension host
+npm run test:unit
 npm run test:desktop
-```
-
-`test:unit` covers the parts that need no Extension Host: the credential reader,
-cookie minting, header rewriting, the HTTP and WebSocket adapter, host discovery,
-and the Webview CSP contract.
-
-`test:desktop` runs in a real VS Code Desktop window (Node extension host) and
-additionally asserts the Secondary Side Bar contribution, real DSH discovery, the
-adapter serving the DSH UI, and the Webview frame reporting loaded. It passes on
-machines without a running DSH too: it then asserts the documented "not found"
-state instead of a blank frame.
-
-## Package and install in VS Code Desktop
-
-```sh
 npm run package:vsix
-code --install-extension .\skill-studio-0.2.0.vsix
 ```
 
-Reload VS Code and run **SKILL Studio: Open DSH Chat**. The DSH Chat appears in the
-right Secondary Side Bar beside the explorer and the editor. If no DSH is running,
-the view says so and offers a retry button; start the DSH Desktop app or `dsh web`
-and retry.
-
-## How the DSH transport works
-
-The DSH Web UI authenticates every request with a signed HttpOnly cookie bound to
-its own authority, and its `/api` fence refuses cross-site origins. A Webview
-(`vscode-webview://…`) is cross-site, so the extension host runs a **loopback
-adapter**: the frame points at `http://127.0.0.1:<adapter>/dsh-<token>/`, and the
-adapter adds the DSH `Host` and cookie while dropping the browser's
-`Origin`/`Referer`/`Sec-Fetch-*`. HTTP and WebSocket upgrades are forwarded
-unchanged.
-
-The adapter reads only `client-connection/browser-session.payload.secret` from
-`$DSH_HOME/.credentials.yaml`; it never logs that document, never sends it to the
-Webview and never writes it. It also drops upstream `Set-Cookie`. See
-[`../docs/poc/vscode-dsh-chat.md`](../docs/poc/vscode-dsh-chat.md) for the full
-design and acceptance record.
-
-## Scope and known limitations
-
-- No IDE bridge yet: clicking a file inside DSH does not open the VS Code editor.
-- DSH Chat requires VS Code Desktop. In vscode.dev the view explains that the Web
-  extension host has no Node runtime to reach the local DSH host.
-- The adapter is a workaround for the absence of a first-class local-client
-  authorization in DSH; see the design note for the trade-off.
-- No Marketplace publication.
-- The actual vscode.dev sideload still needs a manual test on a machine with a
-  trusted local HTTPS certificate.
+A full Windows GUI acceptance driver lives at `test/gui/acceptance.cjs` (documented in
+[`../docs/poc/vscode-unified-studio.md`](../docs/poc/vscode-unified-studio.md)).

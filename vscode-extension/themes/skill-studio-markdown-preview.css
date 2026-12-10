@@ -1,0 +1,178 @@
+﻿/* SKILL Studio Markdown preview skin.
+ *
+ * Shipped from the same extension as the SKILL Studio color themes, through the
+ * official `contributes.markdown.previewStyles` point, so the Markdown preview
+ * uses the same visual contract as the editor without a second install.
+ *
+ * Two corrections were made against the historical file this was migrated from,
+ * both verified against the current VS Code theme colour reference:
+ *
+ *  - The historical file hard-pinned the document to the light colour scheme with
+ *    a `color-scheme` declaration in `:root`, which made every hardcoded tone
+ *    below unreadable under `SKILL Studio Dark`. That declaration is gone; the
+ *    preview now follows `--vscode-editor-background` and the active palette.
+ *  - The table tones (five light-only hex values) were
+ *    hardcoded light values. They are now derived from theme variables.
+ *
+ * `--vscode-skillstudio-markdownheading` was also dropped: no color id of that
+ * name is contributed anywhere, so the variable never resolved and the heading
+ * colour silently fell back. Headings now use the real editor accent tokens.
+ */
+html {
+  background: var(--vscode-editor-background, #ffffff);
+}
+body {
+  box-sizing: border-box;
+  max-width: 980px;
+  min-width: 0;
+  margin: 0 auto;
+  padding: 28px clamp(18px, 4vw, 52px) 64px;
+  color: var(--vscode-editor-foreground, #20314a);
+  background: var(--vscode-editor-background, #ffffff);
+  font-family: var(--vscode-markdown-font-family, var(--vscode-font-family, system-ui, -apple-system, "Segoe UI", sans-serif));
+  font-size: var(--vscode-markdown-font-size, 14px);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+h1, h2, h3, h4, h5, h6 {
+  color: var(--vscode-editor-foreground, #20314a);
+  line-height: 1.4;
+  font-weight: 650;
+  margin: 1.5em 0 .55em;
+}
+h1, h2, h3 {
+  color: var(--vscode-textLink-foreground, #0c8e7b);
+}
+h1 {
+  font-size: 24px;
+  letter-spacing: -.02em;
+  margin-top: .2em;
+  padding-bottom: .4em;
+  border-bottom: 1px solid var(--vscode-panel-border, #e1e7ef);
+}
+h2 {
+  font-size: 19px;
+  padding-bottom: .32em;
+  border-bottom: 1px solid var(--vscode-panel-border, #e1e7ef);
+}
+h3 {
+  font-size: 16px;
+  padding-left: .65em;
+  border-left: 2px solid currentColor;
+}
+h4, h5, h6 { font-size: 14px; }
+p { margin: .65em 0 1em; }
+ul, ol { margin: .5em 0 1.1em; padding-left: 1.7em; }
+li { margin: .22em 0; }
+blockquote {
+  margin: 1.1em 0;
+  padding: .25em 1em;
+  border-left: 3px solid var(--vscode-focusBorder, #0c8e7b);
+  color: var(--vscode-descriptionForeground, #697e97);
+  background: var(--vscode-textBlockQuote-background, #fbfcfe);
+  border-radius: 0 6px 6px 0;
+}
+a {
+  color: var(--vscode-textLink-foreground, #087e72);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+a:hover { color: var(--vscode-textLink-activeForeground, #317dc0); }
+a:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0c8e7b);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+code {
+  font-family: var(--vscode-editor-font-family, ui-monospace, Consolas, monospace);
+  font-size: .92em;
+  background: var(--vscode-textCodeBlock-background, var(--vscode-editorWidget-background, #edf3f9));
+  border-radius: 4px;
+  padding: 2px 5px;
+  color: var(--vscode-editor-foreground, #20314a);
+  overflow-wrap: anywhere;
+}
+pre {
+  overflow: auto;
+  max-width: 100%;
+  margin: 1.1em 0 1.4em;
+  padding: 13px 16px;
+  border: 1px solid var(--vscode-panel-border, #e1e7ef);
+  border-radius: 8px;
+  background: var(--vscode-textCodeBlock-background, var(--vscode-editorWidget-background, #fbfcfe));
+  white-space: pre;
+  line-height: 1.55;
+}
+pre code {
+  color: var(--vscode-editor-foreground, #20314a);
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+table {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  max-width: 100%;
+  /* Let long tables grow with the document; only wide tables scroll sideways. */
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: visible;
+  overscroll-behavior-x: contain;
+  margin: 1.2em 0 1.5em;
+  border: 1px solid var(--vscode-panel-border, #e1e7ef);
+  border-radius: 10px;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--vscode-editor-background, #ffffff);
+  font-size: 13px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+th, td {
+  min-width: 84px;
+  max-width: 460px;
+  padding: 10px 14px;
+  vertical-align: top;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border: 0;
+  border-bottom: 1px solid var(--vscode-panel-border, #eaf0ef);
+}
+thead th {
+  /* Derived from the theme so the header stays legible in both palettes. */
+  background: var(--vscode-sideBarSectionHeader-background, var(--vscode-editorWidget-background, transparent));
+  color: var(--vscode-sideBarSectionHeader-foreground, var(--vscode-editor-foreground, inherit));
+  font-weight: 650;
+  border-bottom: 1px solid var(--vscode-panel-border, currentColor);
+}
+thead th:first-child { border-top-left-radius: 9px; }
+thead th:last-child { border-top-right-radius: 9px; }
+tbody tr:nth-child(even) td {
+  background: var(--vscode-list-inactiveSelectionBackground, var(--vscode-editorWidget-background, transparent));
+}
+tbody tr:hover td {
+  background: var(--vscode-list-hoverBackground, var(--vscode-editorWidget-background, transparent));
+}
+tbody tr:last-child td { border-bottom: 0; }
+th[align="center"], td[align="center"] { text-align: center; }
+th[align="right"], td[align="right"] { text-align: right; }
+td code {
+  white-space: normal;
+  font-size: .9em;
+}
+hr {
+  border: 0;
+  border-top: 1px solid var(--vscode-panel-border, #e1e7ef);
+  margin: 1.6em 0;
+}
+@media (max-width: 680px) {
+  body { padding: 22px 16px 48px; font-size: 13px; }
+  h1 { font-size: 21px; }
+  h2 { font-size: 17px; }
+  th, td { padding: 8px 10px; }
+}

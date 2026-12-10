@@ -4,8 +4,31 @@
  * Webview shell for DSH Chat — pure string composition, no `vscode` import.
  *
  * Keeping the shell renderer free of the extension API lets the unit tests
- * assert the frame/CSP contract in plain Node, and keeps the security-critical
- * part of the view in one tiny, reviewable file.
+ * assert the frame/CSP/payload contract in plain Node, and keeps the
+ * security-critical part of the view in one small, reviewable file.
+ *
+ * The shell has four jobs:
+ *  1. Own the thin header and the loading/error overlay around the frame.
+ *  2. Frame the adapter with a CSP that allows only the loopback origin.
+ *  3. **Build and deliver the appearance payload.** Only a rendered Webview knows
+ *     the resolved `--vscode-*` colors and the computed UI font, so the shell
+ *     measures them and builds the payload from the token map the extension host
+ *     supplies (`theme/sync.js` is the single source of truth; nothing is
+ *     duplicated here). The payload is posted into the DSH frame, where the
+ *     official-theme-service companion applies it.
+ *  4. Report what happened, so diagnostics do not have to guess.
+ *
+ * ## Appearance channels
+ *
+ * There is exactly one: the **official** DSH theme service, reached by the
+ * companion plugin the extension deploys into the instance it started. The
+ * extension never injects styles or scripts into the DSH document and never
+ * writes DSH custom properties over the DOM; a frame that reports no companion
+ * is reported as "no bridge" rather than silently styled another way.
+ *
+ * A host-to-page `postMessage` delivers live editor-font updates without
+ * reloading the frame. If a Webview build does not deliver it, the extension host
+ * falls back to re-rendering this shell (the DSH session survives either way).
  */
 
 /** Message protocol between the Webview shell and the extension host. */
@@ -17,9 +40,21 @@ const MESSAGE = Object.freeze({
   RETRY: "retry",
   OPEN_BROWSER: "open-browser",
   DIAGNOSTICS: "diagnostics",
+  /** Host -> shell: the theme inputs changed; re-apply live. */
+  THEME: "theme",
+  /** Shell -> host: the live appearance it applied, for diagnostics. */
+  THEME_APPLIED: "theme-applied",
+  /** Shell -> host: measured colors + UI font, for diagnostics. */
+  METRICS: "metrics",
+  /** Companion -> shell -> host: the companion is live in the DSH client. */
+  THEME_BRIDGE_READY: "theme-bridge-ready",
+  /** Companion -> shell -> host: what the official theme service applied. */
+  THEME_STATE: "theme-state",
+  /** Frame -> shell -> host: the DSH document finished loading. */
+  FRAME_LOADED_ACK: "frame-loaded",
 });
 
-/** JSON-encode a value for safe interpolation inside a <script> block. */
+/** JSON-encode a value for safe interpolation inside a `<script>` block. */
 function scriptLiteral(value) {
   return JSON.stringify(value)
     .replaceAll("<", "\\u003c")
@@ -32,13 +67,48 @@ function scriptLiteral(value) {
  * Render the shell: a thin header with connection state plus the iframe that
  * carries the real, unmodified DSH Web UI.
  *
- * The header stays thin on purpose. The DSH client owns its own layout and its
- * own container-query breakpoints, so squeezing it from outside would only fight
- * it; the iframe is simply given the full width of the view.
- *
- * @param {{ nonce: string, cspSource: string, version: string }} options
+ * @param {{
+ *   nonce: string,
+ *   cspSource: string,
+ *   version: string,
+ *   themeSyncEnabled?: boolean,
+ *   themeConfig?: {
+ *     schemaVersion: string,
+ *     source: string,
+ *     nonce: string,
+ *     followFontSize: boolean,
+ *     tokenMap: Array<{ token: string, ids: string[], hc: string[] }>,
+ *     probedIds: string[],
+ *     extraTokens: Record<string, { light?: string, dark?: string }>,
+ *     editorFamily: string,
+ *     editorSizePx: number,
+ *     editorWeight: string,
+ *     editorLineHeight: number,
+ *   },
+ *   editorFontFamily?: string,
+ *   editorFontSizePx?: number,
+ * }} options
  */
-function renderShell({ nonce, cspSource, version }) {
+function renderShell(options) {
+  const {
+    nonce,
+    cspSource,
+    version,
+    themeSyncEnabled = true,
+  } = options;
+  const themeConfig = options.themeConfig ?? {
+    schemaVersion: "1.0",
+    source: "vscode",
+    nonce: "",
+    followFontSize: true,
+    tokenMap: [],
+    probedIds: [],
+    extraTokens: {},
+    editorFamily: options.editorFontFamily ?? "",
+    editorSizePx: options.editorFontSizePx ?? 14,
+    editorWeight: "",
+    editorLineHeight: 0,
+  };
   const csp = [
     "default-src 'none'",
     `style-src 'unsafe-inline' ${cspSource}`,
@@ -66,7 +136,7 @@ function renderShell({ nonce, cspSource, version }) {
     color: var(--vscode-foreground);
     background: var(--vscode-editor-background);
     font-family: var(--vscode-font-family);
-    font-size: 12px;
+    font-size: var(--vscode-font-size);
   }
   header {
     display: flex; align-items: center; gap: 6px; flex: 0 0 auto;
@@ -93,7 +163,9 @@ function renderShell({ nonce, cspSource, version }) {
   button:hover { background: var(--vscode-toolbar-hoverBackground); }
   button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
   main { position: relative; flex: 1 1 auto; min-height: 0; min-width: 0; }
-  iframe { display: block; width: 100%; height: 100%; border: 0; }
+  /* The iframe paints the VS Code canvas while the DSH document loads, which is
+     the only "first paint" work done outside DSH's own theme service. */
+  iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--vscode-editor-background); }
   .overlay {
     position: absolute; inset: 0; display: none; flex-direction: column;
     align-items: center; justify-content: center; gap: 10px; padding: 16px;
@@ -120,6 +192,12 @@ function renderShell({ nonce, cspSource, version }) {
   }
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+  /* The header must not push the frame at narrow widths: the DSH client owns the
+     layout down to 300px, so the header compresses instead of wrapping. */
+  @media (max-width: 340px) {
+    header { padding-left: 4px; gap: 4px; }
+    .label { display: none; }
+  }
 </style>
 </head>
 <body>
@@ -129,8 +207,8 @@ function renderShell({ nonce, cspSource, version }) {
     <span class="label" id="label">正在连接本机 DSH…</span>
   </div>
   <div class="actions">
-    <button id="retry" type="button" title="重新连接 DSH">⟳</button>
-    <button id="browser" type="button" title="在浏览器中打开 DSH">↗</button>
+    <button id="retry" type="button" title="重新连接 DSH">&#8635;</button>
+    <button id="browser" type="button" title="在浏览器中打开 DSH">&#8599;</button>
     <button id="diagnostics" type="button" title="DSH Chat 诊断">?</button>
   </div>
 </header>
@@ -139,13 +217,20 @@ function renderShell({ nonce, cspSource, version }) {
   <div class="overlay" id="overlay" data-visible="true">
     <div class="spinner" id="spinner"></div>
     <strong id="overlay-title">正在连接本机 DSH…</strong>
-    <p id="overlay-detail">查找本机 DSH Web 服务并注入会话凭据。</p>
+    <p id="overlay-detail">为这个窗口启动独立 DSH 实例。</p>
     <pre id="overlay-error" hidden></pre>
     <button class="primary" id="overlay-retry" type="button" hidden>重新连接</button>
   </div>
 </main>
 <script nonce="${nonce}">
   const vscode = acquireVsCodeApi();
+  // Everything the payload needs that a page cannot know comes from the host.
+  const THEME = ${scriptLiteral(themeConfig)};
+  const themeSyncEnabled = ${scriptLiteral(themeSyncEnabled === true)};
+  const FALLBACKS = ${scriptLiteral({
+    light: { canvas: "#ffffff", surface: "#ffffff", foreground: "#1f1f1f", secondary: "#616161", border: "#d4d4d4", accent: "#0c8e7b" },
+    dark: { canvas: "#1f1f1f", surface: "#252526", foreground: "#cccccc", secondary: "#9d9d9d", border: "#3c3c3c", accent: "#2fb39c" },
+  })};
   const frame = document.getElementById("frame");
   const dot = document.getElementById("dot");
   const label = document.getElementById("label");
@@ -156,6 +241,17 @@ function renderShell({ nonce, cspSource, version }) {
   const overlayError = document.getElementById("overlay-error");
   const overlayRetry = document.getElementById("overlay-retry");
   let currentUrl = null;
+  let frameOrigin = null;
+  let lastApplied = null;
+  let revision = 0;
+  let bridgeReady = false;
+  let editorFont = {
+    family: THEME.editorFamily || "",
+    sizePx: Number(THEME.editorSizePx) || 14,
+    weight: THEME.editorWeight || "",
+    lineHeight: Number(THEME.editorLineHeight) || 0,
+  };
+  let extraTokens = THEME.extraTokens && typeof THEME.extraTokens === "object" ? THEME.extraTokens : {};
 
   function setState(state, text) {
     dot.dataset.state = state;
@@ -175,6 +271,7 @@ function renderShell({ nonce, cspSource, version }) {
 
   function load(url) {
     currentUrl = url;
+    try { frameOrigin = new URL(url).origin; } catch { frameOrigin = null; }
     overlay.dataset.visible = "true";
     spinner.hidden = false;
     overlayError.hidden = true;
@@ -184,45 +281,331 @@ function renderShell({ nonce, cspSource, version }) {
     frame.src = url;
   }
 
+  // ---------------------------------------------------------- appearance
+
+  /** Read the resolved VS Code color for one id from this document. */
+  function colorOf(id, fallback) {
+    const value = getComputedStyle(document.body).getPropertyValue("--vscode-" + id.replace(/\\./g, "-")).trim();
+    return value !== "" ? value : fallback;
+  }
+
+  function readColors() {
+    const out = {};
+    for (const id of THEME.probedIds || []) {
+      const value = getComputedStyle(document.body).getPropertyValue("--vscode-" + id.replace(/\\./g, "-")).trim();
+      if (value !== "") out[id] = value;
+    }
+    return out;
+  }
+
+  /** Parse #rgb, #rrggbb, rgb() or rgba() into [r, g, b]. */
+  function parseColor(value) {
+    if (typeof value !== "string" || value === "") return null;
+    const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value.trim());
+    if (hex) {
+      const body = hex[1].length === 3 ? hex[1].split("").map(function (c) { return c + c; }).join("") : hex[1];
+      return [parseInt(body.slice(0, 2), 16), parseInt(body.slice(2, 4), 16), parseInt(body.slice(4, 6), 16)];
+    }
+    const fn = /rgba?\\(([^)]+)\\)/i.exec(value);
+    if (!fn) return null;
+    const parts = fn[1].split(",").map(function (part) { return Number.parseFloat(part); });
+    return parts.length >= 3 && parts.slice(0, 3).every(function (n) { return Number.isFinite(n); })
+      ? parts.slice(0, 3) : null;
+  }
+
+  function isDarkColor(value) {
+    const rgb = parseColor(value);
+    if (rgb) return (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) < 128;
+    return false;
+  }
+
+  /** VS Code exposes high contrast as a body class; there is no public API for it. */
+  function isHighContrast() {
+    return document.body.classList.contains("vscode-high-contrast") ||
+      document.body.classList.contains("vscode-high-contrast-light") ||
+      (typeof matchMedia === "function" && matchMedia("(forced-colors: active)").matches);
+  }
+
+  function pick(value, ids, fallback) {
+    for (const id of ids || []) {
+      if (typeof value[id] === "string" && value[id].trim() !== "") return value[id].trim();
+    }
+    return fallback;
+  }
+
+  function fallbackTone(token, fallback) {
+    if (token.indexOf("label-on-color") !== -1 || token.indexOf("inverted") !== -1) return fallback.canvas;
+    if (token.indexOf("label") !== -1) return fallback.foreground;
+    if (token.indexOf("border") !== -1 || token.indexOf("scrollbar") !== -1) return fallback.border;
+    if (token.indexOf("brand") !== -1 || token.indexOf("button") !== -1 || token.indexOf("link") !== -1) return fallback.accent;
+    if (token.indexOf("state-") !== -1) return fallback.secondary;
+    if (token.indexOf("bg") !== -1 || token.indexOf("surface") !== -1 || token.indexOf("sidebar") !== -1 || token.indexOf("input") !== -1) return fallback.surface;
+    if (token.indexOf("menu") !== -1) return fallback.surface;
+    return fallback.secondary;
+  }
+
+  /** Clamp a px size into the inclusive range DSH accepts for that role. */
+  function clampPx(value, min, max, fallback) {
+    const px = Math.round(Number(value));
+    if (!Number.isFinite(px)) return fallback;
+    return Math.max(min, Math.min(max, px));
+  }
+
+  /** Normalize a font list the way the DSH client stores one. */
+  function normalizeFont(value) {
+    if (typeof value !== "string") return "";
+    const generic = {
+      "serif": 1, "sans-serif": 1, "monospace": 1, "cursive": 1, "fantasy": 1, "system-ui": 1,
+      "ui-serif": 1, "ui-sans-serif": 1, "ui-monospace": 1, "ui-rounded": 1, "emoji": 1, "math": 1,
+      "fangsong": 1, "-apple-system": 1, "blinkmacsystemfont": 1,
+    };
+    return value.split(",")
+      .map(function (name) {
+        return name.replace(/["'\\\\<>\\u0000-\\u001f\\u007f]/gu, "").replace(/\\s+/gu, " ").trim();
+      })
+      .filter(function (name) { return name !== ""; })
+      .map(function (name) { return generic[name.toLowerCase()] ? name : '"' + name + '"'; })
+      .join(", ");
+  }
+
+  function normalizeWeight(value) {
+    if (typeof value !== "string" || value === "") return "";
+    const first = value.trim().toLowerCase().split(/\\s+/)[0];
+    return /^(normal|bold|bolder|lighter|[1-9]00)$/.test(first) ? first : "";
+  }
+
+  function buildTokenOverrides(colors, highContrast, fallback) {
+    const overrides = {};
+    for (const entry of THEME.tokenMap || []) {
+      const ids = highContrast ? (entry.hc || []).concat(entry.ids || []) : (entry.ids || []);
+      overrides[entry.token] = { light: pick(colors, ids, fallbackTone(entry.token, fallback)), dark: pick(colors, ids, fallbackTone(entry.token, fallback)) };
+    }
+    // A user theme may leave button.background equal to its canvas, erasing the
+    // accent from the composer and send button.
+    const canvas = pick(colors, ["editor.background"], fallback.canvas).toLowerCase();
+    for (const token of ["--dsw-alias-brand-primary", "--dsw-alias-button-primary-fill"]) {
+      if (overrides[token] && overrides[token].light.toLowerCase() === canvas) {
+        overrides[token] = { light: fallback.accent, dark: fallback.accent };
+      }
+    }
+    for (const token of Object.keys(extraTokens || {})) {
+      const pair = extraTokens[token];
+      if (token.indexOf("--dsw-alias-") !== 0 && token.indexOf("--dsw-specific-") !== 0) continue;
+      if (!pair || typeof pair.light !== "string" || typeof pair.dark !== "string") continue;
+      if (pair.light.trim() === "" || pair.dark.trim() === "") continue;
+      overrides[token] = { light: pair.light.trim(), dark: pair.dark.trim() };
+    }
+    return overrides;
+  }
+
+  /**
+   * Build the appearance payload (the contract implemented by
+   * theme/sync.js buildThemePayload; the token map and fallbacks come from the
+   * host so the mapping exists in exactly one place).
+   */
+  function buildPayload() {
+    const colors = readColors();
+    const highContrast = isHighContrast();
+    const canvas = pick(colors, ["editor.background"], "#ffffff");
+    const dark = isDarkColor(canvas);
+    const fallback = dark ? FALLBACKS.dark : FALLBACKS.light;
+    const uiStyle = getComputedStyle(document.body);
+    const uiSize = Number.parseFloat(uiStyle.getPropertyValue("--vscode-font-size"));
+    const uiFamily = uiStyle.getPropertyValue("--vscode-font-family").trim();
+    const themeKind = highContrast ? (dark ? "high-contrast" : "high-contrast-light") : (dark ? "dark" : "light");
+    revision += 1;
+    return {
+      schemaVersion: THEME.schemaVersion || "1.0",
+      source: THEME.source || "vscode",
+      revision: revision,
+      themeKind: themeKind,
+      version: 1,
+      dark: dark,
+      highContrast: highContrast,
+      scheme: themeKind,
+      colors: {
+        canvas: canvas,
+        foreground: pick(colors, ["foreground", "editor.foreground"], fallback.foreground),
+        secondary: pick(colors, ["descriptionForeground", "foreground"], fallback.secondary),
+        border: pick(colors, highContrast ? ["contrastBorder", "panel.border"] : ["panel.border", "sideBar.border", "editorGroup.border"], fallback.border),
+        accent: pick(colors, ["button.background", "activityBarBadge.background", "focusBorder"], fallback.accent),
+      },
+      fonts: THEME.followFontSize === false ? null : {
+        // UI font: measured from the rendered workbench (message text, sessions,
+        // composer, menus). Editor font: the editor.* settings (code blocks and
+        // tool output). They are deliberately different sources.
+        uiFamily: normalizeFont(uiFamily),
+        uiSize: clampPx(uiSize, 10, 22, 14),
+        editorFamily: normalizeFont(editorFont.family),
+        editorSize: clampPx(editorFont.sizePx, 10, 16, 11),
+        editorWeight: normalizeWeight(editorFont.weight),
+        editorLineHeight: Number(editorFont.lineHeight) || 0,
+      },
+      tokens: buildTokenOverrides(colors, highContrast, fallback),
+    };
+  }
+
+  /** Post into the DSH frame with an explicit target origin. */
+  function postToFrame(message) {
+    if (!frameOrigin) return false;
+    try {
+      frame.contentWindow.postMessage(message, frameOrigin);
+      return true;
+    } catch (error) {
+      vscode.postMessage({ type: "${MESSAGE.FRAME_ERROR}", message: "theme relay failed: " + String(error) });
+      return false;
+    }
+  }
+
+  function reportMetrics() {
+    const colors = readColors();
+    const style = getComputedStyle(document.body);
+    vscode.postMessage({
+      type: "${MESSAGE.METRICS}",
+      colors: colors,
+      fontFamily: style.getPropertyValue("--vscode-font-family").trim(),
+      fontSizePx: Number.parseFloat(style.getPropertyValue("--vscode-font-size")) || null,
+    });
+  }
+
+  /**
+   * Build and deliver one payload. Idempotent: the companion replaces its own
+   * override layer, so repeated pushes cannot pile up partial palettes.
+   */
+  function applyTheme(reason) {
+    if (!themeSyncEnabled) return null;
+    if (!frameOrigin) return null;
+    const payload = buildPayload();
+    const sent = postToFrame({
+      type: "skill-studio/theme",
+      nonce: THEME.nonce || "",
+      parentOrigin: location.origin,
+      // The fields are also present at the top level for readability; the
+      // companion reads the payload object.
+      payload: payload,
+      schemaVersion: payload.schemaVersion,
+      revision: payload.revision,
+    });
+    lastApplied = {
+      reason: reason || "auto",
+      dark: payload.dark,
+      themeKind: payload.themeKind,
+      tokens: Object.keys(payload.tokens).length,
+      textPx: payload.fonts ? payload.fonts.uiSize : null,
+      codePx: payload.fonts ? payload.fonts.editorSize : null,
+      revision: payload.revision,
+      sent: sent,
+    };
+    vscode.postMessage({ type: "${MESSAGE.THEME_APPLIED}", state: lastApplied });
+    return lastApplied;
+  }
+
+  // ------------------------------------------------------------- wiring
+
   frame.addEventListener("load", () => {
     if (!frame.src || frame.src === "about:blank") return;
     overlay.dataset.visible = "false";
     setState("connected", "DSH 已连接");
     vscode.postMessage({ type: "${MESSAGE.FRAME_LOADED}" });
+    reportMetrics();
+    // Apply now, then again after the DSH client has mounted: the companion
+    // accepts a repeated push and replaces its own layer.
+    applyTheme("frame-load");
+    setTimeout(function () { applyTheme("frame-load-1200"); }, 1200);
+    setTimeout(function () { applyTheme("frame-load-3500"); }, 3500);
+    setTimeout(function () { applyTheme("frame-load-7000"); }, 7000);
   });
+
+  // A theme or font change repaints this document, which re-resolves every
+  // --vscode-* value; observing the mutation is what turns that into a live push.
+  if (typeof MutationObserver === "function") {
+    let queued = null;
+    const observer = new MutationObserver(function () {
+      if (queued !== null) return;
+      queued = setTimeout(function () {
+        queued = null;
+        applyTheme("repaint");
+      }, 120);
+    });
+    observer.observe(document.documentElement, {
+      attributes: true, attributeFilter: ["class", "style", "data-vscode-theme-kind"],
+    });
+    observer.observe(document.body, { attributes: true, attributeFilter: ["class", "style"] });
+  }
+  // Also catch scheme and high-contrast flips, neither of which repaints a class.
+  if (typeof matchMedia === "function") {
+    const dark = matchMedia("(prefers-color-scheme: dark)");
+    if (dark.addEventListener) dark.addEventListener("change", function () { applyTheme("color-scheme"); });
+    const forced = matchMedia("(forced-colors: active)");
+    if (forced.addEventListener) forced.addEventListener("change", function () { applyTheme("forced-colors"); });
+  }
 
   function retry() {
     setState("connecting", "正在重新连接…");
-    showOverlay("正在重新连接…", "重新查找本机 DSH Web 服务。", null, false);
+    showOverlay("正在重新连接…", "重新连接这个窗口的 DSH 实例。", null, false);
     vscode.postMessage({ type: "${MESSAGE.RETRY}" });
   }
 
   document.getElementById("retry").addEventListener("click", retry);
   overlayRetry.addEventListener("click", retry);
-  document.getElementById("browser").addEventListener("click", () => {
+  document.getElementById("browser").addEventListener("click", function () {
     vscode.postMessage({ type: "${MESSAGE.OPEN_BROWSER}" });
   });
-  document.getElementById("diagnostics").addEventListener("click", () => {
+  document.getElementById("diagnostics").addEventListener("click", function () {
     vscode.postMessage({ type: "${MESSAGE.DIAGNOSTICS}" });
   });
 
-  window.addEventListener("message", (event) => {
+  window.addEventListener("message", function (event) {
     const message = event.data;
     if (!message || typeof message.type !== "string") return;
-    if (message.type !== "${MESSAGE.STATE}") return;
-    if (message.status === "connecting") {
-      setState("connecting", message.label || "正在连接本机 DSH…");
-      showOverlay(message.label || "正在连接本机 DSH…", message.detail || "", null, false);
-    } else if (message.status === "connected") {
-      setState("connected", message.label || "DSH 已连接");
-      if (message.url && message.url !== currentUrl) load(message.url);
-    } else if (message.status === "error") {
-      setState("error", message.label || "DSH 未连接");
-      showOverlay(message.label || "无法连接本机 DSH", message.detail || "", message.error || "", true);
+
+    // ---- Host -> shell: live theme inputs (mostly the editor font settings).
+    if (message.type === "${MESSAGE.THEME}") {
+      if (message.enabled === false) return;
+      if (typeof message.editorFontFamily === "string") editorFont.family = message.editorFontFamily;
+      if (Number.isFinite(message.editorFontSizePx)) editorFont.sizePx = message.editorFontSizePx;
+      if (typeof message.editorFontWeight === "string") editorFont.weight = message.editorFontWeight;
+      if (Number.isFinite(message.editorLineHeight)) editorFont.lineHeight = message.editorLineHeight;
+      if (message.extraTokens && typeof message.extraTokens === "object") extraTokens = message.extraTokens;
+      applyTheme("host-request");
+      return;
+    }
+    if (message.type === "${MESSAGE.STATE}") {
+      if (message.status === "connecting") {
+        setState("connecting", message.label || "正在连接本机 DSH…");
+        showOverlay(message.label || "正在连接本机 DSH…", message.detail || "", null, false);
+      } else if (message.status === "connected") {
+        setState("connected", message.label || "DSH 已连接");
+        if (message.url && message.url !== currentUrl) load(message.url);
+        if (message.themeSync) {
+          label.title = (message.label || "DSH 已连接") + (message.themeSync.enabled === false
+            ? " · DSH 主题跟随已关闭"
+            : " · 主题通道：" + (message.themeSync.channel === "official-override-tokens" ? "官方主题服务" : "等待主题插件"));
+        }
+      } else if (message.status === "error") {
+        setState("error", message.label || "DSH 未连接");
+        showOverlay(message.label || "无法连接本机 DSH", message.detail || "", message.error || "", true);
+      }
+      return;
+    }
+
+    // ---- DSH frame -> shell. Accept only the frame itself: both the origin and
+    // the source window must match, so a nested frame, a DSH plugin or a stray
+    // page-level postMessage cannot drive this header or the relay.
+    if (frameOrigin === null || event.origin !== frameOrigin) return;
+    if (frame.contentWindow === null || event.source !== frame.contentWindow) return;
+    if (message.type === "skill-studio/theme-state") {
+      vscode.postMessage({ type: "${MESSAGE.THEME_STATE}", ...message });
+      return;
+    }
+    if (message.type === "skill-studio/theme-bridge-ready") {
+      bridgeReady = true;
+      vscode.postMessage({ type: "${MESSAGE.THEME_BRIDGE_READY}", version: message.version || null });
+      return;
     }
   });
 
-  window.addEventListener("error", (event) => {
+  window.addEventListener("error", function (event) {
     vscode.postMessage({ type: "${MESSAGE.FRAME_ERROR}", message: String(event.message || "Webview 脚本错误") });
   });
 

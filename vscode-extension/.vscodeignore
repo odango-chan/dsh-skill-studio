@@ -6,12 +6,22 @@ dist/web/test/**
 dist/node/test/**
 test/**
 scripts/**
+docs/**
 extension.js
 web.js
 core.js
 chat/**
+theme/**
 diagnostics.js
+.gitignore
 *.vsix
 *.pem
 *.key
 *.log
+# Never ship acceptance fixtures. A mis-aimed harness can create these inside
+# the extension directory; excluding them keeps a VSIX from silently ballooning
+# and from shipping a machine's local profile data.
+user-data/**
+extensions/**
+.vscode-accept/**
+shots/**
