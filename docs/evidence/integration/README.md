@@ -1,6 +1,6 @@
 # SKILL Studio JavaScript 版本整合记录（2026-12-09）
 
-状态：**READY FOR MERGE（等待负责人授权；main 尚未合并）**
+状态：**MERGED 到 `main` `f3cf894`（2026-12-10）；合并后 main 复验 PASS**
 范围：把已完成的 SKILL Studio VS Code 扩展堆叠 PR（#13 → #14 → #18 → #26）同步、验证并收敛到 `main`；
 不包含 TypeScript 架构重构，不包含 Issue #29 的代码修复。
 代码基线：`fix/reaper-race-safe-issue-25` 分支 `d98bdc1`（PR #26 tip）；文档提交在其之上。
@@ -146,9 +146,9 @@ CI PASS 不等于语义验收：见 §5、§6 的真实 GUI 复核与 PARTIAL �
 
 ## 7. main 整合方式与结果
 
-`origin/main` 仍为 `5aaefa9`，**尚未合并任何 PR**（等待负责人授权）。
+`origin/main` 在授权后已从 `5aaefa9` 逐层合并为 **`f3cf894`**（见 §13）；合并前先在一次性 worktree 中做了同样的顺序合并模拟。
 
-已用一次性 worktree 在本地模拟按序合并 `main` ← #13 ← #14 ← #18 ← #26：
+先用一次性 worktree 在本地模拟按序合并 `main` ← #13 ← #14 ← #18 ← #26：
 4 个 merge commit 顺序正确、全程无冲突，最终 tree 与 `e4088f2` **完全一致**
 （`git diff --stat e4088f2 HEAD` 为空，tree `52d8a659…`）。
 `d98bdc1` 只比 `e4088f2` 多 2 个 `.js` 文件（`chat/view.js`、`test/unit/appearance.cjs`），
@@ -210,6 +210,26 @@ Process Identity、Mutex/Reaper、Shared Contracts、测试与构建体系、VS 
 | 4. 完整 CI 结果 | §3 |
 | 5. Windows GUI 回归结果 | §5（含 PARTIAL 说明） |
 | 6. 最终 VSIX 与 SHA-256 | §6 |
-| 7. main 整合结果 | §7（已就绪，未合并；等待授权） |
+| 7. main 整合结果 | §7、§13（已合并：`main` = `f3cf894`） |
 | 8. Issue #29 延期记录 | §9 |
 | 9. TypeScript 架构重构准备清单 | §10 + `docs/refactor/…` |
+
+## 13. 合并结果（2026-12-10）
+
+在负责人明确授权后，四个 PR 按依赖顺序以 merge commit 合并到 `main`
+（保留提交历史，未 squash、未删分支、未打 Tag、未发布）：
+
+| PR | merge commit | 合并时间 (UTC) |
+|---|---|---|
+| #13 | `c7b319a` | 2026-12-10T01:22:28Z |
+| #14 | `0bde347` | 2026-12-10T01:23:10Z |
+| #18 | `f0eb145` | 2026-12-10T01:23:51Z |
+| #26 | `f3cf894` | 2026-12-10T01:24:30Z |
+
+- `main` = **`f3cf894`**；其 tree（`d8a927c3…`）与合并前 PR #26 head `cfdb282` 的 tree 完全一致。
+- 合并后 main 本地复验：`npm run build` / `check` PASS；`test:unit` 4/4 suites；
+  `test:windows` = claim 5/5 + instance-lifecycle 6/6 + reaper race 10/10；VSIX 133884 bytes。
+- main VSIX SHA-256：`EA1519F67DE4194BDC75D28B952ED438154A38E068D9C62EFC81ACC4815A8844`
+  （ZIP 元数据非确定性；两个 dist bundle 与 GUI 验收构建逐字节一致）。
+- 仓库的 `VS Code Extension` workflow 不对 `main` 触发，因此 main 上以上述本地复验为准。
+- Issue #29 保持 OPEN + `bug` + `deferred`，三项缺陷仍未修复，按计划进入 TypeScript 重构。
